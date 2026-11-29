@@ -84,7 +84,7 @@ CPU描画の実時間の等倍は落ち4〜6%で使えない（touhou-recorder r
 ### th16（東方天空璋）は録画対応済み。フレーム同期のみでGPUの段は持たない
 
 ver1.00aで録る。th14と同じ1280x960・同じ計画（自宅→`c7i.4xlarge`→`.2xlarge`帯）で、GPUの段は検証できていないので入れていない。
-段の`estimatedRealtimeFactor`（`TH16_FACTORS`）は**th14の暫定値の流用**で、EC2での実測は未了。
+段の`estimatedRealtimeFactor`（`TH16_FACTORS`）は実験ジョブでの実測（[`docs/reports/2026-11-30-th16-ec2-verification.md`](reports/2026-11-30-th16-ec2-verification.md)）。自宅の値はローカル実測で、自宅経由の本番録画は未確認。
 スペルプラクティスの耐久時間切れは一覧画面のテンプレート照合で検知する
 （[`decisions/0090`](decisions/0090-th16-frame-sync-plan-and-replay-list-detection.md)、[`worker/docs/titles/th16.md`](../worker/docs/titles/th16.md)）。
 MOD統合テスト（`worker/tests/mod_integration/`）にはまだ登録していない（検証用の固定リプレイが無い）。

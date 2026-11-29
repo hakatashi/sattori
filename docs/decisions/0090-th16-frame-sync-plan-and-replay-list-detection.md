@@ -30,5 +30,5 @@ th16（東方天空璋 ver1.00a、1280x960）の計画は、th14と同じ**自�
 
 ## 影響範囲
 
-`recordingPlan.ts`（`TH16_FACTORS`は**暫定値**。th14の値を流用しており、実機で置き換える）・同テスト・`worker/record_th16.py`・
+`recordingPlan.ts`（`TH16_FACTORS`は実験ジョブの実測。自宅の値はローカルの4並列の負荷下での実測で、やや保守的）・同テスト・`worker/record_th16.py`・
 `worker/docs/titles/th16.md`・`docs/known-limitations.md`。
