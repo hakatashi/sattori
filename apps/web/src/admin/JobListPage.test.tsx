@@ -118,7 +118,7 @@ describe("JobListPage", () => {
           captureMode: "frameSync",
           speed: 1,
         },
-        allowUnsupportedGame: true,
+        unsupportedGame: true,
       },
     };
     mocked.fetchAdminJobs.mockResolvedValue({ items: [expNormal, expUnsupported], nextCursor: null });

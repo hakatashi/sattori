@@ -117,36 +117,23 @@ describe("parseExperimentRequest", () => {
     expect(parseExperimentRequest(ec2Request({ replayKey: "../etc/passwd" }), regions).ok).toBe(false);
   });
 
-  it("allowUnsupportedGame: true のときだけ未対応タイトル（GAME_IDS内）を許可し、specに記録する（Issue #431）", () => {
-    // 既定（false/省略）では未対応タイトルを弾く
-    expect(parseExperimentRequest(ec2Request({ game: "th143" }), regions).ok).toBe(false);
-    expect(parseExperimentRequest(ec2Request({ game: "th16", allowUnsupportedGame: false }), regions).ok).toBe(false);
-    // 型が不正なら弾く
-    expect(parseExperimentRequest(ec2Request({ game: "th16", allowUnsupportedGame: "true" }), regions).ok).toBe(false);
-    // GAME_IDS 外は allowUnsupportedGame: true でも弾く
-    expect(parseExperimentRequest(ec2Request({ game: "th99", allowUnsupportedGame: true }), regions).ok).toBe(false);
+  it("GAME_IDS 内の未対応タイトルもオプション不要で許可し、spec に unsupportedGame を記録する（Issue #431）", () => {
+    // GAME_IDS 外は弾く
+    expect(parseExperimentRequest(ec2Request({ game: "th99" }), regions).ok).toBe(false);
 
-    // allowUnsupportedGame: true なら未対応タイトルを許可し、spec に allowUnsupportedGame: true を記録する
-    const unsupported = parseExperimentRequest(
-      ec2Request({ game: "th143", allowUnsupportedGame: true }),
-      regions,
-    );
+    // 未対応タイトルはオプションなしで受け付け、spec に unsupportedGame: true を記録する
+    const unsupported = parseExperimentRequest(ec2Request({ game: "th143" }), regions);
     expect(unsupported).toMatchObject({
       ok: true,
-      allowUnsupportedGame: true,
       source: { replayKey: REPLAY_KEY, game: "th143" },
-      spec: { allowUnsupportedGame: true },
+      spec: { unsupportedGame: true },
     });
 
-    // 対応タイトルなら allowUnsupportedGame: true を渡しても spec.allowUnsupportedGame は立てない
-    const supported = parseExperimentRequest(
-      ec2Request({ game: "th15", allowUnsupportedGame: true }),
-      regions,
-    );
+    // 対応タイトルでは spec.unsupportedGame は立てない
+    const supported = parseExperimentRequest(ec2Request({ game: "th15" }), regions);
     expect(supported.ok).toBe(true);
     if (supported.ok) {
-      expect(supported.allowUnsupportedGame).toBe(true);
-      expect(supported.spec.allowUnsupportedGame).toBeUndefined();
+      expect(supported.spec.unsupportedGame).toBeUndefined();
     }
   });
 });
@@ -205,7 +192,7 @@ describe("toExperimentResult", () => {
     expect(result).toMatchObject({
       note: "n",
       workerImageTag: null,
-      allowUnsupportedGame: false,
+      unsupportedGame: false,
       stepId: "experiment:cpu:eu-south-2",
       speed: 2,
       wallClockSeconds: 1200,
@@ -217,9 +204,9 @@ describe("toExperimentResult", () => {
     expect(result.estimatedCostUsd).toBeGreaterThan(0);
 
     const unsupportedResult = toExperimentResult(
-      { ...job, game: "th143", experiment: { ...parsed.spec, allowUnsupportedGame: true } },
+      { ...job, game: "th143", experiment: { ...parsed.spec, unsupportedGame: true } },
       new Date("2026-11-21T01:00:00.000Z"),
     );
-    expect(unsupportedResult.allowUnsupportedGame).toBe(true);
+    expect(unsupportedResult.unsupportedGame).toBe(true);
   });
 });

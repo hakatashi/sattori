@@ -22,9 +22,9 @@ export interface ExperimentSpec {
   /**
    * 録画未対応タイトル（`SUPPORTED_GAME_IDS`外・`GAME_IDS`内）の検証ジョブか（Issue #431）。
    * 管理画面（`GET /admin/jobs`・`GET /admin/experiments`・`/admin`UI）で未対応タイトルの
-   * 実験を見分けられるように記録する。
+   * 実験を見分けられるように自動で記録する。
    */
-  allowUnsupportedGame?: boolean;
+  unsupportedGame?: boolean;
 }
 
 /** 実験ジョブの段の指定（`POST /admin/experiments`）。 */
@@ -59,12 +59,6 @@ export interface AdminCreateExperimentRequest {
   sourceJobId?: string;
   replayKey?: string;
   game?: GameId;
-  /**
-   * 録画未対応タイトル（`SUPPORTED_GAME_IDS`外だが`GAME_IDS`に含まれるタイトル）の
-   * 検証を許可するか（Issue #431）。true のときだけ `isSupportedGame` ではなく `GAME_IDS`
-   * で判定し、リプレイ再パースでも `skipSupportCheck: true` を使う。省略時は false。
-   */
-  allowUnsupportedGame?: boolean;
   step: AdminExperimentStepRequest;
   workerImageTag?: string;
   note?: string;
@@ -91,7 +85,7 @@ export interface AdminExperimentResult {
   createdAt: string;
   note: string | null;
   workerImageTag: string | null;
-  allowUnsupportedGame: boolean;
+  unsupportedGame: boolean;
   stepId: string;
   captureMode: string;
   speed: RecordingSpeed;

@@ -95,13 +95,12 @@ describe("POST /admin/experiments", () => {
     sfnMock.on(StartExecutionCommand).resolves({});
   });
 
-  it("allowUnsupportedGame: true なら未対応タイトル（th143）のリプレイを受け付け、experimentに記録して起動する（Issue #431）", async () => {
+  it("未対応タイトル（th143）のリプレイをオプション無しで受け付け、experiment.unsupportedGame に記録して起動する（Issue #431）", async () => {
     mockUploadedReplay(new Uint8Array(await readFile(TH143_FIXTURE)));
 
     const res = await invoke({
       replayKey: REPLAY_KEY,
       game: "th143",
-      allowUnsupportedGame: true,
       workerImageTag: "exp-th143-1",
       step: baseStep(),
     });
@@ -119,15 +118,15 @@ describe("POST /admin/experiments", () => {
     expect(saved.email).toBeNull();
     expect(saved.experiment).toMatchObject({
       workerImageTag: "exp-th143-1",
-      allowUnsupportedGame: true,
+      unsupportedGame: true,
     });
     expect(sfnMock.commandCalls(StartExecutionCommand)).toHaveLength(1);
   });
 
-  it("allowUnsupportedGame 無しでは未対応タイトルを 400 で弾く", async () => {
+  it("GAME_IDS 外のタイトルは 400 で弾く", async () => {
     const res = await invoke({
       replayKey: REPLAY_KEY,
-      game: "th143",
+      game: "th99",
       step: baseStep(),
     });
 
@@ -136,13 +135,12 @@ describe("POST /admin/experiments", () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 
-  it("allowUnsupportedGame: true でも game と実際のリプレイが食い違えば 400 game_mismatch で弾く", async () => {
+  it("game と実際のリプレイが食い違えば 400 game_mismatch で弾く", async () => {
     mockUploadedReplay(new Uint8Array(await readFile(TH07_FIXTURE)));
 
     const res = await invoke({
       replayKey: REPLAY_KEY,
       game: "th143",
-      allowUnsupportedGame: true,
       step: baseStep(),
     });
 
@@ -151,7 +149,7 @@ describe("POST /admin/experiments", () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 
-  it("sourceJobId が未対応タイトルのジョブなら allowUnsupportedGame: true が必要", async () => {
+  it("sourceJobId が未対応タイトルのジョブならそのまま起動し unsupportedGame: true を引き継ぐ", async () => {
     const unsupportedSource = createJobRecord({
       jobId: "exp-th143",
       game: "th143",
@@ -167,27 +165,19 @@ describe("POST /admin/experiments", () => {
           captureMode: "frameSync",
           speed: 1,
         },
-        allowUnsupportedGame: true,
+        unsupportedGame: true,
       },
     });
     ddbMock.on(GetCommand).resolves({ Item: unsupportedSource });
     s3Mock.on(HeadObjectCommand).resolves({});
 
-    const rejected = await invoke({
+    const res = await invoke({
       sourceJobId: "exp-th143",
       step: baseStep(),
     });
-    expect(rejected.statusCode).toBe(400);
-    expect(parseBody(rejected)).toMatchObject({ code: "unsupported_game" });
-
-    const accepted = await invoke({
-      sourceJobId: "exp-th143",
-      allowUnsupportedGame: true,
-      step: baseStep(),
-    });
-    expect(accepted.statusCode).toBe(200);
+    expect(res.statusCode).toBe(200);
     const saved = ddbMock.commandCalls(PutCommand)[0]!.args[0].input.Item as JobRecord;
     expect(saved.game).toBe("th143");
-    expect(saved.experiment?.allowUnsupportedGame).toBe(true);
+    expect(saved.experiment?.unsupportedGame).toBe(true);
   });
 });

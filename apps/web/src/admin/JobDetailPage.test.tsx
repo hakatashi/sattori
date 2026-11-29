@@ -618,7 +618,7 @@ describe("JobDetailPage", () => {
           },
           workerImageTag: "exp-th143-1",
           note: "th143検証",
-          allowUnsupportedGame: true,
+          unsupportedGame: true,
         },
       },
     });

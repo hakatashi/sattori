@@ -137,7 +137,7 @@ export function JobDetailPage() {
                     <dt>experiment</dt>
                     <dd>
                       {data.job.experiment.step.id}
-                      {data.job.experiment.allowUnsupportedGame && (
+                      {data.job.experiment.unsupportedGame && (
                         <span className={styles.error}>（未対応タイトル検証）</span>
                       )}
                       {data.job.experiment.workerImageTag && ` / tag: ${data.job.experiment.workerImageTag}`}

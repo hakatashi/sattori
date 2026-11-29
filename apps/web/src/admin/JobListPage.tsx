@@ -112,12 +112,12 @@ export function JobListPage() {
                       {job.experiment && (
                         <span
                           className={
-                            job.experiment.allowUnsupportedGame
+                            job.experiment.unsupportedGame
                               ? `${styles.experimentBadge} ${styles.unsupportedBadge}`
                               : styles.experimentBadge
                           }
                         >
-                          {job.experiment.allowUnsupportedGame ? "実験・未対応" : "実験"}
+                          {job.experiment.unsupportedGame ? "実験・未対応" : "実験"}
                         </span>
                       )}
                     </td>
