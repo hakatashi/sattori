@@ -132,6 +132,19 @@ export function JobDetailPage() {
                 {/* 録画の段（Issue #317、`packages/shared/src/recordingPlan.ts`）。 */}
                 <dt>recordingStepId</dt>
                 <dd>{data.job.recordingStepId ?? "-"}</dd>
+                {data.job.experiment && (
+                  <>
+                    <dt>experiment</dt>
+                    <dd>
+                      {data.job.experiment.step.id}
+                      {data.job.experiment.allowUnsupportedGame && (
+                        <span className={styles.error}>（未対応タイトル検証）</span>
+                      )}
+                      {data.job.experiment.workerImageTag && ` / tag: ${data.job.experiment.workerImageTag}`}
+                      {data.job.experiment.note && ` — ${data.job.experiment.note}`}
+                    </dd>
+                  </>
+                )}
                 <dt>captureMode</dt>
                 <dd>{captureModeOf(data.job.options)}</dd>
                 <dt>capacityExhaustedTargets</dt>

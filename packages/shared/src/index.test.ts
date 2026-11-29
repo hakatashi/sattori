@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isGameId,
   isSupportedGame,
   isTerminalStatus,
   DEFAULT_RECORDING_OPTIONS,
@@ -21,6 +22,9 @@ describe("shared", () => {
     expect(isSupportedGame("th13")).toBe(true);
     expect(isSupportedGame("th14")).toBe(true);
     expect(isSupportedGame("th143")).toBe(false);
+    expect(isGameId("th143")).toBe(true);
+    expect(isGameId("th16")).toBe(true);
+    expect(isGameId("th99")).toBe(false);
   });
 
   it("GAME_TITLESの全タイトルにenglishHyphenatedNameが存在し、ソフトハイフンを除去するとenglishNameと一致する", () => {

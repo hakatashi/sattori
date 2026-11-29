@@ -82,6 +82,15 @@ describe("parseReplayInfo end-to-end (Issue #8)", () => {
     expect(result.error.message).toContain("弾幕アマノジャク");
   });
 
+  it("skipSupportCheck: true なら録画未対応タイトル（th143）も ReplayInfo を返す（Issue #431）", async () => {
+    const data = new Uint8Array(await readFile(TH143_FIXTURE));
+    const result = parseReplayInfo(data, { skipSupportCheck: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.info.game).toBe("th143");
+  });
+
   it("破損ファイル（マジックバイト不正）は unknown_magic を返す", () => {
     const result = parseReplayInfo(new Uint8Array([0, 1, 2, 3, 4, 5]));
     expect(result.ok).toBe(false);

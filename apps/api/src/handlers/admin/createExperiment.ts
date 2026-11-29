@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
-import { parseReplayInfo } from "@sattori/shared";
-import type { AdminCreateExperimentResponse, GameId, JobRecord, ReplayInfo } from "@sattori/shared";
+import { isSupportedGame, parseReplayInfo } from "@sattori/shared";
+import type { AdminCreateExperimentResponse, ExperimentSpec, GameId, JobRecord, ReplayInfo } from "@sattori/shared";
 import { loadConfig, required } from "../../config.js";
 import { objectExistsStrict } from "../../downloads.js";
 import { buildExperimentJob, parseExperimentRequest } from "../../experiments.js";
@@ -43,6 +43,13 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     if (!source) {
       return error(404, "not_found", "sourceJobId のジョブが見つかりません");
     }
+    if (!isSupportedGame(source.game) && !parsed.allowUnsupportedGame) {
+      return error(
+        400,
+        "unsupported_game",
+        `sourceJobId のタイトル（${source.game}）は録画未対応のため allowUnsupportedGame: true が必要です`,
+      );
+    }
     game = source.game;
     replayKey = source.replayKey;
     replayInfo = source.replayInfo;
@@ -69,7 +76,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       }
       return error(404, "replay_not_found", "アップロードされたリプレイファイルが見つかりません");
     }
-    const result = parseReplayInfo(data);
+    const result = parseReplayInfo(data, { skipSupportCheck: parsed.allowUnsupportedGame });
     if (!result.ok) {
       return error(422, result.error.code, result.error.message);
     }
@@ -84,11 +91,15 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     estimatedDurationSeconds = result.info.estimatedDurationSeconds ?? null;
   }
 
+  const spec: ExperimentSpec =
+    !isSupportedGame(game) && !parsed.spec.allowUnsupportedGame
+      ? { ...parsed.spec, allowUnsupportedGame: true }
+      : parsed.spec;
   const jobId = randomUUID();
   const job: JobRecord = buildExperimentJob({
     jobId,
     now: new Date(),
-    spec: parsed.spec,
+    spec,
     game,
     replayKey,
     replayInfo,
@@ -127,10 +138,11 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       event: "admin_experiment_created",
       jobId,
       game,
-      stepId: parsed.spec.step.id,
-      workerImageTag: parsed.spec.workerImageTag,
+      stepId: spec.step.id,
+      workerImageTag: spec.workerImageTag,
+      ...(spec.allowUnsupportedGame ? { allowUnsupportedGame: true } : {}),
     }),
   );
-  const response: AdminCreateExperimentResponse = { jobId, status: "queued", stepId: parsed.spec.step.id };
+  const response: AdminCreateExperimentResponse = { jobId, status: "queued", stepId: spec.step.id };
   return json(200, response);
 };

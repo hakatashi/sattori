@@ -1,6 +1,7 @@
 import {
   estimateJobCost,
   initialCaptureMode,
+  isGameId,
   isRecordingSpeed,
   isSupportedGame,
   NATIVE_RECORDING_SPEED,
@@ -32,6 +33,7 @@ export type ParsedExperimentRequest =
       ok: true;
       spec: ExperimentSpec;
       source: { sourceJobId: string } | { replayKey: string; game: GameId };
+      allowUnsupportedGame: boolean;
       options: { watermark: boolean; th10BugfixMarisaB: boolean };
     }
   | { ok: false; message: string };
@@ -66,6 +68,11 @@ export function parseExperimentRequest(
   }
   const req = body as Partial<AdminCreateExperimentRequest>;
 
+  if (req.allowUnsupportedGame !== undefined && typeof req.allowUnsupportedGame !== "boolean") {
+    return fail("allowUnsupportedGame は真偽値です");
+  }
+  const allowUnsupportedGame = req.allowUnsupportedGame === true;
+
   let source: { sourceJobId: string } | { replayKey: string; game: GameId };
   if (typeof req.sourceJobId === "string" && req.sourceJobId !== "") {
     if (req.replayKey !== undefined || req.game !== undefined) {
@@ -76,10 +83,17 @@ export function parseExperimentRequest(
     if (typeof req.replayKey !== "string" || !REPLAY_KEY_PATTERN.test(req.replayKey)) {
       return fail("sourceJobId か、replays/<uuid>.rpy 形式の replayKey を指定してください");
     }
-    if (typeof req.game !== "string" || !isSupportedGame(req.game as GameId)) {
+    if (typeof req.game !== "string" || !isGameId(req.game)) {
+      return fail(
+        allowUnsupportedGame
+          ? "replayKey を指定するときは GAME_IDS に含まれる game が必要です"
+          : "replayKey を指定するときは対応タイトルの game が必要です",
+      );
+    }
+    if (!allowUnsupportedGame && !isSupportedGame(req.game)) {
       return fail("replayKey を指定するときは対応タイトルの game が必要です");
     }
-    source = { replayKey: req.replayKey, game: req.game as GameId };
+    source = { replayKey: req.replayKey, game: req.game };
   }
 
   const stepReq = req.step;
@@ -164,12 +178,15 @@ export function parseExperimentRequest(
     return fail("step.kind は home か ec2 です");
   }
 
+  const isUnsupportedGame = "game" in source && !isSupportedGame(source.game);
   return {
     ok: true,
+    allowUnsupportedGame,
     spec: {
       step,
       ...(workerImageTag !== undefined ? { workerImageTag } : {}),
       ...(req.note !== undefined && req.note !== "" ? { note: req.note } : {}),
+      ...(isUnsupportedGame ? { allowUnsupportedGame: true } : {}),
     },
     source,
     options: {
@@ -258,6 +275,7 @@ export function toExperimentResult(job: JobRecord, now: Date = new Date()): Admi
     createdAt: job.createdAt,
     note: experiment?.note ?? null,
     workerImageTag: experiment?.workerImageTag ?? null,
+    allowUnsupportedGame: experiment?.allowUnsupportedGame === true,
     stepId: job.recordingStepId ?? experiment?.step.id ?? "",
     captureMode: job.options.captureMode ?? "realtime",
     speed: job.options.recordingSpeed ?? NATIVE_RECORDING_SPEED,

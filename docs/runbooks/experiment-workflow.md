@@ -50,6 +50,11 @@ curl -sS "$API/admin/experiments" -H "Authorization: Bearer $ADMIN_TOKEN"
 
 - **段は1つだけ**。使い切ったら（Spot在庫の枯渇など）ほかの段へ落ちず`capacity_exhausted`で失敗する。
   フォールバックの挙動を見たいときは本番のタイトルの段（通常のジョブ）で見る。
+- **未対応タイトルの検証**（`SUPPORTED_GAME_IDS`へ追加する前の新規タイトル対応、Issue #431）:
+  `POST /uploads`でリプレイを上げたうえで、`replayKey`＋`game`に**`allowUnsupportedGame: true`**を添えて
+  投げる（`GAME_IDS`に含まれるタイトルならバックエンドのデプロイ無しで起動できる）。検証用イメージ
+  （`workerImageTag`）とS3のタイトル資産を差し替えればよく、一般ユーザー経路（`POST /magic-links`）には
+  公開されない。結果一覧や管理画面では`allowUnsupportedGame: true`で見分けられる。
 - 自宅ワーカーを試すときは `"step": {"kind": "home", ...}`（検証用イメージとは併用できない。§3）。
 - GPUの段は、インスタンスタイプを `GPU_INSTANCE_TYPE_VCPUS`（`packages/shared/src/gpuQueue.ts`）へ足してから。
 - GPUの待ち行列に優先度は無い（FIFO）。GPUが混んでいる間は待つ。

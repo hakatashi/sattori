@@ -115,19 +115,32 @@ const PARSE_ERROR_MESSAGES: Record<ReplayParseErrorCode, string> = {
   corrupt: "リプレイファイルが破損しています（データが壊れている可能性があります）",
 };
 
+export interface ParseReplayInfoOptions {
+  /**
+   * 録画対応タイトル（`isSupportedGame`）の絞り込みを飛ばすか（Issue #431）。
+   * 未対応タイトルを検証する実験ジョブ（`POST /admin/experiments`）でのみ true を渡す。
+   * 一般ユーザー経路（`POST /magic-links`・ページAのプレビュー）では使わない。
+   */
+  skipSupportCheck?: boolean;
+}
+
 /**
  * リプレイのバイト列から `ReplayInfo` を取得する（ページAのプレビュー用）。
  * `parseReplay` によるフォーマット解析に加え、Sattoriが録画対応していないタイトル
  * （`isSupportedGame`）も同じ `unsupported_game` エラーとして扱い、
  * いずれもユーザーにそのまま表示できる日本語メッセージを返す。
+ * `options.skipSupportCheck` が true の場合のみ `isSupportedGame` 判定を飛ばす。
  */
-export function parseReplayInfo(data: Uint8Array): ParseReplayInfoResult {
+export function parseReplayInfo(
+  data: Uint8Array,
+  options: ParseReplayInfoOptions = {},
+): ParseReplayInfoResult {
   const result = parseReplay(data);
   if (!result.ok) {
     return { ok: false, error: { code: result.error.code, message: PARSE_ERROR_MESSAGES[result.error.code] } };
   }
 
-  if (!isSupportedGame(result.replay.game)) {
+  if (!options.skipSupportCheck && !isSupportedGame(result.replay.game)) {
     return {
       ok: false,
       error: {

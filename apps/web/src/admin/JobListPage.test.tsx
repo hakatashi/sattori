@@ -87,4 +87,44 @@ describe("JobListPage", () => {
     const nextButton = screen.getByText("次へ") as HTMLButtonElement;
     expect(nextButton.disabled).toBe(true);
   });
+
+  it("実験ジョブと未対応タイトルの実験ジョブをバッジで見分けられる", async () => {
+    const expNormal: AdminJobSummary = {
+      ...summary("exp-1"),
+      email: null,
+      experiment: {
+        step: {
+          id: "experiment:cpu:eu-south-2",
+          kind: "ec2",
+          platform: "cpu",
+          region: "eu-south-2",
+          instanceTypes: ["c7i.2xlarge"],
+          captureMode: "frameSync",
+          speed: 1,
+        },
+      },
+    };
+    const expUnsupported: AdminJobSummary = {
+      ...summary("exp-2"),
+      game: "th143",
+      email: null,
+      experiment: {
+        step: {
+          id: "experiment:cpu:eu-south-2",
+          kind: "ec2",
+          platform: "cpu",
+          region: "eu-south-2",
+          instanceTypes: ["c7i.2xlarge"],
+          captureMode: "frameSync",
+          speed: 1,
+        },
+        allowUnsupportedGame: true,
+      },
+    };
+    mocked.fetchAdminJobs.mockResolvedValue({ items: [expNormal, expUnsupported], nextCursor: null });
+    renderJobListPage();
+
+    await waitFor(() => expect(screen.getByText("実験")).toBeTruthy());
+    expect(screen.getByText("実験・未対応")).toBeTruthy();
+  });
 });
