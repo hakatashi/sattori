@@ -1,6 +1,6 @@
 ---
 name: build-mods
-description: 東方タイトルの録画用 MOD（`thNN_hook.dll`）を mingw-w64 でクロスビルドする手順（th06c・th06nc・th09・th10・th11・th12・th13・th14・th15・th20・th128）。「hook DLL をビルドして」「MOD をビルドし直して」等で使う。th06c/th06nc は64bitクロスビルドとSteamworks APIスタブが必要、th20/th15/th14/64bit は `-static` 付きなど、知らないと DLL 注入が失敗する注意点があるため必ずこの手順に従うこと。
+description: 東方タイトルの録画用 MOD（`thNN_hook.dll`）を mingw-w64 でクロスビルドする手順（th06c・th06nc・th09・th10・th11・th12・th13・th14・th15・th16・th20・th128）。「hook DLL をビルドして」「MOD をビルドし直して」等で使う。th06c/th06nc は64bitクロスビルドとSteamworks APIスタブが必要、th20/th15/th14/64bit は `-static` 付きなど、知らないと DLL 注入が失敗する注意点があるため必ずこの手順に従うこと。
 ---
 
 # MOD（`*_hook.dll`）・injector.exe のビルド
@@ -181,6 +181,15 @@ th14はth15と同じ構成（PressKey（DIK経由）・Presentの上限・fps表
 
 ```bash
 make -C worker/mods th14
+```
+
+### th16
+
+th16はth15と同じ構成（PressKey（DIK経由）・Presentの上限・`-static`必須）。fps表示補正（実時間の倍速のみ）は
+GPUの段を持たないので組み込んでいない。`worker/docs/titles/th16.md`。
+
+```bash
+make -C worker/mods th16
 ```
 
 ### th15

@@ -1,0 +1,50 @@
+{
+  "game": "th16",
+  "gameTitle": "東方天空璋 ～ Hidden Star in Four Seasons.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/11/30 12:36",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 11,
+    "date": 30,
+    "hours": 12,
+    "minutes": 36,
+    "seconds": null
+  },
+  "recordedAt": 1796009782,
+  "character": "Reimu",
+  "characterNameJa": "霊夢",
+  "characterNameEn": "Reimu",
+  "difficulty": "Lunatic",
+  "stage": "Stage 1",
+  "score": 1311970,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "4.00",
+      "piv": 10000,
+      "lives": {
+        "count": 0,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 5
+      },
+      "graze": 0,
+      "additional": {
+        "season": 390,
+        "seasonMax": 1140
+      },
+      "frameCount": 1209
+    }
+  ],
+  "frameCount": 1209
+}

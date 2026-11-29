@@ -335,3 +335,8 @@ def test_game_score_multipliers_includes_th13():
 def test_game_score_multipliers_includes_th14():
     # th14はthprac_th14.cppのscore(内部値)が画面表示値の1/10(touhou-recorder reports/103)。
     assert modlog.GAME_SCORE_MULTIPLIERS["th14"] == 10
+
+
+def test_game_score_multipliers_includes_th16():
+    # th16はthprac_th16.cppのscore(内部値)が画面表示値の1/10。
+    assert modlog.GAME_SCORE_MULTIPLIERS["th16"] == 10

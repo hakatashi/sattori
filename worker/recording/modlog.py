@@ -44,6 +44,7 @@ GAME_SCORE_MULTIPLIERS = {
     "th13": 10,
     "th14": 10,
     "th15": 10,
+    "th16": 10,
     "th20": 10,
     "th128": 10,
 }

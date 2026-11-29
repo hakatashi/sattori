@@ -27,6 +27,7 @@ WINEPREFIX の作成は同 §3、アップロード後のレプリカ複製の�
 - [12. th128（妖精大戦争）](#12-th128妖精大戦争)
 - [13. th13（東方神霊廟）](#13-th13東方神霊廟)
 - [14. th14（東方輝針城）](#14-th14東方輝針城)
+- [15. th16（東方天空璋）](#15-th16東方天空璋)
 
 ## 1. th06（東方紅魔郷）
 
@@ -343,4 +344,27 @@ tar -czf /tmp/th14-assets.tar.gz \
   mods/th14_replay_autoplay/build/th14_hook.dll
 aws s3 cp /tmp/th14-assets.tar.gz \
   "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/th14/assets.tar.gz"
+```
+
+## 15. th16（東方天空璋）
+
+`worker/games/th16`・`worker/prefixes/th16-wined3d-gl` が原本（**ver1.00a**。ユーザーが最新版であることを確認済み）。
+
+1. **cfg（`th16.cfg`）はウィンドウモードのもの（th15と同じく画面サイズが0x1F=5、起動時に毎回訊ねる0x39=0）を `games/th16/` 直下に必ず同梱する**
+   （`xxd -s 0x39 -l 1 games/th16/th16.cfg`で確認）。`%APPDATA%`へは`prepare_instance()`が毎回配置する。
+2. **プレフィックスの`%APPDATA%/ShanghaiAlice/th16/`にスコアファイル（`scoreth16.dat`）と`replay/`を残さない**
+   （下のtarで除外する）。MODはExtra未解放の前提でDown x3を押すので、Extraを解放したスコアファイルが入るとReplayに着地しない
+   （`worker/docs/titles/th16.md`）。
+3. WINEPREFIXは`setup_wineprefix.sh`で新規に作る（SKILL.md §3、`prefixes/th16-wined3d-gl`）。
+
+```bash
+tar -czf /tmp/th16-assets.tar.gz \
+  "${TAR_EXCLUDES[@]}" --exclude='scoreth16.dat' \
+  --exclude='prefixes/th16-wined3d-gl/drive_c/users/*/AppData/Roaming/ShanghaiAlice/th16/replay' \
+  games/th16 \
+  prefixes/th16-wined3d-gl \
+  mods/common/build/injector.exe \
+  mods/th16_replay_autoplay/build/th16_hook.dll
+aws s3 cp /tmp/th16-assets.tar.gz \
+  "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/th16/assets.tar.gz"
 ```

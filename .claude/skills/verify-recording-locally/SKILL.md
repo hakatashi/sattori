@@ -99,6 +99,10 @@ cp -a /home/hakatashi/.cache/sattori-home-worker/title-assets/<game>/v-<hash> \
   /mnt/cache3/sattori-<game>-verify/repro-<jobId>/assets
 ```
 
+**複数のコンテナを並列に走らせるときは、実行ごとに資産ディレクトリを複製して別々にマウントすること**。
+リプレイのスロット(`%APPDATA%/ShanghaiAlice/<game>/replay/`)がWINEPREFIXの中にあるため、同じプレフィックスを共有すると
+互いのリプレイを上書きして別のリプレイを録画してしまう(th16の検証で踏んだ)。
+
 キャッシュの世代ディレクトリは`root`所有だが world-readable(755)なので `sudo` は不要
 (コピー先が`hakatashi`所有なので、コピー後のファイルは`hakatashi`所有になる)。
 

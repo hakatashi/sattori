@@ -82,6 +82,7 @@ describe("RECORDING_PLANS", () => {
       "th13",
       "th14",
       "th15",
+      "th16",
       "th20",
       "th06nc",
     ].sort());
@@ -148,6 +149,15 @@ describe("RECORDING_PLANS", () => {
     [
       ["th14"],
       // 1280x960でも、GPUでの録画が未検証なのでGPUの段は持たない（Issue #80）。
+      [
+        "home fs",
+        "cpu-fs-4xl:eu-south-2 fs c7i.4xlarge",
+        "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
+      ],
+    ],
+    [
+      ["th16"],
+      // th14と同じく、GPUでの録画が未検証なのでGPUの段は持たない（Issue #83）。
       [
         "home fs",
         "cpu-fs-4xl:eu-south-2 fs c7i.4xlarge",

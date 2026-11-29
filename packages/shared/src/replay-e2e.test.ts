@@ -20,6 +20,8 @@ const TH07_FIXTURE = path.join(FIXTURES_DIR, "th07/th7_07.rpy");
 // th143 はパーサー的には認識できるが、Sattoriの録画対応タイトルには含まれない
 // (isSupportedGame が false を返す) ため、parseReplayInfo の unsupported_game 検証に使う。
 // (th11はth11対応で録画対応タイトルに追加されたため、この検証には使えなくなった)
+const TH16_FIXTURE_ENDURANCE = path.join(FIXTURES_DIR, "th16/th16_03.rpy");
+const TH16_FIXTURE_DEFEAT = path.join(FIXTURES_DIR, "th16/th16_04.rpy");
 const TH143_FIXTURE = path.join(FIXTURES_DIR, "th143/th143_01.rpy");
 
 describe("replay-parser -> ReplayInfo end-to-end (th07)", () => {
@@ -70,6 +72,27 @@ describe("parseReplayInfo end-to-end (Issue #8)", () => {
       difficulty: "Normal",
       score: 66329830,
     });
+  });
+
+  it("th16（Issue #83で録画対応）のスペルプラクティス（耐久・撃破）は unsupported_game にならない", async () => {
+    for (const [fixture, score, frames] of [
+      [TH16_FIXTURE_ENDURANCE, 720, 1788],
+      [TH16_FIXTURE_DEFEAT, 1311970, 1209],
+    ] as const) {
+      const result = parseReplayInfo(new Uint8Array(await readFile(fixture)));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      expect(result.info).toMatchObject({
+        game: "th16",
+        player: "koyi",
+        character: "Reimu",
+        difficulty: "Lunatic",
+        score,
+        cleared: false,
+      });
+      expect(result.info.estimatedDurationSeconds).toBeCloseTo(frames / 60, 0);
+    }
   });
 
   it("録画未対応タイトル（th143）は unsupported_game として日本語メッセージを返す", async () => {

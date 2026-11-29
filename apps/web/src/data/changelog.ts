@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-11-30",
+    ja: "東方天空璋 (th16) の録画に対応",
+    en: "Added support for recording Hidden Star in Four Seasons (th16)",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/83",
+    important: true,
+  },
+  {
     date: "2026-11-28",
     ja: "東方紅魔郷: New Classic (th06nc) のリプレイで、詳細設定から動画の表示言語（日本語・英語・簡体字・繁体字・韓国語・フランス語・ドイツ語・スペイン語・ロシア語・ポルトガル語・イタリア語）を選べるように改善",
     en: "Added a display language option to the advanced settings for Embodiment of Scarlet Devil: New Classic (th06nc) replays (Japanese, English, Simplified/Traditional Chinese, Korean, French, German, Spanish, Russian, Portuguese, Italian)",

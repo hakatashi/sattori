@@ -21,6 +21,8 @@ describe("shared", () => {
     // th13・th14はIssue #79・#80で録画対応。th143はパーサー的には認識できるが録画には未対応(MOD移植が未着手)。
     expect(isSupportedGame("th13")).toBe(true);
     expect(isSupportedGame("th14")).toBe(true);
+    // th16はIssue #83で録画対応。
+    expect(isSupportedGame("th16")).toBe(true);
     expect(isSupportedGame("th143")).toBe(false);
     expect(isGameId("th143")).toBe(true);
     expect(isGameId("th16")).toBe(true);
