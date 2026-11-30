@@ -162,9 +162,8 @@ export const STALLED_JOB_THRESHOLD_MINUTES = 180;
  * EC2では UserData の `docker run -e` に展開され、自宅ワーカーではオファーに
  * 添えてジョブレコードへ書かれ、デーモンがそのまま `docker run` へ渡す。
  *
- * **ワーカー側に「EC2か自宅か」を判定させない**ための構造でもある。低速録画
- * （Issue #68）のような自宅限定の挙動も、ワーカーの分岐ではなく「起動側が渡す
- * 環境変数の違い」として表現する。
+ * **ワーカー側に「EC2か自宅か」を判定させない**ための構造でもある。録画方式・速度の
+ * 違いも、ワーカーの分岐ではなく「起動側が渡す環境変数の違い」として表現する。
  */
 export type WorkerEnvironment = Record<string, string>;
 

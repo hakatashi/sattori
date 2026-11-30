@@ -45,7 +45,7 @@ export type RecordingStep = HomeRecordingStep | Ec2RecordingStep;
 /**
  * 録画方式（Epic #399、Issue #387）。
  *
- * - `realtime`: ゲームを実時間で動かし、外からx11grabで取り込む（従来の方式）。`speed`で倍速・低速にする。
+ * - `realtime`: ゲームを実時間で動かし、外からx11grabで取り込む（従来の方式）。`speed`で倍速にする（低速録画は廃止、Issue #391）。
  * - `frameSync`: ゲームのPresentごとにMODがバックバッファを書き出し、タイマーを仮想化して1フレーム
  *   1/60秒ずつ進める。倍率という概念が無いので`speed`は1固定で、`FPS_LIMIT_TARGET_HZ`とは併用できない。
  *
@@ -413,7 +413,7 @@ export const HOME_WORKER_GAME_IDS: readonly GameId[] = SUPPORTED_GAME_IDS.filter
 /**
  * GPU枠をこの分数以上待ったジョブは、GPU以外の段が残っていればGPUの段を飛ばす（Issue #289・#316）。
  * 待ち行列のタイムアウト（`GPU_QUEUE_MAX_WAIT_MINUTES`、120分）より十分短くする——30分待って
- * なお枠が空かないなら、等倍・低速でもすぐ録り始めたほうが早く仕上がる見込みが高い。
+ * なお枠が空かないなら、CPUの段（フレーム同期）ですぐ録り始めたほうが早く仕上がる見込みが高い。
  */
 export const GPU_QUEUE_STEP_SKIP_MINUTES = 30;
 

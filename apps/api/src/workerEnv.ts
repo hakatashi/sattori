@@ -110,7 +110,7 @@ export function buildWorkerEnv(
     // 割り当て先で分岐しない（`docs/decisions/0010`・`0066`）。
     env.CAPTURE_MODE = "frame_sync";
   } else if (recordingSpeed !== NATIVE_RECORDING_SPEED) {
-    // 倍速録画（Issue #288）・低速録画（Issue #316）。MOD（QPC偽装・Present上限・音声周波数）と
+    // 倍速録画（Issue #288。GPUの段の実時間録画）。MOD（QPC偽装・Present上限・音声周波数）と
     // 録画スクリプトの実時間依存パラメータが、この1つの値（60×倍率）から同じ比率でスケールする。
     // QPC偽装の倍率（`SPEED_HACK_MULTIPLIER`）はワーカーがここから導出するので渡さない
     // （2つの値が食い違う余地を作らないため、`worker/recording/config.py`）。
@@ -128,7 +128,7 @@ export function buildWorkerEnv(
     env.SPOT_INTERRUPTION_WATCH = "1";
   }
   if (job.options.th10BugfixMarisaB) {
-    // th10「バグマリ」修正オプション（Issue #75）。低速録画と異なりEC2/自宅どちらでも
+    // th10「バグマリ」修正オプション（Issue #75）。EC2/自宅どちらでも
     // 実時間コストは変わらない（VsyncPatchの`vpatch.ini`を録画直前に書き換えるだけ）ため、
     // `WorkerEnvOptions`を経由せず`job.options`から直接読む——割り当て先に応じて
     // 呼び出し側が値を変える必要が無い。
