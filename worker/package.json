@@ -8,6 +8,6 @@
     "test": "pytest"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "^5.1.0"
+    "@vitest/coverage-v8": "^5.1.1"
   }
 }
