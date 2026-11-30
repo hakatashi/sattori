@@ -278,6 +278,10 @@ export const SUPPORTED_GAME_IDS: readonly GameId[] = [
   "th128",
 ];
 
+export function isGameId(game: string): game is GameId {
+  return (GAME_IDS as readonly string[]).includes(game);
+}
+
 export function isSupportedGame(game: GameId): boolean {
   return SUPPORTED_GAME_IDS.includes(game);
 }

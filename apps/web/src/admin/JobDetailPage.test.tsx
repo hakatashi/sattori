@@ -598,4 +598,35 @@ describe("JobDetailPage", () => {
       );
     });
   });
+
+  it("実験ジョブの情報を表示し、未対応タイトル検証を見分けられる", async () => {
+    mocked.fetchAdminJobDetail.mockResolvedValue({
+      ...detailResponse,
+      job: {
+        ...job,
+        game: "th143",
+        email: null,
+        experiment: {
+          step: {
+            id: "experiment:cpu:eu-south-2",
+            kind: "ec2",
+            platform: "cpu",
+            region: "eu-south-2",
+            instanceTypes: ["c7i.2xlarge"],
+            captureMode: "frameSync",
+            speed: 1,
+          },
+          workerImageTag: "exp-th143-1",
+          note: "th143検証",
+          unsupportedGame: true,
+        },
+      },
+    });
+    renderJobDetailPage();
+
+    await waitFor(() => expect(screen.getByText("experiment")).toBeTruthy());
+    expect(screen.getByText("（未対応タイトル検証）")).toBeTruthy();
+    expect(screen.getByText(/exp-th143-1/)).toBeTruthy();
+    expect(screen.getByText(/th143検証/)).toBeTruthy();
+  });
 });

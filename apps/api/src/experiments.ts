@@ -1,6 +1,7 @@
 import {
   estimateJobCost,
   initialCaptureMode,
+  isGameId,
   isRecordingSpeed,
   isSupportedGame,
   NATIVE_RECORDING_SPEED,
@@ -76,10 +77,10 @@ export function parseExperimentRequest(
     if (typeof req.replayKey !== "string" || !REPLAY_KEY_PATTERN.test(req.replayKey)) {
       return fail("sourceJobId か、replays/<uuid>.rpy 形式の replayKey を指定してください");
     }
-    if (typeof req.game !== "string" || !isSupportedGame(req.game as GameId)) {
-      return fail("replayKey を指定するときは対応タイトルの game が必要です");
+    if (typeof req.game !== "string" || !isGameId(req.game)) {
+      return fail("replayKey を指定するときは GAME_IDS に含まれる game が必要です");
     }
-    source = { replayKey: req.replayKey, game: req.game as GameId };
+    source = { replayKey: req.replayKey, game: req.game };
   }
 
   const stepReq = req.step;
@@ -164,12 +165,14 @@ export function parseExperimentRequest(
     return fail("step.kind は home か ec2 です");
   }
 
+  const isUnsupportedGame = "game" in source && !isSupportedGame(source.game);
   return {
     ok: true,
     spec: {
       step,
       ...(workerImageTag !== undefined ? { workerImageTag } : {}),
       ...(req.note !== undefined && req.note !== "" ? { note: req.note } : {}),
+      ...(isUnsupportedGame ? { unsupportedGame: true } : {}),
     },
     source,
     options: {
@@ -191,7 +194,11 @@ export function buildExperimentJob(input: {
   options: { watermark: boolean; th10BugfixMarisaB: boolean };
 }): JobRecord {
   const timestamp = input.now.toISOString();
-  const experiment = { experiment: input.spec };
+  const spec: ExperimentSpec =
+    !isSupportedGame(input.game) && !input.spec.unsupportedGame
+      ? { ...input.spec, unsupportedGame: true }
+      : input.spec;
+  const experiment = { experiment: spec };
   return {
     jobId: input.jobId,
     game: input.game,
@@ -258,6 +265,7 @@ export function toExperimentResult(job: JobRecord, now: Date = new Date()): Admi
     createdAt: job.createdAt,
     note: experiment?.note ?? null,
     workerImageTag: experiment?.workerImageTag ?? null,
+    unsupportedGame: experiment?.unsupportedGame === true,
     stepId: job.recordingStepId ?? experiment?.step.id ?? "",
     captureMode: job.options.captureMode ?? "realtime",
     speed: job.options.recordingSpeed ?? NATIVE_RECORDING_SPEED,

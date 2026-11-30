@@ -29,8 +29,9 @@ API呼び出し自体を発生させない）。401/403（`AdminUnauthorizedErro
 ## 2. 構成
 
 `AdminApp.tsx`（認証ゲート＋内部`<Routes>`）→ `JobListPage.tsx`（一覧・
-status絞り込み・カーソルページング。状態は`useSearchParams`でURLに載せる）／
-`JobDetailPage.tsx`（`JobRecord`全フィールド＋ダウンロード導線＋コスト推定＋
+status絞り込み・カーソルページング・実験ジョブと未対応タイトル検証のバッジ表示。状態は
+`useSearchParams`でURLに載せる）／
+`JobDetailPage.tsx`（`JobRecord`全フィールド・実験ジョブの指定＋ダウンロード導線＋コスト推定＋
 ユーザー向けジョブページへのリンク）／`LogsPanel.tsx`（ワーカーログ、Issue #58）／
 `CostsPage.tsx`（コスト集計、Issue #60）／
 `AnalyticsPage.tsx`（訪問者アナリティクス集計、Issue #149、§7.1）／

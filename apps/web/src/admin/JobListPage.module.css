@@ -41,6 +41,21 @@
   font-family: monospace;
 }
 
+.experimentBadge {
+  display: inline-block;
+  margin-left: 0.375rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.unsupportedBadge {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
 .errorCell {
   color: var(--danger);
   max-width: 20rem;

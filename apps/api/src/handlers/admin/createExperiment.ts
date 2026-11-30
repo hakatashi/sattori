@@ -69,7 +69,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       }
       return error(404, "replay_not_found", "アップロードされたリプレイファイルが見つかりません");
     }
-    const result = parseReplayInfo(data);
+    const result = parseReplayInfo(data, { skipSupportCheck: true });
     if (!result.ok) {
       return error(422, result.error.code, result.error.message);
     }
@@ -127,10 +127,15 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       event: "admin_experiment_created",
       jobId,
       game,
-      stepId: parsed.spec.step.id,
-      workerImageTag: parsed.spec.workerImageTag,
+      stepId: job.experiment?.step.id ?? parsed.spec.step.id,
+      workerImageTag: job.experiment?.workerImageTag,
+      ...(job.experiment?.unsupportedGame ? { unsupportedGame: true } : {}),
     }),
   );
-  const response: AdminCreateExperimentResponse = { jobId, status: "queued", stepId: parsed.spec.step.id };
+  const response: AdminCreateExperimentResponse = {
+    jobId,
+    status: "queued",
+    stepId: job.experiment?.step.id ?? parsed.spec.step.id,
+  };
   return json(200, response);
 };

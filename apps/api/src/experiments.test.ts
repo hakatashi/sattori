@@ -116,6 +116,26 @@ describe("parseExperimentRequest", () => {
     expect(parseExperimentRequest({ ...noReplay, sourceJobId: "job-1", game: "th15" }, regions).ok).toBe(false);
     expect(parseExperimentRequest(ec2Request({ replayKey: "../etc/passwd" }), regions).ok).toBe(false);
   });
+
+  it("GAME_IDS 内の未対応タイトルもオプション不要で許可し、spec に unsupportedGame を記録する（Issue #431）", () => {
+    // GAME_IDS 外は弾く
+    expect(parseExperimentRequest(ec2Request({ game: "th99" }), regions).ok).toBe(false);
+
+    // 未対応タイトルはオプションなしで受け付け、spec に unsupportedGame: true を記録する
+    const unsupported = parseExperimentRequest(ec2Request({ game: "th143" }), regions);
+    expect(unsupported).toMatchObject({
+      ok: true,
+      source: { replayKey: REPLAY_KEY, game: "th143" },
+      spec: { unsupportedGame: true },
+    });
+
+    // 対応タイトルでは spec.unsupportedGame は立てない
+    const supported = parseExperimentRequest(ec2Request({ game: "th15" }), regions);
+    expect(supported.ok).toBe(true);
+    if (supported.ok) {
+      expect(supported.spec.unsupportedGame).toBeUndefined();
+    }
+  });
 });
 
 describe("buildExperimentJob", () => {
@@ -172,6 +192,7 @@ describe("toExperimentResult", () => {
     expect(result).toMatchObject({
       note: "n",
       workerImageTag: null,
+      unsupportedGame: false,
       stepId: "experiment:cpu:eu-south-2",
       speed: 2,
       wallClockSeconds: 1200,
@@ -181,5 +202,11 @@ describe("toExperimentResult", () => {
       billedSeconds: 1200,
     });
     expect(result.estimatedCostUsd).toBeGreaterThan(0);
+
+    const unsupportedResult = toExperimentResult(
+      { ...job, game: "th143", experiment: { ...parsed.spec, unsupportedGame: true } },
+      new Date("2026-11-21T01:00:00.000Z"),
+    );
+    expect(unsupportedResult.unsupportedGame).toBe(true);
   });
 });

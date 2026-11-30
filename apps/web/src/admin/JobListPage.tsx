@@ -107,7 +107,20 @@ export function JobListPage() {
                     <td className={styles.jobIdCell}>
                       <Link to={`/admin/jobs/${encodeURIComponent(job.jobId)}`}>{job.jobId}</Link>
                     </td>
-                    <td>{job.game}</td>
+                    <td>
+                      {job.game}
+                      {job.experiment && (
+                        <span
+                          className={
+                            job.experiment.unsupportedGame
+                              ? `${styles.experimentBadge} ${styles.unsupportedBadge}`
+                              : styles.experimentBadge
+                          }
+                        >
+                          {job.experiment.unsupportedGame ? "実験・未対応" : "実験"}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <StatusBadge status={job.status} />
                     </td>
