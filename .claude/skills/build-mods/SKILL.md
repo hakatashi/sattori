@@ -185,8 +185,7 @@ make -C worker/mods th14
 
 ### th16
 
-th16はth15と同じ構成（PressKey（DIK経由）・Presentの上限・`-static`必須）。fps表示補正（実時間の倍速のみ）は
-GPUの段を持たないので組み込んでいない。`worker/docs/titles/th16.md`。
+th16はth15と同じ構成（PressKey（DIK経由）・Presentの上限・fps表示補正（ViaCaller）、`-static`必須）。`worker/docs/titles/th16.md`。
 
 ```bash
 make -C worker/mods th16

@@ -14,7 +14,8 @@ th16（東方天空璋 ver1.00a、1280x960）の計画は、th14と同じ**自�
 - `recordingPlan.ts`の`frameSync1280Plan(TH16_FACTORS, { gpu: false })`で組み立てる（0085と同じ。配列だけの変更で、起動側にタイトルの分岐は無い）。
 - スペルプラクティスを耐久で時間切れにしたリプレイが一覧画面へ戻るのはth13・th14・th20と同じなので、`GameConfig.replay_list_detect`を
   有効にする（0087）。テンプレートはこのマシンで録った一覧画面の中央値（160x120グレー）で、先頭行（19〜25行目）を除く。閾値は既定の15。
-- **fps表示補正（`realtimeExtra`）は入れない**。実時間の倍速（GPUの段）だけで効くもので、GPUの段が無いので要らない。
+- **fps表示補正（`realtimeExtra`）はMODに入れておく**（2026-12-01追記）。実時間の低速・倍速だけで効くもので、現在の計画（GPUの段なし）では使われないが、
+  GPUの段を足したときに備えてローカルで検証した（[`docs/reports/2026-12-01-th16-fps-display-correction.md`](../reports/2026-12-01-th16-fps-display-correction.md)）。
 
 ## 根拠
 

@@ -10,6 +10,7 @@
 // 投入リプレイを"th16_ud0000.rpy"へ正規化すること(ユーザーリプレイタブの先頭スロット)。
 
 #include "autoplay/title_main.h"
+#include "clock/fps_display.h"
 #include "present/capture/d3d9_readback.h"
 #include "present/limiter.h"
 
@@ -37,6 +38,13 @@ const TitleSpec kSpec = {
     .frameSyncStepDiv = 1024,
     // D3D9 Presentフックでフレームレートを60fpsに制限する(th15と同じ)。
     .installLimiter = InstallFpsLimiterHook,
+    // 低速・倍速録画でfps表示が実測のままになる問題の補正(th14・th15と同じ構造、touhou-recorder
+    // reports/93・103)。fpsの更新(0x262f0)が時刻取得関数(0x5b130、double秒を返す)を呼ぶ経路
+    // (戻り先0x26300)だけを偽装する。0x5b130は30か所から呼ばれる(フレームペーシング等と共有)ので、
+    // QueryPerformanceCounterの戻り先(0x5b17e)だけでは絞り込めない。0x5b130は
+    // `push ebx; mov ebx, esp; ... push ebp; mov ebp, esp`で戻り先を[ebp+4]に置く形なので、
+    // 保存EBPの+4から戻り先を読む方式が使える。等倍・フレーム同期では倍率1.0となり無効。
+    .realtimeExtra = [] { InstallFpsDisplayCorrectionHookViaCaller(0x0005b17e, 0x00026300); },
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac(thprac_th16.cpp)の
     // 絶対VAからimage base(0x400000)を引いたもの:
     //   stage: 0x4a5790 (+0x00、1始まり)
