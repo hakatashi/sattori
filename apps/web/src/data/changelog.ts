@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-01",
+    ja: "東方紅魔郷: New Classic (th06nc) のリプレイで、ステージクリア後のリザルト画面が長く表示されたときに、リプレイの途中で録画が終了してしまうことがある問題を修正",
+    en: "Fixed an issue where Embodiment of Scarlet Devil: New Classic (th06nc) recordings could end partway through the replay when the stage clear result screen stayed on screen for a long time",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/453",
+  },
+  {
     date: "2026-11-28",
     ja: "東方紅魔郷: New Classic (th06nc) のリプレイで、詳細設定から動画の表示言語（日本語・英語・簡体字・繁体字・韓国語・フランス語・ドイツ語・スペイン語・ロシア語・ポルトガル語・イタリア語）を選べるように改善",
     en: "Added a display language option to the advanced settings for Embodiment of Scarlet Devil: New Classic (th06nc) replays (Japanese, English, Simplified/Traditional Chinese, Korean, French, German, Spanish, Russian, Portuguese, Italian)",

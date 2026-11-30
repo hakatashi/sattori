@@ -39,6 +39,8 @@ def test_build_config_defaults_to_720p(monkeypatch):
     assert dest == "th06.env"
     # 720p基準の除外矩形はそのまま(スケールなし)。
     assert config.still_detect_exclude_rect == [(0, 0, 352, 720), (934, 0, 1280, 720)]
+    # 終了検知はリプレイ一覧画面のテンプレート照合(Issue #453)。右側のサクヤの立ち絵だけを見る。
+    assert config.end_template_rect == (880, 0, 1280, 720)
 
 
 def test_build_config_switches_to_1080p_when_requested(monkeypatch):
@@ -52,6 +54,7 @@ def test_build_config_switches_to_1080p_when_requested(monkeypatch):
     assert dest == "th06.env"
     # 1280x720 -> 1920x1080は1.5倍。
     assert config.still_detect_exclude_rect == [(0, 0, 528, 1080), (1401, 0, 1920, 1080)]
+    assert config.end_template_rect == (1320, 0, 1920, 1080)
 
 
 def test_build_config_falls_back_to_720p_for_unknown_resolution(monkeypatch):
@@ -124,3 +127,23 @@ def test_languages_match_the_shared_typescript_list():
               / "packages/shared/src/th06ncLanguage.ts").read_text(encoding="utf-8")
     body = re.search(r"TH06NC_LANGUAGES = \[(.*?)\] as const", source, re.S).group(1)
     assert set(re.findall(r'"(\w+)"', body)) == record_th06nc._LANGUAGES
+
+
+def test_end_template_exists_and_the_rect_covers_only_the_language_independent_region():
+    """終了検知テンプレートはリプレイ一覧画面で、照合領域は言語・リプレイに依存しない右側だけ
+    (Issue #453)。画像が無いと静止のみ判定へ黙ってフォールバックし、Stage Clearの静止を
+    終了と誤検知する(例外は出ないので、配置済みの環境ではここで固定する)。"""
+    import os
+
+    from recording.vision import build_end_template_mask, load_end_template
+
+    config = record_th06nc.build_config("sattori_job_test")
+
+    if not os.path.exists(config.end_template_path):
+        pytest.skip("テンプレート画像はgitignore済み(docker build前に配置する素材。worker/README.md §8)")
+    template = load_end_template(config.end_template_path)
+    assert template is not None and template.shape == (120, 160)
+    mask = build_end_template_mask(config.end_template_rect, 1280, 720)
+    # 左端(見出し・一覧の行)は含めず、右端(サクヤ)は含める。
+    assert not mask[:, :100].any()
+    assert mask[:, 110:].all()

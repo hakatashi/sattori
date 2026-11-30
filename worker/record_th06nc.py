@@ -35,6 +35,10 @@ _RESOLUTIONS = {
 # 使う)。1080p選択時は`_scale_rect()`で解像度比に応じて拡大する。
 _STILL_DETECT_EXCLUDE_RECT_720P = [(0, 0, 352, 720), (934, 0, 1280, 720)]
 
+# 終了検知テンプレート照合の対象領域(720p基準): リプレイ一覧画面の右側、サクヤの立ち絵。
+# 言語(見出し)にもリプレイ(一覧の行)にも依存しない。実測はdocs/decisions/0090。
+_END_TEMPLATE_RECT_720P = (880, 0, 1280, 720)
+
 
 def _scale_rect(rects, from_wh, to_wh):
     if from_wh == to_wh:
@@ -122,8 +126,13 @@ def build_config(pulse_sink):
         still_detect_exclude_rect=_scale_rect(
             _STILL_DETECT_EXCLUDE_RECT_720P, (1280, 720), (window_w, window_h),
         ),
-        # 終了検知テンプレートは未整備(実機検証でフル尺録画後に取得する、
-        # worker/docs/titles/th06nc.md参照)。画面静止のみでの判定にフォールバックする。
+        # 終了検知は、リプレイ終了後に戻るリプレイ一覧画面とのテンプレート照合(`assets/
+        # replay_end_templates/th06nc.png`、docs/decisions/0090)。画面静止のみだと、スキップされない
+        # Stage Clear画面の完全静止(16.6秒)を終了と誤検知する(Issue #453)。照合領域は右側の
+        # サクヤの立ち絵だけ: 見出しは12言語で変わり、一覧の行はリプレイごとに変わるので避ける。
+        end_template_rect=_scale_rect(
+            [_END_TEMPLATE_RECT_720P], (1280, 720), (window_w, window_h),
+        )[0],
     )
 
 
