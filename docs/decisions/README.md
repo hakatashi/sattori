@@ -101,6 +101,7 @@
 | [0087](0087-spell-practice-timeout-replay-list-detection.md) | 2026-11-24 | worker | スペルプラクティスの耐久時間切れは、リプレイ一覧画面のテンプレート照合を2本目の終了条件にして検知する | 有効 |
 | [0088](0088-title-spec-declarative-mod-definitions.md) | 2026-11-24 | worker | MOD のタイトル定義を `TitleSpec` の宣言にし、DllMain・AutoPlayThread・メニュー操作の流れを共通化する | 有効 |
 | [0089](0089-th06nc-display-language-via-steam-stub.md) | 2026-11-28 | worker / api / web | th06ncの表示言語は、Steamworks APIスタブが返す言語名で切り替え、詳細設定で選ばせる | 有効 |
+| [0090](0090-th06nc-end-detection-by-template-matching.md) | 2026-12-01 | worker | th06ncの終了検知を、リプレイ一覧画面（サクヤの立ち絵のみ）のテンプレート照合にする（Stage Clear画面の静止16.6秒の誤検知対策） | 有効 |
 
 ## 書き方
 
