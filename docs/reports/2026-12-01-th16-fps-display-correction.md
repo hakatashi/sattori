@@ -1,7 +1,7 @@
 # th16の画面上fps表示の補正（Issue #83）
 
 - **検証日**: 2026-12-01
-- **対象**: th16（ver1.00a）。実装は`worker/mods/th16_replay_autoplay/dllmain.cpp`の`realtimeExtra`。判断は [`0090`](../decisions/0090-th16-frame-sync-plan-and-replay-list-detection.md)
+- **対象**: th16（ver1.00a）。実装は`worker/mods/th16_replay_autoplay/dllmain.cpp`の`realtimeExtra`。判断は [`0091`](../decisions/0091-th16-frame-sync-plan-and-replay-list-detection.md)
 - **環境**: 自宅ワーカー機のDocker（CPU描画、`--cpus 4`、実時間の経路）。リプレイは`th16_04`（スペルプラクティス、20秒）。**ローカルのみ**で、GPU・EC2は未確認
 - **結論**: fps表示の補正のRVAを特定してMODに組み込んだ。`FPS_LIMIT_TARGET_HZ=30`では、補正なしだと表示が15〜19fpsだったのが、補正ありだと46〜54fps
   （等倍換算）に変わった。補正が効いていることは確認できたが、CPU描画の実測が落ちているため「60.0fps」までは確かめられていない。

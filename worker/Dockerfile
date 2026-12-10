@@ -12,7 +12,7 @@
 # 含めない(.gitignore 済み)。docker build 前にビルドコンテキスト(worker/)配下へ
 # 配置しておくこと(詳細は worker/README.md):
 #   assets/watermark/watermark-60fps.webm … ウォーターマーク素材(VP9 アルファ、タイトル非依存の共通素材)
-#   assets/replay_end_templates/{th06,th06c,th07,th08,th09,th10}.png … リプレイ選択画面テンプレート
+#   assets/replay_end_templates/{th06,th06c,th06nc,th07,th08,th09,th10}.png … リプレイ選択画面テンプレート
 #     (リプレイ終了検知用。ゲーム本体ではなく録画パイプライン自体の参照画像なので
 #     タイトル資産アーカイブ(S3)ではなくこのイメージに含める。th11・th12は終了画面が
 #     リプレイ内容依存でテンプレート照合に不向きなため意図的に用意せず、画面静止

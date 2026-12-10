@@ -1,7 +1,7 @@
 # th16のフレーム同期録画のEC2実機検証（Issue #83）
 
 - **検証日**: 2026-11-30
-- **対象**: th16（東方天空璋 ver1.00a、1280x960）。判断は [`0090`](../decisions/0090-th16-frame-sync-plan-and-replay-list-detection.md)、ローカル検証は
+- **対象**: th16（東方天空璋 ver1.00a、1280x960）。判断は [`0091`](../decisions/0091-th16-frame-sync-plan-and-replay-list-detection.md)、ローカル検証は
   [`2026-11-30-th16-local-verification.md`](2026-11-30-th16-local-verification.md)
 - **方法**: [th14の検証](2026-11-23-th14-frame-sync-ec2-verification.md)と同じ。実験ジョブ（`POST /admin/experiments`、`unsupportedGame: true`）で
   eu-south-2 の EC2 Spot（フレーム同期）へ4本投入した。ワーカーイメージは検証用`exp-th16-1`（`sattori-worker-experimental`）、

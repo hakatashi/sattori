@@ -1,7 +1,7 @@
 # th16のローカル録画検証（Issue #83）
 
 - **検証日**: 2026-11-30
-- **対象**: th16（東方天空璋 ver1.00a、1280x960）。判断は [`0090`](../decisions/0090-th16-frame-sync-plan-and-replay-list-detection.md)
+- **対象**: th16（東方天空璋 ver1.00a、1280x960）。判断は [`0091`](../decisions/0091-th16-frame-sync-plan-and-replay-list-detection.md)
 - **環境**: 自宅ワーカー機（HakataMatrix）のDocker。`worker/Dockerfile`からビルドしたイメージ（本ブランチのコード）、フレーム同期
   （`CAPTURE_MODE=frame_sync`）、`--cpus 4`、`--max-attempts 1`。`sattori-home-worker`は停止中。実行ごとにWINEPREFIXを複製した。
   リプレイはSilentSelene（Easy `69501`・Extra `77650`の2本、チェックインしない）とユーザーが用意したスペルプラクティス
