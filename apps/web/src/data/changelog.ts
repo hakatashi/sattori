@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-11",
+    ja: "東方天空璋 (th16) の録画に対応",
+    en: "Added support for recording Hidden Star in Four Seasons (th16)",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/83",
+    important: true,
+  },
+  {
     date: "2026-12-01",
     ja: "東方紅魔郷: New Classic (th06nc) のリプレイで、ステージクリア後のリザルト画面が長く表示されたときに、リプレイの途中で録画が終了してしまうことがある問題を修正",
     en: "Fixed an issue where Embodiment of Scarlet Devil: New Classic (th06nc) recordings could end partway through the replay when the stage clear result screen stayed on screen for a long time",

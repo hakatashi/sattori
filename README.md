@@ -25,6 +25,7 @@ After its initial release on 2026-08-22, we have been steadily adding features a
 * Ten Desires (th13)
 * Double Dealing Character (th14)
 * Legacy of Lunatic Kingdom (th15)
+* Hidden Star in Four Seasons (th16)
 * Fossilized Wonders (th20)
 
 ## License / Disclaimer
