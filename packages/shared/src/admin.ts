@@ -34,6 +34,7 @@ export type AdminJobSummary = Pick<
   | "progress"
   | "replayInfo"
   | "experiment"
+  | "desyncDetected"
 >;
 
 /** GET /admin/jobs のレスポンス。 */

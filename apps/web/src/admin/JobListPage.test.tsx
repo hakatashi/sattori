@@ -27,6 +27,7 @@ function summary(jobId: string): AdminJobSummary {
     availabilityZone: null,
     progress: null,
     replayInfo: null,
+    desyncDetected: null,
   };
 }
 
@@ -126,5 +127,21 @@ describe("JobListPage", () => {
 
     await waitFor(() => expect(screen.getByText("実験")).toBeTruthy());
     expect(screen.getByText("実験・未対応")).toBeTruthy();
+  });
+
+  it("desyncDetectedの値（true / false / null）を一覧に表示する", async () => {
+    mocked.fetchAdminJobs.mockResolvedValue({
+      items: [
+        { ...summary("job-true"), desyncDetected: true },
+        { ...summary("job-false"), desyncDetected: false },
+        { ...summary("job-null"), desyncDetected: null },
+      ],
+      nextCursor: null,
+    });
+    renderJobListPage();
+
+    await waitFor(() => expect(screen.getByText("job-true")).toBeTruthy());
+    expect(screen.getByText("true")).toBeTruthy();
+    expect(screen.getByText("false")).toBeTruthy();
   });
 });

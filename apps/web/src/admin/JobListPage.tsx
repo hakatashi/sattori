@@ -95,6 +95,7 @@ export function JobListPage() {
                   <th>jobId</th>
                   <th>game</th>
                   <th>status</th>
+                  <th>desyncDetected</th>
                   <th>worker</th>
                   <th>createdAt</th>
                   <th>email</th>
@@ -123,6 +124,9 @@ export function JobListPage() {
                     </td>
                     <td>
                       <StatusBadge status={job.status} />
+                    </td>
+                    <td className={job.desyncDetected ? styles.errorCell : undefined}>
+                      {job.desyncDetected == null ? "-" : job.desyncDetected ? "true" : "false"}
                     </td>
                     {/* 自宅ワーカー(Issue #49)が処理したジョブはEC2課金が発生しない。
                         一覧で見分けられるようにしておく（未割り当ては "-"）。 */}
