@@ -47,6 +47,7 @@ function summary(jobId: string, createdAt: string): AdminJobSummary {
     availabilityZone: null,
     progress: null,
     replayInfo: null,
+    desyncDetected: null,
   };
 }
 
