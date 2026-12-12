@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "^7.0.2"
   },
   "pnpm": {
