@@ -151,7 +151,7 @@ export interface GetJobResponse {
   /**
    * このジョブの録画速度（Issue #288）。`RecordingOptions.recordingSpeed`を`recordingSpeedOf()`で
    * 正規化した値（旧ジョブは1）。`Launch`が割り当てる録画の段の速度を書く（Issue #317）ので、常に
-   * 「実際に録る速度」（低速録画は1未満）。ジョブページは速度の表示と、進捗バー・残り時間推定
+   * 「実際に録る速度」（フレーム同期の段は常に1）。ジョブページは速度の表示と、進捗バー・残り時間推定
    * （録画フェーズの実時間の伸縮）に使う。段が途中で変わっても、フォールバックしたことは伝えない。
    */
   recordingSpeed: RecordingSpeed;

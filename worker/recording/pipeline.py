@@ -61,7 +61,7 @@ from .window import (
 )
 
 
-# 連続回数はいずれも「等倍録画での秒数」をポーリング回数で表したもの。倍速・低速録画では
+# 連続回数はいずれも「等倍録画での秒数」をポーリング回数で表したもの。倍速録画では
 # _monitor_until_end() が time_scale 倍して使う(ポーリング間隔は実時間駆動なので、
 # 回数を据え置くとゲーム内時間で必要な静止の長さが伸び縮みしてしまう)。
 STILL_CONSECUTIVE_REQUIRED = 8  # 8 * POLL_INTERVAL_SEC = 16秒(等倍録画時)
@@ -69,13 +69,13 @@ POLL_INTERVAL_SEC = 2.0
 POST_START_GRACE_SEC = 15.0
 TIMEOUT_SEC = 60 * 60
 # 実時間での録画タイムアウトの上限。ステートマシンの`taskTimeout`(150分)から変換・アップロードの
-# 余裕(30分)を引いた値。1/3倍速は`TIMEOUT_SEC`が180分になり、`taskTimeout`に先に当たると
-# 録画を丸ごと失ってリトライを繰り返すので、ここで打ち切って録れたぶんを配信する。
+# 余裕(30分)を引いた値。`taskTimeout`に先に当たると録画を丸ごと失ってリトライを繰り返すので、
+# ここで打ち切って録れたぶんを配信する(フレーム同期の経路も同じ値を固定の上限として使う)。
 MAX_WALL_CLOCK_TIMEOUT_SEC = 120 * 60
 
 
 # テンプレート照合そのものの説明と閾値は `recording/vision.py` にある。
-END_TEMPLATE_CONSECUTIVE_REQUIRED = 2  # 2 * POLL_INTERVAL_SEC = 4秒(等倍録画時。倍速・低速録画では
+END_TEMPLATE_CONSECUTIVE_REQUIRED = 2  # 2 * POLL_INTERVAL_SEC = 4秒(等倍録画時。倍速録画では
                                        # time_scale 倍されるが、2回より減らさない)。
                                        # 動画圧縮ノイズ等による単発の偶然一致を弾くため連続一致を
                                        # 要求する(reports/34、scaled_confirmation_count())
