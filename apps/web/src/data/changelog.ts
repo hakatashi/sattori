@@ -19,7 +19,7 @@ export const changelogEntries: ChangelogEntry[] = [
     date: "2026-12-18",
     ja: "東方紅魔郷: Classic (th06c) の録画に使用するゲームを、2026年12月17日に Steam で配信された更新版に更新",
     en: "Updated the game used for recording the Embodiment of Scarlet Devil: Classic (th06c) to the update released on Steam on December 17, 2026",
-    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/468",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/471",
   },
   {
     date: "2026-12-18",
