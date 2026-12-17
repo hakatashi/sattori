@@ -19,7 +19,7 @@ export const changelogEntries: ChangelogEntry[] = [
     date: "2026-12-18",
     ja: "ゲームのアップデート直後の新しいバージョンで保存されたリプレイを選んだとき、「リプレイファイルが破損しています」ではなく、そのバージョンにまだ対応していない旨を表示するように改善",
     en: "When you select a replay saved by a game version released too recently to be supported yet, Sattori now says so instead of reporting the file as corrupted",
-    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/469",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/470",
   },
   {
     date: "2026-12-18",
