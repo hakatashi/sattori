@@ -103,6 +103,7 @@
 | [0089](0089-th06nc-display-language-via-steam-stub.md) | 2026-11-28 | worker / api / web | th06ncの表示言語は、Steamworks APIスタブが返す言語名で切り替え、詳細設定で選ばせる | 有効 |
 | [0090](0090-th06nc-end-detection-by-template-matching.md) | 2026-12-01 | worker | th06ncの終了検知を、リプレイ一覧画面（サクヤの立ち絵のみ）のテンプレート照合にする（Stage Clear画面の静止16.6秒の誤検知対策） | 有効 |
 | [0091](0091-th16-frame-sync-plan-and-replay-list-detection.md) | 2026-11-30 | shared / worker | th16の録画の段はGPUの段を持たないフレーム同期の3段にし、スペプラの耐久時間切れは一覧画面の照合でも検知する | 有効 |
+| [0092](0092-game-update-detection.md) | 2026-12-18 | replay-parser / shared / web / api / infra / workflows | ゲームの公式アップデートには Steam の buildid 監視・パースエラーのアラーム・`unknown_version` の3つで気づく（th06系の未知の版番号を原作扱いに戻さない） | 有効 |
 
 ## 書き方
 

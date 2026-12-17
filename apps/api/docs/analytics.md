@@ -34,6 +34,14 @@ Cookie/localStorageを一切使わないサーバーサイド計測。フロン�
   読み書きしか行わないため（`apps/api/README.md` §12）。
 - 計測の失敗（DynamoDB書き込みエラー等）はユーザー体験に影響させないため、常に
   202を返す（呼び出し側は`navigator.sendBeacon`でレスポンスを見ない）。
+- `parse_error`は`magic`（既知のリプレイのマジック、`corrupt`/`unknown_version`のみ）と
+  `formatVersion`（`unknown_version`のみ）も受けて記録する（Issue #469）。形式が不正なら400。
+- **`parse_error`から運用アラート用のメトリクスを出す**（`parseErrorMetrics.ts`、Issue #469）。
+  `corrupt`/`unknown_version`のとき、Embedded Metric Format（標準出力へのJSON 1行）で
+  名前空間`Sattori`に`ReplayParseErrorVisitors`（訪問者ごとにUTC日で1回。`SettingsTable`の
+  `parseErrorVisitor#<日付>#<visitorHash>`への条件付き書き込みで重複を除く、TTL 2日）と
+  `ReplayUnknownVersionErrors`（`unknown_version`の件数）を出す。アラームと閾値の根拠は
+  [`docs/decisions/0092`](../../../docs/decisions/0092-game-update-detection.md)。
 
 集計（`GET /admin/analytics`、Issue #149）は`adminAnalytics.ts`が日付ごとにQueryして
 行う（Scanの`adminCosts.ts`とは違う）。詳細は

@@ -10,6 +10,10 @@ description: 録画対応済みの東方タイトルにゲーム側の公式ア�
 使う共有物**なので、ここに書いた検証をすべて通してからアップロードすること。
 初回の実施記録は [`docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md`](../../docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md)。
 
+更新は Steam の buildid 監視(`.github/workflows/steam-build-watch.yml`)が立てる Issue
+(`Steam更新検知: ...`)か、パースエラーの運用アラートで気づくことが多い
+([`docs/decisions/0092`](../../docs/decisions/0092-game-update-detection.md))。
+
 ## 0. 何が壊れうるか(検証項目の根拠)
 
 | 壊れうるもの | 壊れたときの症状 | 確認手段 |
@@ -45,7 +49,9 @@ md5sum <game>/*.exe <game>/*.dll <game>.old/*.exe <game>.old/*.dll
 `packages/replay-parser/test-fixtures/<game>/` に置く(既に置かれていることもある)。
 
 1. ヘッダのフォーマットバージョン(th06系なら0x04の`u16`)を旧フィクスチャと `xxd` で比較する。
-   変わっていればパーサー側の対応が要る(`packages/replay-parser/README.md`)。
+   変わっていればパーサー側の対応が要る(`packages/replay-parser/README.md`)。th06系は
+   `src/games/th06.ts` の `VARIANTS_BY_VERSION` に無い値を `unknown_version` で弾くので、
+   配置が同じでも新しい値を表へ足さないと読めない。
 2. 実際にパースし、`ok: true` と各値(難易度・機体・スコア・`frameCount`・splits)が妥当か、
    **同じモード・難易度の旧フィクスチャと同じ傾向か**を確かめる(例: th06ncのExtraは
    旧版でも開始時power=0として出る)。
@@ -183,6 +189,9 @@ docker run --rm --name sattori-verify-th06nc \
    (`docs/runbooks/issue-workflow.md`)。
 5. 検証結果を `docs/reports/` に1件残す(ローカルでの再生検証・対照実験の結果、
    本番での録画結果)。
+6. Steam 配信のタイトルなら、同じ PR で `scripts/steam-build-watch/known-builds.json` の
+   `buildid` を検証した版の値へ更新し、監視が立てた Issue を `Closes` で閉じる
+   (更新しないと「どの版まで検証済みか」の記録が古いままになる)。
 
 ## 5. 後始末
 

@@ -6,6 +6,16 @@
 LambdaアラームをFree Tierに収めるための集計方式は
 [`decisions/0027`](../decisions/0027-lambda-alarms-account-wide-not-per-function.md)。
 
+## 目次
+
+- [SESバウンス率・苦情率アラーム](#sesバウンス率苦情率アラームsesbounceratealarmsescomplaintratealarm)
+- [AWS Budgets](#aws-budgetsmonthlycostbudget)
+- [RecordingStateMachine実行失敗アラーム](#recordingstatemachine実行失敗アラームrecordingstatemachinefailedalarm)
+- [Lambdaエラー・スロットルアラーム](#lambdaエラースロットルアラームanyhandlererrorsalarmanyhandlerthrottlesalarm)
+- [完了メール送信失敗アラーム](#完了メール送信失敗アラームsendcompletionemailfailedalarm)
+- [リプレイのパースエラーのアラーム](#リプレイのパースエラーのアラームreplayunknownversionalarmreplayparseerrorvisitorsalarm)
+- [アカウントレベルのサプレッションリスト](#アカウントレベルのサプレッションリストops-1-項目4未自動化)
+
 ## SESバウンス率・苦情率アラーム（`SesBounceRateAlarm`・`SesComplaintRateAlarm`）
 
 **バウンス率2%または苦情率0.05%を超えたら発報する**（AWSの送信一時停止ラインは
@@ -131,6 +141,29 @@ Errors/Throttlesに1本ずつ張ってある（Issue #154、`docs/decisions/0027
    一時的なSESの障害であれば静観でよいが、継続的に失敗する場合は個別に
    ユーザーへ連絡するか、管理画面から再送を検討する（現状、完了メールの
    手動再送機能は無い）。
+
+## リプレイのパースエラーのアラーム（`ReplayUnknownVersionAlarm`・`ReplayParseErrorVisitorsAlarm`）
+
+ゲームの公式アップデートでリプレイ形式が変わった疑いを知らせる（Issue #469、
+[`decisions/0092`](../decisions/0092-game-update-detection.md)）。**未知の版番号のリプレイが1時間で
+1件以上**、または**既知の形式なのに読めなかった（`corrupt`/`unknown_version`）訪問者が1日で
+2人以上**で発報する。後者は同じ訪問者の再試行を数えない。
+
+1. 管理画面のアナリティクス（`/admin/analytics`）の「パースエラーの形式・版番号」で、どの
+   マジック（`T6RP` = th06系、`t20r` = th20 など）のどの版番号が増えているかを見る。ログでも
+   見られる: `/aws/lambda/<RecordAnalyticsEventFn>` を `replay_parse_error_metric` で検索する
+   （`errorCode`・`magic`・`formatVersion` が入っている）。
+2. Steam 監視の Issue（`Steam更新検知: ...`、`.github/workflows/steam-build-watch.yml`）が
+   同じ頃に立っていないか、`scripts/steam-build-watch/known-builds.json` の対象外のタイトルなら
+   公式サイトに更新が出ていないかを確認する。
+3. 新しい版なら、利用者からリプレイを受け取るか自分で作り、`verify-game-update` skill の手順で
+   対応する（th06 系なら `packages/replay-parser/src/games/th06.ts` の `VARIANTS_BY_VERSION`
+   に版番号を足す）。対応が済むまで、利用者の画面には「まだ対応していません」と出ている。
+4. 特定の版番号が無く `corrupt` だけが増えている場合は、壊れたファイルを繰り返し送る
+   利用者がいるだけのこともある。訪問者数が2人程度で、日をまたいで続かなければ静観してよい。
+
+**注意**: `POST /beacon` は認証が無いので、偽装したビーコンでも発報しうる。発報だけで
+自動の処置は無い。
 
 ## アカウントレベルのサプレッションリスト（OPS-1 項目4、未自動化）
 
