@@ -132,6 +132,10 @@ In short:
   writes `0x0200` and inserts 0x20 bytes of build metadata (an ASCII build
   id at 0x48) before the stage offset array, which moves from 0x40 to 0x60;
   all other fields are unchanged. Both versions are reported as `th06nc`.
+  Any other version word (the original th06's older builds write
+  `0x0100`/`0x0101`) is rejected with the `unknown_version` error code rather
+  than read with a guessed layout — a new value almost always means a remake
+  update this package doesn't know yet.
 - Both are 64-bit rebuilds, so the stage offset array widened to `u64`, the
   per-stage snapshot grew from 0x10 to 0x20 bytes and an input record grew
   from 8 to 12 bytes (`{ inputKey; previousInputKey; frameNum }` — note
@@ -463,8 +467,16 @@ Error object returned when parsing fails (`result.error`):
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `code` | `ReplayParseErrorCode` | Error classification (`"too_short"`, `"unknown_magic"`, or `"corrupt"`). |
+| `code` | `ReplayParseErrorCode` | Error classification (`"too_short"`, `"unknown_magic"`, `"corrupt"`, or `"unknown_version"`). |
 | `message` | `string` | Human-readable explanation of why parsing failed. |
+| `magic` | `string \| undefined` | The 4-byte magic (e.g. `"T6RP"`), present only when it is a known replay magic (`corrupt` and `unknown_version`). |
+| `formatVersion` | `number \| undefined` | The unrecognized version identifier, present only for `unknown_version`. |
+
+`unknown_version` (added in 1.4.0) means the magic is known but its version
+identifier isn't — typically a replay saved by a game update released after
+this package version, rather than a damaged file. It is currently only
+reported for `T6RP` (th06 / th06c / th06nc), where the version word decides
+the layout; other titles' format changes still surface as `corrupt`.
 
 ### `characterNameJa` / `characterNameEn`
 

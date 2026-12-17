@@ -1,4 +1,4 @@
-import type { AnalyticsEventInput, GameId, ReplayParseFailureCode } from "@sattori/shared";
+import type { AnalyticsEventInput, ReplayParseFailure } from "@sattori/shared";
 
 /**
  * Cookie無しの計測ビーコン送信先（Issue #142）。`client.ts`の`API_BASE`（本番では
@@ -54,7 +54,17 @@ export function trackPageview(pathname: string): void {
   });
 }
 
-/** リプレイのパース失敗イベントを送る（`parseReplayInfo()`が`ok: false`を返した時）。 */
-export function trackParseError(errorCode: ReplayParseFailureCode, game: GameId | null): void {
-  send({ type: "parse_error", errorCode, game });
+/**
+ * リプレイのパース失敗イベントを送る（`parseReplayInfo()`が`ok: false`を返した時）。
+ * マジック・版番号はreplay-parserが既知のマジックと判定した場合だけ入っている
+ * （任意ファイルの先頭バイトは送らない、Issue #469）。
+ */
+export function trackParseError(failure: ReplayParseFailure): void {
+  send({
+    type: "parse_error",
+    errorCode: failure.code,
+    game: failure.game ?? null,
+    magic: failure.magic ?? null,
+    formatVersion: failure.formatVersion ?? null,
+  });
 }

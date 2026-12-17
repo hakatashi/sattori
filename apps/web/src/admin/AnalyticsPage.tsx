@@ -156,6 +156,7 @@ export function AnalyticsPage() {
             <BreakdownCard title="流入元（UTM）" items={data.breakdowns.utmSources} />
             <BreakdownCard title="パースエラー種別" items={data.breakdowns.parseErrorCodes} />
             <BreakdownCard title="未対応タイトル検出" items={data.breakdowns.parseErrorGames} />
+            <BreakdownCard title="パースエラーの形式・版番号" items={data.breakdowns.parseErrorVersions} />
           </div>
 
           <p className={styles.disclaimer}>

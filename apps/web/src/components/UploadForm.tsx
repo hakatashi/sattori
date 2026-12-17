@@ -204,7 +204,7 @@ export function UploadForm() {
             ? translateUnsupportedGameMessage(t, result.error.game ?? null, result.error.message)
             : translateApiErrorMessage(t, result.error.code, result.error.message);
         setErrorMessage(message);
-        trackParseError(result.error.code, result.error.game ?? null);
+        trackParseError(result.error);
         return false;
       }
       setPreview(result.info);

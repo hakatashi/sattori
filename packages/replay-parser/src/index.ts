@@ -1,4 +1,4 @@
-import { ReplayCorruptError } from "./errors.js";
+import { ReplayCorruptError, ReplayUnknownVersionError } from "./errors.js";
 import { parseTh06 } from "./games/th06.js";
 import { parseTh07 } from "./games/th07.js";
 import { parseTh08 } from "./games/th08.js";
@@ -20,7 +20,7 @@ import type { ParsedReplay, ReplayParseResult } from "./types.js";
 
 export * from "./game-ids.js";
 export * from "./types.js";
-export { ReplayCorruptError } from "./errors.js";
+export { ReplayCorruptError, ReplayUnknownVersionError } from "./errors.js";
 
 type Decoder = (buffer: Uint8Array) => ParsedReplay;
 
@@ -67,11 +67,17 @@ export function parseReplay(data: Uint8Array): ReplayParseResult {
     const replay = decode(data);
     return { ok: true, replay };
   } catch (error) {
+    if (error instanceof ReplayUnknownVersionError) {
+      return {
+        ok: false,
+        error: { code: "unknown_version", message: error.message, magic, formatVersion: error.formatVersion },
+      };
+    }
     if (error instanceof ReplayCorruptError) {
-      return { ok: false, error: { code: "corrupt", message: error.message } };
+      return { ok: false, error: { code: "corrupt", message: error.message, magic } };
     }
     // Fail safe on unknown exceptions too — never throw.
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: { code: "corrupt", message: `unexpected error while parsing: ${message}` } };
+    return { ok: false, error: { code: "corrupt", message: `unexpected error while parsing: ${message}`, magic } };
   }
 }

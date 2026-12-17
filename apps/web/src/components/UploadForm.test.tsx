@@ -236,7 +236,9 @@ describe("UploadForm", () => {
     expect(nextStepButton().disabled).toBe(true);
     expect(mockedClient.requestMagicLink).not.toHaveBeenCalled();
     // パースエラーの発生率計測(Issue #142)。検出タイトルも一緒に送る。
-    expect(mockedAnalytics.trackParseError).toHaveBeenCalledWith("unsupported_game", "th09");
+    expect(mockedAnalytics.trackParseError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: "unsupported_game", game: "th09" }),
+    );
   });
 
   it("次のステップ押下でマジックリンク送信要求が行われ、送信完了画面に遷移する", async () => {

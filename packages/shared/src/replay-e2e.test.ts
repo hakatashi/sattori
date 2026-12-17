@@ -127,4 +127,26 @@ describe("parseReplayInfo end-to-end (Issue #8)", () => {
     if (result.ok) return;
     expect(result.error.code).toBe("too_short");
   });
+
+  it("未知の版番号のth06系リプレイは unknown_version とマジック・版番号を返す（Issue #469）", async () => {
+    const data = new Uint8Array(await readFile(TH06_FIXTURE));
+    data[0x04] = 0x01;
+    data[0x05] = 0x02; // 0x0201: 未知の版番号
+    const result = parseReplayInfo(data);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toEqual({
+      code: "unknown_version",
+      message: expect.stringContaining("まだ対応していません"),
+      magic: "T6RP",
+      formatVersion: 0x0201,
+    });
+  });
+
+  it("corrupt はマジックだけを返す", () => {
+    const result = parseReplayInfo(new Uint8Array([0x54, 0x37, 0x52, 0x50]));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toEqual({ code: "corrupt", message: expect.any(String), magic: "T7RP" });
+  });
 });

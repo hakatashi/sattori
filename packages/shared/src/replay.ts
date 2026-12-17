@@ -103,6 +103,13 @@ export interface ReplayParseFailure {
    * 出すために使う。
    */
   game?: GameId;
+  /**
+   * 既知のリプレイのマジック（`corrupt`・`unknown_version`のみ）と、未知の版番号
+   * （`unknown_version`のみ）。replay-parserの`ReplayParseError`をそのまま引き継ぐ。
+   * パースエラー計測で「どのタイトルのどの版が増えたか」を出すために使う（Issue #469）。
+   */
+  magic?: string;
+  formatVersion?: number;
 }
 
 export type ParseReplayInfoResult =
@@ -113,6 +120,8 @@ const PARSE_ERROR_MESSAGES: Record<ReplayParseErrorCode, string> = {
   too_short: "リプレイファイルが破損しています",
   unknown_magic: "対応していないファイル形式です。東方Projectのリプレイファイル（.rpy）を指定してください",
   corrupt: "リプレイファイルが破損しています（データが壊れている可能性があります）",
+  unknown_version:
+    "このバージョンのゲームで保存されたリプレイにはまだ対応していません。対応までしばらくお待ちください",
 };
 
 export interface ParseReplayInfoOptions {
@@ -137,7 +146,16 @@ export function parseReplayInfo(
 ): ParseReplayInfoResult {
   const result = parseReplay(data);
   if (!result.ok) {
-    return { ok: false, error: { code: result.error.code, message: PARSE_ERROR_MESSAGES[result.error.code] } };
+    const { code, magic, formatVersion } = result.error;
+    return {
+      ok: false,
+      error: {
+        code,
+        message: PARSE_ERROR_MESSAGES[code],
+        ...(magic === undefined ? {} : { magic }),
+        ...(formatVersion === undefined ? {} : { formatVersion }),
+      },
+    };
   }
 
   if (!options.skipSupportCheck && !isSupportedGame(result.replay.game)) {
