@@ -1,0 +1,47 @@
+{
+  "game": "th06nc",
+  "gameTitle": "東方紅魔郷: New Classic ～ the Embodiment of Scarlet Devil.",
+  "formatVersion": 512,
+  "player": "koyi",
+  "date": "12/18/26",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 18,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "ReimuA",
+  "characterNameJa": "霊符",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Normal",
+  "stage": "Spell Practice No. 98 メイド秘技「操りドール」",
+  "score": 1192910,
+  "cleared": null,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 5,
+      "score": 1192910,
+      "power": "128",
+      "piv": null,
+      "lives": {
+        "count": 0,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": null,
+      "additional": null,
+      "frameCount": 2358
+    }
+  ],
+  "frameCount": 2358
+}

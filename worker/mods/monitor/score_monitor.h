@@ -66,6 +66,15 @@ struct ScoreMonitorConfig {
     uint32_t scoreOffset = 0;
     uint8_t scoreWidth = 4;       // 1/2/4/8バイト、0で無効
 
+    // スコアの別の置き場所(RVA、`baseIsPointer=false`のときだけ有効。0なら使わない)。
+    // th06nc ver 1.0.8以降は、旧バージョンのリプレイを専用の再現エンジンで再生し、
+    // そのエンジンは現行エンジンとは別の静的変数にスコアを持つ(docs/reports/
+    // 2026-12-18-th06nc-v1.0.8-update-verification.md)。どちらが使われるかは
+    // リプレイのバージョン次第なので、両方を読み、**最後に値が変化した方**を
+    // スコアとして出力する(使われない側は0のまま、またはデモ再生等の古い値のまま
+    // 止まっている)。
+    uint32_t altScoreRva = 0;
+
     // ステージ番号(符号付き整数)。widthが0なら記録しない
     uint32_t stageOffset = 0;
     uint8_t stageWidth = 0;

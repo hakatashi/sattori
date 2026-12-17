@@ -192,6 +192,19 @@ const TH06NC: Th06Layout = {
 };
 
 /**
+ * 東方紅魔郷: New Classic ver 1.0.8 onward (version word `0x0200`). The
+ * update that added playback of older replays bumped the version word and
+ * inserted 0x20 bytes of build metadata (an ASCII build id such as
+ * `"ff22c654"` at 0x48) before the stage offset array, which moved from
+ * 0x40 to 0x60. Everything else — the fixed header fields, the per-stage
+ * snapshot and the input records — is unchanged from `TH06NC`.
+ */
+const TH06NC_V108: Th06Layout = {
+  ...TH06NC,
+  stageOffsetsOffset: 0x60,
+};
+
+/**
  * The `u16` at 0x04 is the only thing telling the three titles apart (the
  * magic and the surrounding bytes are identical), so an unknown value has to
  * fall back rather than guess a layout: anything that isn't a known remake is
@@ -201,6 +214,7 @@ const TH06NC: Th06Layout = {
 const VARIANTS_BY_VERSION = new Map<number, Th06Layout>([
   [0x0103, TH06C],
   [0x010f, TH06NC],
+  [0x0200, TH06NC_V108],
 ]);
 
 /**
