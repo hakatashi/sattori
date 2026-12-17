@@ -206,7 +206,7 @@ const TH20_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.5 };
 /**
  * 640x480のタイトルと th06nc（720p）の計画: 自宅 → `.2xlarge`帯 → `c7i.4xlarge`（どちらもフレーム同期）→ GPU（実時間、
  * 最後の段）。`.2xlarge`帯のほうが実測の推定コストが安いので先（th12・th06〜th13・th06ncで確認）。`gpuSpeed`を省くと
- * GPUの段を持たない（th13: GPUでの倍速が未検証、Issue #374）。
+ * GPUの段を持たない（th13: GPUでの倍速が未検証、Issue #374。th06nc: ver 1.0.8のGPU描画が未検証）。
  */
 function frameSyncLowResPlan(factors: FrameSyncFactors, gpuSpeed?: RecordingSpeed): RecordingStep[] {
   return [
@@ -241,7 +241,9 @@ function frameSync1280Plan(factors: FrameSyncFactors, options: { gpu: boolean } 
  *   自宅→`.2xlarge`帯→`c7i.4xlarge`（どちらもフレーム同期）→GPU（実時間、最後の段。th07は3倍速、th13は無し、
  *   他は2倍速）。フレーム同期の段は速度が落ちるだけで品質は変わらない。
  * - th06nc（720p、D3D11描画。MODがBC7テクスチャを展開するCPU描画）: 640x480と同じ形（`.2xlarge`帯が先）。GPUの段は
- *   実時間の2倍速。かつての実時間のCPU1/2倍速・`g6.2xlarge`の段は廃止した（#391）（`docs/decisions/0081`）。
+ *   持たない: ver 1.0.8（2026-12-18）のゲームデータはGPUインスタンスの枯渇でGPU描画を実機検証できていない
+ *   （`docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md`）。かつての実時間のCPU1/2倍速・`g6.2xlarge`の段は
+ *   廃止した（#391）（`docs/decisions/0081`）。
  * - th15・th20（1280x960）: CPU負荷が高いので`.4xlarge`帯が先。GPUの段は実時間の1倍速。th20の実時間CPU低速録画は
  *   置き換えた（`docs/decisions/0081`）。
  * - th14・th16（1280x960）: th15・th20と同じ形だがGPUの段は持たない（GPUインスタンスでの録画が未検証、Issue #80・#83）。
@@ -261,7 +263,7 @@ export const RECORDING_PLANS: Readonly<Partial<Record<GameId, readonly Recording
   th15: frameSync1280Plan(TH15_FACTORS),
   th16: frameSync1280Plan(TH16_FACTORS, { gpu: false }),
   th20: frameSync1280Plan(TH20_FACTORS),
-  th06nc: frameSyncLowResPlan(TH06NC_FACTORS, 2),
+  th06nc: frameSyncLowResPlan(TH06NC_FACTORS),
 };
 
 /** タイトルの段。録画非対応タイトルは空配列（ジョブは作られない）。 */

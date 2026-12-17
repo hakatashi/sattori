@@ -476,9 +476,9 @@ describe("launchRecordingInstance", () => {
 
     const instance = await launchRecordingInstance(
       fallbackConfig,
-      { ...job, game: "th06nc" },
+      { ...job, game: "th15" },
       "task-token-abc",
-      tierOf("th06nc", "gpu:eu-north-1", fallbackConfig),
+      tierOf("th15", "gpu:eu-north-1", fallbackConfig),
     );
 
     expect(instance).toEqual({

@@ -16,6 +16,11 @@ th06とはリプレイ形式のバージョンが非互換なため、**th06と�
 
 ## GPU描画が必須（既存9タイトルとの最大の違い）
 
+> **2026-12-18現在、th06ncの録画プランはGPUの段を持たない**（`packages/shared/src/recordingPlan.ts`）。
+> ver 1.0.8のゲームデータはGPUインスタンスの枯渇でGPU描画（DXVK）を実機検証できていないため、
+> 未検証の組み合わせとして外した。GPUの段を戻すときは、ver 1.0.8でGPU描画の録画を実機検証してから。
+> 以下はGPUの段があった頃の技術的背景。
+
 `g6f.2xlarge`が全リージョンで枯渇したら、CPU描画（BC7展開、`c7i.2xlarge`）の1/2倍速で録る
 （[`decisions/0067`](../../../docs/decisions/0067-th06nc-cpu-slow-motion-and-drop-1080p.md)。下の「CPU描画」の節）。
 かつての最終段`g6.2xlarge`（touhou-recorder reports/92、`0064`）は外した。
