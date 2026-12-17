@@ -40,6 +40,10 @@ jobs:
       - name: Check documentation size
         run: pnpm check:docs
 
+      # Steam の buildid 監視スクリプト(Issue #469、steam-build-watch.yml)。依存パッケージを使わない。
+      - name: Test Steam build watch script
+        run: node --test scripts/steam-build-watch/lib.test.mjs
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
