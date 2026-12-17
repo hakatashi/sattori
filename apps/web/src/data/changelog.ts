@@ -19,7 +19,7 @@ export const changelogEntries: ChangelogEntry[] = [
     date: "2026-12-18",
     ja: "東方紅魔郷: New Classic (th06nc) の録画に使用するゲームのバージョンを ver 1.0.8 に更新し、ver 1.0.8 で保存したリプレイの録画に対応",
     en: "Updated the game version used for recording the Embodiment of Scarlet Devil: New Classic (th06nc) to ver 1.0.8, and added support for replays saved with ver 1.0.8",
-    issueUrl: "PR_URL_PLACEHOLDER",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/467",
   },
   {
     date: "2026-12-11",
