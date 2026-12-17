@@ -167,6 +167,10 @@ docker run --rm --name sattori-verify-th06nc \
    リプレイを別エンジンで再生し、スコアが**別の変数**に入った(`altScoreRva`で両方を監視)。
    exeを`objdump -d`して、旧exeのスコア変数を参照する命令(`add QWORD PTR [rip+...],0xa`等)と
    同じ形の命令の参照先を新exeで数えると、候補が素早く絞れる。
+   **コードがほぼそのままでデータ配置だけがずれた更新なら、メモリを読む前に
+   `scripts/map-rva-across-builds.py`(旧exeの参照命令の前後の命令列を新exeから探して
+   参照先を集計する)で移動先を推定でき、実機は確認だけで済む**(th06c buildid 27438148では
+   スコア10/10箇所・メニュー構造体とも一意に決まり、そのまま一致した)。
 3. `worker/mods/<game>_replay_autoplay/dllmain.cpp` の `TitleSpec` の `.scoreMonitor`(`baseRva`)を直し、
    `build-mods` skill で再ビルドして、§3を修正版MODでもう一度通す。hook DLLは
    タイトル資産に同梱されるので、**ワーカーイメージの再デプロイは不要**(§4の
