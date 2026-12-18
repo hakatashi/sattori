@@ -371,5 +371,10 @@ export interface AdminAnalyticsSummaryResponse {
     parseErrorCodes: AdminAnalyticsBreakdownItem[];
     /** パース失敗時に検出されたタイトル別（`errorCode: "unsupported_game"`のみ判明）。 */
     parseErrorGames: AdminAnalyticsBreakdownItem[];
+    /**
+     * パース失敗時のマジック・版番号別（`magic`を送ってきた`parse_error`のみ、Issue #469）。
+     * キーは`formatParseErrorVersionLabel()`の形式（例: `"T6RP 0x0201"`、版番号が無ければ`"T6RP"`）。
+     */
+    parseErrorVersions: AdminAnalyticsBreakdownItem[];
   };
 }

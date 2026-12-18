@@ -21,9 +21,25 @@ function isValidInput(body: unknown): body is AnalyticsEventInput {
     );
   }
   if (b.type === "parse_error") {
-    return typeof b.errorCode === "string";
+    return typeof b.errorCode === "string" && isValidMagic(b.magic) && isValidFormatVersion(b.formatVersion);
   }
   return false;
+}
+
+/**
+ * マジックは既知のリプレイのもの（4文字の印字可能ASCII、例: `"T6RP"`・`"128r"`）だけを
+ * 受け付ける（Issue #469）。旧フロントエンドは送ってこないので省略・nullも可。
+ */
+function isValidMagic(magic: unknown): boolean {
+  return magic === undefined || magic === null || (typeof magic === "string" && /^[\x21-\x7e]{4}$/.test(magic));
+}
+
+function isValidFormatVersion(formatVersion: unknown): boolean {
+  return (
+    formatVersion === undefined ||
+    formatVersion === null ||
+    (Number.isInteger(formatVersion) && (formatVersion as number) >= 0 && (formatVersion as number) <= 0xffff_ffff)
+  );
 }
 
 /**

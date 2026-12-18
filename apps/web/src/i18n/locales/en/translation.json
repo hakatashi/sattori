@@ -245,6 +245,7 @@
     "too_short": "The replay file is corrupted",
     "unknown_magic": "Unsupported file format. Please select a Touhou Project replay file (.rpy)",
     "corrupt": "The replay file is corrupted (the data may be damaged)",
+    "unknown_version": "Replays saved by this version of the game aren't supported yet. Please wait a little while for support to be added",
     "http_error": "The request failed ({{status}})",
     "retries_exhausted": "Recording failed multiple times. Please try again later",
     "gpu_queue_timeout": "The GPU recording queue was too busy and the wait time limit was exceeded. Please try again later",

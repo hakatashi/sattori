@@ -1752,6 +1752,36 @@ function handler(event) {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     }).addAlarmAction(opsAlertAction);
 
+    // 5・6. リプレイのパースエラー(Issue #469)。ゲームの公式アップデートでリプレイ形式が
+    //    変わったことに、利用者からの連絡より先に気づくため。メトリクスは`POST /beacon`の
+    //    Lambdaが Embedded Metric Format で出す(`apps/api/src/parseErrorMetrics.ts`)。
+    //    閾値の根拠は`docs/decisions/0092-game-update-detection.md`。
+    //    - 訪問者数: 既知の形式なのに読めなかった(`corrupt`/`unknown_version`)訪問者が
+    //      1日で2人以上。本番の実績では、平常時は多くて1日1人(1人が数回再試行する)で、
+    //      th06nc v1.0.8 の件では2人目が来た日にこの条件を満たした。
+    //    - 未知の版番号: 1件でも発報する。replay-parserが版番号から「新しい版」と
+    //      断定できるので、誤検知の余地がほぼ無い。
+    const parseErrorMetric = (metricName: string, period: Duration) =>
+      new cloudwatch.Metric({ namespace: "Sattori", metricName, statistic: "Sum", period });
+    new cloudwatch.Alarm(this, "ReplayParseErrorVisitorsAlarm", {
+      alarmDescription:
+        "リプレイを解析できなかった訪問者が1日で2人以上(ゲームの更新でリプレイ形式が変わった疑い)。docs/runbooks/ops-alerts.md参照",
+      metric: parseErrorMetric("ReplayParseErrorVisitors", Duration.days(1)),
+      threshold: 2,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(opsAlertAction);
+    new cloudwatch.Alarm(this, "ReplayUnknownVersionAlarm", {
+      alarmDescription:
+        "未知の版番号のリプレイが1件以上(ゲームの新しい版のリプレイ)。docs/runbooks/ops-alerts.md参照",
+      metric: parseErrorMetric("ReplayUnknownVersionErrors", Duration.hours(1)),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    }).addAlarmAction(opsAlertAction);
+
     // --- 出力 --------------------------------------------------------------
 
     new CfnOutput(this, "ApiUrl", { value: httpApi.apiEndpoint });

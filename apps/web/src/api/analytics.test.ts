@@ -55,9 +55,28 @@ describe("analytics beacon", () => {
   });
 
   it("trackParseErrorはerrorCodeとgameを送る", async () => {
-    trackParseError("unsupported_game", "th09");
+    trackParseError({ code: "unsupported_game", message: "", game: "th09" });
 
     const payload = await lastBeaconPayload(sendBeacon);
-    expect(payload).toEqual({ type: "parse_error", errorCode: "unsupported_game", game: "th09" });
+    expect(payload).toEqual({
+      type: "parse_error",
+      errorCode: "unsupported_game",
+      game: "th09",
+      magic: null,
+      formatVersion: null,
+    });
+  });
+
+  it("trackParseErrorはunknown_versionのマジックと版番号を送る（Issue #469）", async () => {
+    trackParseError({ code: "unknown_version", message: "", magic: "T6RP", formatVersion: 0x0201 });
+
+    const payload = await lastBeaconPayload(sendBeacon);
+    expect(payload).toEqual({
+      type: "parse_error",
+      errorCode: "unknown_version",
+      game: null,
+      magic: "T6RP",
+      formatVersion: 0x0201,
+    });
   });
 });

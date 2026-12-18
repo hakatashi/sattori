@@ -47,5 +47,8 @@
     `SendCompletionEmailFn`のログに対するメトリクスフィルタ
     （`send_completion_email_failed`、1件以上。同Lambdaは後続のDynamoDB
     Streamsレコード処理を止めないよう例外を握り潰す設計のため、これが
-    唯一の気づく手段）。
+    唯一の気づく手段）、リプレイのパースエラー（`Sattori`名前空間の
+    `ReplayParseErrorVisitors`が1日で2以上・`ReplayUnknownVersionErrors`が1時間で1以上。
+    `POST /beacon`のLambdaがEMFで出す。Issue #469、
+    [`docs/decisions/0092`](../../docs/decisions/0092-game-update-detection.md)）。
   - アラーム受信時の初動は[`docs/runbooks/ops-alerts.md`](../../docs/runbooks/ops-alerts.md)。
