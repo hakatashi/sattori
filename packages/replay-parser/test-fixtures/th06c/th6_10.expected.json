@@ -1,0 +1,49 @@
+{
+  "game": "th06c",
+  "gameTitle": "東方紅魔郷: Classic ～ the Embodiment of Scarlet Devil.",
+  "formatVersion": 259,
+  "player": "koyi",
+  "date": "12/18/26",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 18,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "ReimuA",
+  "characterNameJa": "霊符",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Extra",
+  "stage": null,
+  "score": 70580660,
+  "cleared": null,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 7,
+      "score": 70580670,
+      "power": "0",
+      "piv": null,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": null,
+      "additional": {
+        "rank": 16
+      },
+      "frameCount": 28142
+    }
+  ],
+  "frameCount": 28142
+}
