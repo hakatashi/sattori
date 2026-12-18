@@ -80,6 +80,13 @@ npx vitest run src/golden.test.ts
 
 ### 3.2 GPU描画必須タイトル(th06nc)
 
+**th06ncも現在はCPU描画(BC7展開)・フレーム同期でこのマシンのホスト上で録画できる**
+(`worker/docs/titles/th06nc.md`「CPU描画」)。2026-12-18のver 1.0.8更新では、§3.1と同じく
+`worker/games/th06nc/`を新データ(スタブDLL上書き済み)に差し替えて
+`tests/mod_integration/run.py --game th06nc`(旧リプレイ)と、同じ引数で`record_th06nc.py`を
+直接呼ぶ録画(新リプレイ・本番DBの旧リプレイ)で検証した。以下のXvfb+wined3dの
+コンテナ手順は、CPU描画のMODが無かった頃(ver 1.0.6更新時)のもの。
+
 このマシン(AMD Radeon VII)ではGPU描画での録画はできない(`worker/docs/titles/th06nc.md`)。
 **録画品質(fps・重複フレーム率)は検証できないが、再生互換とスコア一致だけは
 GPU無しで検証できる**ので、以下の条件で行う。
@@ -150,6 +157,10 @@ docker run --rm --name sattori-verify-th06nc \
 2. 再生終了後もプロセスが生きている間サンプリングを続け、内部値の候補がリプレイの
    記録スコアへぴったり到達することを確認する(記録スコアそのものを保持するアドレスは
    リプレイファイル由来の静的な値なので、再生中から一定値のままのものは除外する)。
+   **旧リプレイと新リプレイの両方でサンプリングすること**。th06nc ver 1.0.8は旧バージョンの
+   リプレイを別エンジンで再生し、スコアが**別の変数**に入った(`altScoreRva`で両方を監視)。
+   exeを`objdump -d`して、旧exeのスコア変数を参照する命令(`add QWORD PTR [rip+...],0xa`等)と
+   同じ形の命令の参照先を新exeで数えると、候補が素早く絞れる。
 3. `worker/mods/<game>_replay_autoplay/dllmain.cpp` の `TitleSpec` の `.scoreMonitor`(`baseRva`)を直し、
    `build-mods` skill で再ビルドして、§3を修正版MODでもう一度通す。hook DLLは
    タイトル資産に同梱されるので、**ワーカーイメージの再デプロイは不要**(§4の

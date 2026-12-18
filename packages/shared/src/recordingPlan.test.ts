@@ -116,7 +116,7 @@ describe("RECORDING_PLANS", () => {
   it.each<[GameId[], string[]]>([
     [
       // Issue #390・0078: 自宅 → .2xlarge帯 → c7i.4xlarge（どちらもフレーム同期）→ GPU（実時間2倍速。th07は3倍速）。
-      ["th06", "th06c", "th08", "th09", "th10", "th11", "th12", "th128", "th06nc"],
+      ["th06", "th06c", "th08", "th09", "th10", "th11", "th12", "th128"],
       [
         "home fs",
         "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
@@ -165,8 +165,9 @@ describe("RECORDING_PLANS", () => {
       ],
     ],
     [
-      ["th13"],
-      // GPUの段は持たない（GPUでの倍速は未検証、Issue #374）。
+      ["th13", "th06nc"],
+      // GPUの段は持たない（th13: GPUでの倍速は未検証、Issue #374。th06nc: ver 1.0.8のGPU描画は
+      // GPUインスタンスの枯渇で未検証、docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md）。
       [
         "home fs",
         "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
@@ -202,7 +203,7 @@ describe("currentRecordingStep / remainingRecordingSteps", () => {
 
   it("全段を使い切ったら null", () => {
     const job = {
-      game: "th06nc" as const,
+      game: "th08" as const,
       capacityExhaustedTargets: [
         "home",
         "cpu-fs-2xl:eu-south-2",
@@ -230,14 +231,14 @@ describe("GPUの段を持たないタイトル（th13）", () => {
 
 describe("skippableGpuStepIds", () => {
   it("GPUの段は最後なので、CPUの段が残っているうちはGPUの段に当たらず飛ばすものも無い", () => {
-    for (const game of ["th20", "th06nc", "th08"] as const) {
+    for (const game of ["th20", "th06", "th08"] as const) {
       expect(skippableGpuStepIds({ game }), game).toEqual([]);
     }
   });
 
   it("CPUの段を使い切ってGPUの段へ来たら、後ろにGPU以外の段が無いので飛ばせない", () => {
     const exhausted = ["cpu-fs-2xl:eu-south-2", "cpu-fs-4xl:eu-south-2"];
-    expect(skippableGpuStepIds({ game: "th06nc", capacityExhaustedTargets: exhausted })).toEqual([]);
+    expect(skippableGpuStepIds({ game: "th08", capacityExhaustedTargets: exhausted })).toEqual([]);
   });
 });
 
