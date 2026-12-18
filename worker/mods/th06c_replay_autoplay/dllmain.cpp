@@ -125,7 +125,9 @@ bool DismissStartupDialog(unsigned int timeoutMs) {
 // そのため「Down を固定回数押す」実装はセーブデータの状態によって行き先が変わって
 // しまう。そこでカーソル位置の変数(下記RVA、touhou-recorder reports/75のmenuprobeで
 // 特定)を直接読み、"Replay" のインデックスに一致するまでDownを送る方式にしている。
-constexpr uint32_t kMenuIndexRva = 0x00B5C168;
+// 2026-12-17のSteam更新(buildid 27438148)でexeが再ビルドされ、0x00B5C168から移動した
+// (メニュー状態の構造体の先頭+0x28。docs/reports/2026-12-18-th06c-build27438148-update-verification.md)。
+constexpr uint32_t kMenuIndexRva = 0x00BA73D8;
 constexpr uint32_t kMenuIndexReplay = 3;
 constexpr int kMenuNavMaxPresses = 12;
 
@@ -238,9 +240,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         // ではない方)を使う。スコアの倍率は等倍(th06と同じ)。ステージ番号・残機・
         // グレイズのRVAは未特定のため width=0 で無効化する(worker/recording/modlog.pyの
         // GAME_SCORE_MULTIPLIERSにth06c=1を登録済み)。
+        // 2026-12-17のSteam更新(buildid 27438148)で0x003A3B4Cから移動した(同レポート)。
         {
             ScoreMonitorConfig sm;
-            sm.baseRva = 0x003A3B4C;
+            sm.baseRva = 0x003ED7BC;
             sm.baseIsPointer = false;
             sm.scoreOffset = 0;
             sm.scoreWidth = 4;

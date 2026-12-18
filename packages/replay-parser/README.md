@@ -94,7 +94,7 @@ version word at offset 0x04.
 | --- | --- | --- |
 | `th06` | 東方紅魔郷 (EoSD) | Verified with checked-in replays + in-game screenshots in `test-fixtures/` |
 | `th06c` | 東方紅魔郷: Classic | Verified with checked-in replays in `test-fixtures/` (all five difficulties incl. Extra, full clears and game overs); see "Notes on the th06 remakes" below |
-| `th06nc` | 東方紅魔郷: New Classic | Verified with checked-in replays in `test-fixtures/` (Standard/Challenge/Spell Practice, Easy through Lunatic and Extra); see "Notes on the th06 remakes" below |
+| `th06nc` | 東方紅魔郷: New Classic | Verified with checked-in replays in `test-fixtures/` (Standard/Challenge/Spell Practice, Easy through Lunatic and Extra; ver 1.0.0–1.0.6 and 1.0.8 formats); see "Notes on the th06 remakes" below |
 | `th07` | 東方妖々夢 (PCB) | Same as above |
 | `th08` | 東方永夜抄 (IN) | Same as above (includes Shift_JIS character names, and a spell practice replay) |
 | `th09` | 東方花映塚 (PoFV) | Verified with checked-in replays in `test-fixtures/` (covering Story/Extra/Match) + samples obtained from [Silent Selene](https://www.silentselene.net/) |
@@ -128,7 +128,14 @@ In short:
 - Both keep `T6RP`, the +7 additive-key header obfuscation and th06's
   "fixed header → 7 per-stage snapshots → sparse input-change log" shape.
   `formatVersion` is `0x0103` for Classic and `0x010f` for New Classic
-  (`0x0102` is th06 1.02h).
+  up to ver 1.0.7 (`0x0102` is th06 1.02h). New Classic ver 1.0.8 (2026-12)
+  writes `0x0200` and inserts 0x20 bytes of build metadata (an ASCII build
+  id at 0x48) before the stage offset array, which moves from 0x40 to 0x60;
+  all other fields are unchanged. Both versions are reported as `th06nc`.
+  Any other version word (the original th06's older builds write
+  `0x0100`/`0x0101`) is rejected with the `unknown_version` error code rather
+  than read with a guessed layout — a new value almost always means a remake
+  update this package doesn't know yet.
 - Both are 64-bit rebuilds, so the stage offset array widened to `u64`, the
   per-stage snapshot grew from 0x10 to 0x20 bytes and an input record grew
   from 8 to 12 bytes (`{ inputKey; previousInputKey; frameNum }` — note
@@ -367,7 +374,7 @@ The decoded replay metadata object (`result.replay`):
 | --- | --- | --- |
 | `game` | `ReplayGameId` | Short game identifier (e.g. `"th06"`, `"th07"`, `"th10"`, `"th20"`). |
 | `gameTitle` | `string` | Full official title with subtitle (e.g. `"東方紅魔郷 ～ the Embodiment of Scarlet Devil."`). |
-| `formatVersion` | `number \| null` | Raw version/format byte from the header. Meaning varies by game (e.g. `5` for th07, `144` for th13, and the version word `0x0102`/`0x0103`/`0x010f` distinguishing th06 from its two remakes; `null` for th08). |
+| `formatVersion` | `number \| null` | Raw version/format byte from the header. Meaning varies by game (e.g. `5` for th07, `144` for th13, and the version word `0x0102`/`0x0103`/`0x010f`/`0x0200` distinguishing th06 from its two remakes; `null` for th08). |
 | `player` | `string \| null` | Player name string (decoded from Shift_JIS with trailing padding trimmed). |
 | `date` | `string \| null` | Date/time string as recorded in the file (format varies by game, e.g. `"05/26/11"`, `"2026/01/24 16:18:16"`, `"25/11/09 17:41"`). |
 | `parsedDate` | [`ParsedDate`](#parseddate) \| `null` | `date` broken down into individual numeric components, so callers don't need to know each title's format to interpret it. `null` iff `date` is `null`. See below. |
@@ -460,8 +467,16 @@ Error object returned when parsing fails (`result.error`):
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `code` | `ReplayParseErrorCode` | Error classification (`"too_short"`, `"unknown_magic"`, or `"corrupt"`). |
+| `code` | `ReplayParseErrorCode` | Error classification (`"too_short"`, `"unknown_magic"`, `"corrupt"`, or `"unknown_version"`). |
 | `message` | `string` | Human-readable explanation of why parsing failed. |
+| `magic` | `string \| undefined` | The 4-byte magic (e.g. `"T6RP"`), present only when it is a known replay magic (`corrupt` and `unknown_version`). |
+| `formatVersion` | `number \| undefined` | The unrecognized version identifier, present only for `unknown_version`. |
+
+`unknown_version` (added in 1.4.0) means the magic is known but its version
+identifier isn't — typically a replay saved by a game update released after
+this package version, rather than a damaged file. It is currently only
+reported for `T6RP` (th06 / th06c / th06nc), where the version word decides
+the layout; other titles' format changes still surface as `corrupt`.
 
 ### `characterNameJa` / `characterNameEn`
 

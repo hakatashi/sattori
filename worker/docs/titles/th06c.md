@@ -52,7 +52,8 @@ touhou-recorderでの事前検証（reports/74〜77）を踏まえた設計:
   常に9つ（Start / Extra Start / Practice Start / Replay / Score / Music Room /
   Option / License / Quit）表示されるが、Extra未解放だと"Extra Start"にカーソルが
   止まらず1つ飛ばして進む。固定回数のDownでは行き先が変わってしまうため、メニュー
-  カーソル位置を保持する変数（`module+0x00B5C168`）を読みながら"Replay"（index=3）に
+  カーソル位置を保持する変数（`module+0x00BA73D8`。2026-12-17配信のbuildid 27438148より前は
+  `0x00B5C168`）を読みながら"Replay"（index=3）に
   一致するまでDownを送る（`NavigateToReplay()`、touhou-recorder reports/75の
   `menuprobe`診断で特定）。
 - **リプレイ一覧はディレクトリ列挙方式**: th06cは`FindFirstFileA`/`FindNextFileA`で
@@ -69,9 +70,12 @@ touhou-recorderでの事前検証（reports/74〜77）を踏まえた設計:
 - **スコア監視RVAはメモリ全域探索で特定**: th06cはオリジナルth06の完全な再実装であり
   **thpracのth06用RVAは一切流用できない**。64bitのため32bit専用の`score_probe_hook.*`(現在は`research/archive/mod-probes/`)
   も使えず、touhou-recorder側で「既知の値（記録スコア）を全コミット済みRWメモリから
-  探す」プローブで内部スコア（即時加算される真の値、`module+0x003A3B4C`）を特定した
-  （touhou-recorder reports/75）。画面表示用の追いかけ値（`+0x003A3B50`、集計アニメ
-  中は遅れる）ではなく内部スコア側を使うこと。**ステージ番号・残機・グレイズのRVAは
+  探す」プローブで内部スコア（即時加算される真の値）を特定した
+  （touhou-recorder reports/75）。画面表示用の追いかけ値（内部スコアの4バイト後ろ、集計アニメ
+  中は遅れる）ではなく内部スコア側を使うこと。現在のRVAは`module+0x003ED7BC`（buildid 27438148。
+  それより前は`0x003A3B4C`）。**Steam版の更新でexeが再ビルドされるとRVAが移動する**ので、
+  旧exeで同じ変数を参照する命令を`objdump -d`で新exeから探して追随する
+  （[`docs/reports/2026-12-18-th06c-build27438148-update-verification.md`](../../../docs/reports/2026-12-18-th06c-build27438148-update-verification.md)）。**ステージ番号・残機・グレイズのRVAは
   未特定**なので`mods/monitor/score_monitor.h`の`ScoreMonitorConfig`は`scoreWidth=4`
   のみ指定し、他は既定の`width=0`（無効化）のままにする。倍率は等倍
   （`recording/modlog.py`の`GAME_SCORE_MULTIPLIERS["th06c"] = 1`、th06と同じ）。

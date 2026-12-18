@@ -4,6 +4,7 @@ import {
   ADMIN_ANALYTICS_BREAKDOWN_LIMIT,
   ADMIN_ANALYTICS_DIRECT_LABEL,
   ADMIN_ANALYTICS_UNKNOWN_LABEL,
+  formatParseErrorVersionLabel,
 } from "@sattori/shared";
 import type { AdminAnalyticsBreakdownItem, AdminAnalyticsSummaryResponse } from "@sattori/shared";
 
@@ -20,7 +21,7 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
 /** `QueryCommand`で取得するフィールドだけに絞る（通信量・メモリ削減）。 */
 const PROJECTION_EXPRESSION =
-  "#type, visitorHash, #path, referrerHost, utmSource, country, #language, deviceCategory, browserFamily, osFamily, errorCode, game";
+  "#type, visitorHash, #path, referrerHost, utmSource, country, #language, deviceCategory, browserFamily, osFamily, errorCode, game, magic, formatVersion";
 // type/path/languageはDynamoDBの予約語（"status"と同じ扱い、`adminCosts.ts`参照）。
 const EXPRESSION_ATTRIBUTE_NAMES = { "#type": "type", "#path": "path", "#language": "language" };
 
@@ -37,6 +38,9 @@ interface AnalyticsEventItem {
   osFamily: string | null;
   errorCode?: string;
   game?: string | null;
+  /** Issue #469 以降のフロントエンドだけが送る。それ以前のイベントには無い。 */
+  magic?: string | null;
+  formatVersion?: number | null;
 }
 
 export interface AnalyticsSummaryParams {
@@ -107,6 +111,7 @@ export async function summarizeAnalytics(
   const utmSources = new Map<string, number>();
   const parseErrorCodes = new Map<string, number>();
   const parseErrorGames = new Map<string, number>();
+  const parseErrorVersions = new Map<string, number>();
 
   const daily = dates.map((date, index) => {
     const events = eventsByDate[index] ?? [];
@@ -136,6 +141,9 @@ export async function summarizeAnalytics(
         bump(parseErrorCodes, item.errorCode ?? ADMIN_ANALYTICS_UNKNOWN_LABEL);
         if (item.game) {
           bump(parseErrorGames, item.game);
+        }
+        if (item.magic) {
+          bump(parseErrorVersions, formatParseErrorVersionLabel(item.magic, item.formatVersion));
         }
       }
     }
@@ -169,6 +177,7 @@ export async function summarizeAnalytics(
       utmSources: topEntries(utmSources),
       parseErrorCodes: topEntries(parseErrorCodes),
       parseErrorGames: topEntries(parseErrorGames),
+      parseErrorVersions: topEntries(parseErrorVersions),
     },
   };
 }

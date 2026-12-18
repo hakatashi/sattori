@@ -63,12 +63,16 @@ DWORD WINAPI ScoreMonitorThread(LPVOID) {
         return 1;
     }
     Log("ScoreMonitor: started (module_base=0x%08X base_rva=0x%08X base_is_pointer=%d "
-        "score_offset=0x%08X score_width=%u interval=%lums)",
+        "score_offset=0x%08X score_width=%u alt_score_rva=0x%08X interval=%lums)",
         (unsigned)moduleBase, g_config.baseRva, (int)g_config.baseIsPointer,
-        g_config.scoreOffset, (unsigned)g_config.scoreWidth,
+        g_config.scoreOffset, (unsigned)g_config.scoreWidth, g_config.altScoreRva,
         (unsigned long)g_config.intervalMs);
 
     uint64_t lastScore = 0;
+    // altScoreRva用: 各候補の前回値と、最後に値が変化した候補(0=本来の場所、1=alt)。
+    uint64_t lastPrimaryRaw = 0;
+    uint64_t lastAltRaw = 0;
+    int activeScoreSource = 0;
     int32_t lastStage = 0;
     int32_t lastLives = 0;
     int32_t lastGraze = 0;
@@ -83,6 +87,15 @@ DWORD WINAPI ScoreMonitorThread(LPVOID) {
             bool scoreReadOk = (g_config.scoreWidth == 0)
                 ? true
                 : ReadUnsigned(base + g_config.scoreOffset, g_config.scoreWidth, &score);
+            uint64_t altScore = 0;
+            if (scoreReadOk && g_config.altScoreRva && !g_config.baseIsPointer
+                && ReadUnsigned(moduleBase + g_config.altScoreRva, g_config.scoreWidth, &altScore)) {
+                if (score != lastPrimaryRaw) activeScoreSource = 0;
+                if (altScore != lastAltRaw) activeScoreSource = 1;
+                lastPrimaryRaw = score;
+                lastAltRaw = altScore;
+                if (activeScoreSource == 1) score = altScore;
+            }
             if (scoreReadOk) {
                 int32_t stage = 0, lives = 0, graze = 0;
                 ReadSigned(base + g_config.stageOffset, g_config.stageWidth, false, &stage);

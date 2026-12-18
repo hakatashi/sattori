@@ -16,6 +16,24 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-18",
+    ja: "ゲームのアップデート直後の新しいバージョンで保存されたリプレイを選んだとき、「リプレイファイルが破損しています」ではなく、そのバージョンにまだ対応していない旨を表示するように改善",
+    en: "When you select a replay saved by a game version released too recently to be supported yet, Sattori now says so instead of reporting the file as corrupted",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/470",
+  },
+  {
+    date: "2026-12-18",
+    ja: "東方紅魔郷: Classic (th06c) の録画に使用するゲームを、2026年12月17日に Steam で配信された更新版に更新",
+    en: "Updated the game used for recording the Embodiment of Scarlet Devil: Classic (th06c) to the update released on Steam on December 17, 2026",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/471",
+  },
+  {
+    date: "2026-12-18",
+    ja: "東方紅魔郷: New Classic (th06nc) の録画に使用するゲームのバージョンを ver 1.0.8 に更新し、ver 1.0.8 で保存したリプレイの録画に対応",
+    en: "Updated the game version used for recording the Embodiment of Scarlet Devil: New Classic (th06nc) to ver 1.0.8, and added support for replays saved with ver 1.0.8",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/467",
+  },
+  {
     date: "2026-12-11",
     ja: "東方天空璋 (th16) の録画に対応",
     en: "Added support for recording Hidden Star in Four Seasons (th16)",

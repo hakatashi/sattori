@@ -134,4 +134,30 @@ describe("POST /beacon", () => {
     const body = JSON.parse(res.body ?? "{}") as RecordAnalyticsEventResponse;
     expect(body).toEqual({});
   });
+
+  it("parse_errorのマジック・版番号を記録する（Issue #469）", async () => {
+    ddbMock.on(PutCommand).resolves({});
+
+    const res = await invoke(
+      event({ type: "parse_error", errorCode: "unknown_version", game: null, magic: "T6RP", formatVersion: 0x0201 }),
+    );
+
+    expect(res.statusCode).toBe(202);
+    const eventPut = ddbMock
+      .commandCalls(PutCommand)
+      .find((c) => c.args[0].input.TableName === "analytics-events");
+    expect(eventPut?.args[0].input.Item).toMatchObject({ errorCode: "unknown_version", magic: "T6RP", formatVersion: 0x0201 });
+  });
+
+  it.each([
+    { magic: "PK\u0003\u0004" },
+    { magic: "toolong" },
+    { formatVersion: -1 },
+    { formatVersion: 1.5 },
+    { formatVersion: "0x0201" },
+  ])("不正なマジック・版番号は400 (%o)", async (extra) => {
+    const res = await invoke(event({ type: "parse_error", errorCode: "corrupt", game: null, ...extra }));
+    expect(res.statusCode).toBe(400);
+  });
 });
+

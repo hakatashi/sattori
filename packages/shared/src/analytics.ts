@@ -42,9 +42,27 @@ export interface ParseErrorEventInput {
   errorCode: ReplayParseFailureCode;
   /** `errorCode`が`unsupported_game`の場合のみ判明する検出タイトル。それ以外は null。 */
   game: GameId | null;
+  /**
+   * 既知のリプレイのマジック（`errorCode`が`corrupt`・`unknown_version`の場合のみ。
+   * 例: `"T6RP"`）。それ以外は null。任意ファイルの先頭バイトを送らないよう、
+   * replay-parserが既知のマジックと判定したものだけを送る（Issue #469）。
+   */
+  magic?: string | null;
+  /** 未知の版番号（`errorCode`が`unknown_version`の場合のみ）。それ以外は null。 */
+  formatVersion?: number | null;
 }
 
 export type AnalyticsEventInput = PageviewEventInput | ParseErrorEventInput;
 
 /** POST /beacon のレスポンス（bodyは空でよい）。 */
 export type RecordAnalyticsEventResponse = Record<string, never>;
+
+/**
+ * パースエラーのマジック・版番号を、管理画面の内訳キー（`parseErrorVersions`）の
+ * 表記にする（Issue #469）。版番号は16進4桁以上で表す（th06系の版番号`u16`と
+ * 同じ見た目にするため。例: `"T6RP 0x0201"`）。
+ */
+export function formatParseErrorVersionLabel(magic: string, formatVersion: number | null | undefined): string {
+  if (formatVersion === null || formatVersion === undefined) return magic;
+  return `${magic} 0x${formatVersion.toString(16).padStart(4, "0")}`;
+}

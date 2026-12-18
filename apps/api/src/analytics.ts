@@ -3,6 +3,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, PutCommand } from "@aws-sdk/lib-dynamodb";
 import type { AnalyticsEventInput } from "@sattori/shared";
 import { getOrCreateDailySalt } from "./analyticsSalt.js";
+import { emitParseErrorMetrics } from "./parseErrorMetrics.js";
 import { classifyUserAgent } from "./userAgent.js";
 
 const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -129,7 +130,14 @@ export async function recordAnalyticsEvent(
           type: "parse_error",
           errorCode: input.errorCode,
           game: input.game,
+          magic: input.magic ?? null,
+          formatVersion: input.formatVersion ?? null,
         };
 
   await client.send(new PutCommand({ TableName: table, Item: item }));
+
+  if (input.type === "parse_error") {
+    // 運用アラート用のカスタムメトリクス（Issue #469）。イベントの記録を優先するため後に出す。
+    await emitParseErrorMetrics(settingsTable, input, eventDate, visitorHash, now);
+  }
 }

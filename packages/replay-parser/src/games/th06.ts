@@ -1,7 +1,7 @@
 import { decodeAnsiText } from "../byte-reader.js";
 import { localizeCharacterName } from "../character-names.js";
 import th06ncSpellCardsData from "../data/th06nc/spellcards.json" with { type: "json" };
-import { ReplayCorruptError } from "../errors.js";
+import { ReplayCorruptError, ReplayUnknownVersionError } from "../errors.js";
 import { additiveKeyDecode, readBufferedUint32LE } from "../lzss.js";
 import { DATE_TOKENS_MDY, parseDateComponents } from "../date-format.js";
 import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
@@ -192,15 +192,37 @@ const TH06NC: Th06Layout = {
 };
 
 /**
+ * 東方紅魔郷: New Classic ver 1.0.8 onward (version word `0x0200`). The
+ * update that added playback of older replays bumped the version word and
+ * inserted 0x20 bytes of build metadata (an ASCII build id such as
+ * `"ff22c654"` at 0x48) before the stage offset array, which moved from
+ * 0x40 to 0x60. Everything else — the fixed header fields, the per-stage
+ * snapshot and the input records — is unchanged from `TH06NC`.
+ */
+const TH06NC_V108: Th06Layout = {
+  ...TH06NC,
+  stageOffsetsOffset: 0x60,
+};
+
+/**
  * The `u16` at 0x04 is the only thing telling the three titles apart (the
- * magic and the surrounding bytes are identical), so an unknown value has to
- * fall back rather than guess a layout: anything that isn't a known remake is
- * treated as the original th06, matching how this package behaved before the
- * remakes existed (older th06 builds write 0x0100/0x0101 there).
+ * magic and the surrounding bytes are identical). The original th06 writes
+ * `0x0102` (1.02h, the checked-in fixtures); older builds of the original
+ * write `0x0100`/`0x0101`. Every other value is rejected as
+ * `unknown_version` rather than guessed at (Issue #469): until then unknown
+ * values fell back to the original th06 layout, so the first New Classic
+ * update that changed the layout (ver 1.0.8, `0x0200`) surfaced only as an
+ * indistinguishable `corrupt` error for about a week. Both remakes are
+ * updated through Steam, so a new value here most likely means a new
+ * remake build — add it to this table once its layout has been checked.
  */
 const VARIANTS_BY_VERSION = new Map<number, Th06Layout>([
+  [0x0100, TH06],
+  [0x0101, TH06],
+  [0x0102, TH06],
   [0x0103, TH06C],
   [0x010f, TH06NC],
+  [0x0200, TH06NC_V108],
 ]);
 
 /**
@@ -265,7 +287,13 @@ export function parseTh06(original: Uint8Array): ParsedReplay {
     throw new ReplayCorruptError("file too short for T6RP header");
   }
   const formatVersion = original[0x04]! | (original[0x05]! << 8);
-  const layout = VARIANTS_BY_VERSION.get(formatVersion) ?? TH06;
+  const layout = VARIANTS_BY_VERSION.get(formatVersion);
+  if (layout === undefined) {
+    throw new ReplayUnknownVersionError(
+      `unknown T6RP version word: 0x${formatVersion.toString(16).padStart(4, "0")}`,
+      formatVersion,
+    );
+  }
 
   const headerEnd = layout.stageOffsetsOffset + layout.stageOffsetWidth * 7;
   if (original.length < headerEnd) {

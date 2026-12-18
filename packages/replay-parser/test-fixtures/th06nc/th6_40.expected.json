@@ -1,0 +1,47 @@
+{
+  "game": "th06nc",
+  "gameTitle": "東方紅魔郷: New Classic ～ the Embodiment of Scarlet Devil.",
+  "formatVersion": 512,
+  "player": "koyi",
+  "date": "12/18/26",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 18,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "MarisaA",
+  "characterNameJa": "魔符",
+  "characterNameEn": "Marisa A",
+  "difficulty": "Extra",
+  "stage": null,
+  "score": 155992520,
+  "cleared": null,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 7,
+      "score": 155992520,
+      "power": "0",
+      "piv": null,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": null,
+      "additional": null,
+      "frameCount": 48252
+    }
+  ],
+  "frameCount": 48252
+}

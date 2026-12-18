@@ -917,4 +917,24 @@ describe("SattoriStack", () => {
       Threshold: 1,
     });
   });
+
+  it("リプレイのパースエラーのアラームがIssue #469の閾値を持つ", () => {
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      Namespace: "Sattori",
+      MetricName: "ReplayParseErrorVisitors",
+      Period: 86400,
+      Threshold: 2,
+    });
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      Namespace: "Sattori",
+      MetricName: "ReplayUnknownVersionErrors",
+      Period: 3600,
+      Threshold: 1,
+    });
+  });
+
+  it("アラームはus-east-1(SattoriEdgeStack)の2個と合わせてFree Tier(10個)に収まる(docs/decisions/0027)", () => {
+    expect(Object.keys(template.findResources("AWS::CloudWatch::Alarm")).length).toBeLessThanOrEqual(8);
+  });
 });
+

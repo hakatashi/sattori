@@ -111,4 +111,22 @@ describe("summarizeAnalytics", () => {
     expect(result.breakdowns.paths[0]).toEqual({ key: "/page-00", count: 1 });
     expect(result.breakdowns.paths.at(-1)).toEqual({ key: "/page-09", count: 1 });
   });
+
+  it("パースエラーをマジック・版番号別に数える（Issue #469）", async () => {
+    const base = { type: "parse_error", visitorHash: null, country: null, language: null, browserFamily: null, osFamily: null };
+    itemsForDate("2026-08-25", [
+      { ...base, errorCode: "unknown_version", magic: "T6RP", formatVersion: 0x0201 },
+      { ...base, errorCode: "unknown_version", magic: "T6RP", formatVersion: 0x0201 },
+      { ...base, errorCode: "corrupt", magic: "t20r", formatVersion: null },
+      // Issue #469 以前のイベント（magic無し）は内訳に出さない。
+      { ...base, errorCode: "corrupt" },
+    ]);
+
+    const result = await summarizeAnalytics("analytics", { days: 1, now: NOW });
+    expect(result.breakdowns.parseErrorVersions).toEqual([
+      { key: "T6RP 0x0201", count: 2 },
+      { key: "t20r", count: 1 },
+    ]);
+  });
 });
+

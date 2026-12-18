@@ -183,11 +183,26 @@ export type ReplayParseErrorCode =
   /** The first 4 bytes don't match any known Touhou replay magic. */
   | "unknown_magic"
   /** The magic is a known format, but the data that follows is invalid and cannot be safely parsed further. */
-  | "corrupt";
+  | "corrupt"
+  /**
+   * The magic is a known format, but its version identifier is one this
+   * package doesn't recognize — typically a replay saved by a game update
+   * released after this package version. Currently only reported for T6RP
+   * (th06 / th06c / th06nc), whose version word decides the layout.
+   */
+  | "unknown_version";
 
 export interface ReplayParseError {
   code: ReplayParseErrorCode;
   message: string;
+  /**
+   * The 4-byte magic, when it is a known replay magic (i.e. for `corrupt`
+   * and `unknown_version`). Absent for `too_short`/`unknown_magic`, so an
+   * arbitrary non-replay file's leading bytes are never echoed back.
+   */
+  magic?: string;
+  /** The unrecognized version identifier. Present only for `unknown_version`. */
+  formatVersion?: number;
 }
 
 export type ReplayParseResult = { ok: true; replay: ParsedReplay } | { ok: false; error: ReplayParseError };

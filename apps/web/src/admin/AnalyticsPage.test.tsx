@@ -33,6 +33,7 @@ const response: AdminAnalyticsSummaryResponse = {
     utmSources: [{ key: "twitter", count: 3 }],
     parseErrorCodes: [{ key: "unsupported_game", count: 1 }],
     parseErrorGames: [{ key: "th19", count: 1 }],
+    parseErrorVersions: [{ key: "T6RP 0x0201", count: 2 }],
   },
 };
 
@@ -91,6 +92,7 @@ describe("AnalyticsPage", () => {
     expect(await screen.findByText("ページ")).toBeTruthy();
     expect(screen.getByText("google.com")).toBeTruthy();
     expect(screen.getByText("th19")).toBeTruthy();
+    expect(screen.getByText("T6RP 0x0201")).toBeTruthy();
   });
 
   it("イベントが無ければ空の案内を出す", async () => {
@@ -109,6 +111,7 @@ describe("AnalyticsPage", () => {
         utmSources: [],
         parseErrorCodes: [],
         parseErrorGames: [],
+        parseErrorVersions: [],
       },
     });
     renderPage();

@@ -284,7 +284,8 @@ Cookie/localStorageを一切使わないサーバーサイド計測。`src/api/a
 - パス中のUUIDセグメント（`jobId`のような秘密値、[`docs/decisions/0004`](../../docs/decisions/0004-job-id-as-authorization-secret.md)）は
   送信前に`:id`へ正規化する（`analytics.ts`の`normalizePath()`）。
 - `components/UploadForm.tsx`の`parseLocally()`が`parseReplayInfo()`失敗時に
-  `trackParseError()`を呼ぶ（`unsupported_game`なら検出タイトルも送る）。
+  `trackParseError()`を呼ぶ（`unsupported_game`なら検出タイトルも、`corrupt`/
+  `unknown_version`なら既知のマジックと版番号も送る。Issue #469）。
 - **`/beacon`は`API_BASE`（`api/client.ts`）を経由しない固定の相対パス**。本番では
   現在ページと同一オリジン（WebCdnのカスタムドメイン）に解決させることで、
   CloudFrontの`/beacon`ビヘイビア経由になり`CloudFront-Viewer-Country`ヘッダーが

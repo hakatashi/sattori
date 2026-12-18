@@ -1,0 +1,26 @@
+{
+  "$comment": "Steam の公開ブランチの buildid の「確認済み」の値。ここと違う buildid を見つけると .github/workflows/steam-build-watch.yml が Issue を作る。更新を検証して対応する PR でここも書き換えること(verify-game-update skill §0)。appId はストアの App ID(実行時の steam_appid とは別物)。",
+  "titles": [
+    {
+      "game": "th06nc",
+      "name": "東方紅魔郷: New Classic",
+      "appId": 4659620,
+      "buildid": "27438036",
+      "newsAppIds": [4659620]
+    },
+    {
+      "game": "th06c",
+      "name": "東方紅魔郷: Classic",
+      "appId": 4924840,
+      "buildid": "27438148",
+      "newsAppIds": [4924840, 4659620]
+    },
+    {
+      "game": "th20",
+      "name": "東方錦上京",
+      "appId": 3671710,
+      "buildid": "19424574",
+      "newsAppIds": [3671710]
+    }
+  ]
+}

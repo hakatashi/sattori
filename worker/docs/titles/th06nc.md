@@ -16,6 +16,11 @@ th06とはリプレイ形式のバージョンが非互換なため、**th06と�
 
 ## GPU描画が必須（既存9タイトルとの最大の違い）
 
+> **2026-12-18現在、th06ncの録画プランはGPUの段を持たない**（`packages/shared/src/recordingPlan.ts`）。
+> ver 1.0.8のゲームデータはGPUインスタンスの枯渇でGPU描画（DXVK）を実機検証できていないため、
+> 未検証の組み合わせとして外した。GPUの段を戻すときは、ver 1.0.8でGPU描画の録画を実機検証してから。
+> 以下はGPUの段があった頃の技術的背景。
+
 `g6f.2xlarge`が全リージョンで枯渇したら、CPU描画（BC7展開、`c7i.2xlarge`）の1/2倍速で録る
 （[`decisions/0067`](../../../docs/decisions/0067-th06nc-cpu-slow-motion-and-drop-1080p.md)。下の「CPU描画」の節）。
 かつての最終段`g6.2xlarge`（touhou-recorder reports/92、`0064`）は外した。
@@ -191,13 +196,15 @@ touhou-recorder側の初期実装が踏んだ地雷は、sattori側の共通実�
 - メニューカーソル位置のRVAは**未特定**。固定3回のDownでフォールバックする
   （かつての環境変数`TH06NC_MENU_DOWNS`は、ワーカーが設定せず既定値しか使われないためIssue #392で削除）（未解放セーブデータでも"Replay"に到達
   することを実機確認済み、reports/78 §10）。
-- スコアRVA（ver 1.0.6）: `kScoreRva = 0x0053D3E8`（内部即時値）、`kScoreDisplayRva =
-  0x0053D3E0`（画面表示用の追いかけ値）。**th06cとは内部値/表示値の前後関係が逆**
-  （reports/79 §6.1）。デシンク判定には内部値側を使う
+- スコアRVA（ver 1.0.8）: `0x0048F328`（内部即時値、u64）、`0x0048F320`（画面表示用の追いかけ値）。
+  **th06cとは内部値/表示値の前後関係が逆**（reports/79 §6.1）。デシンク判定には内部値側を使う
   （`worker/recording/modlog.py`の`GAME_SCORE_MULTIPLIERS["th06nc"] = 1`、等倍）。
-- **スコアRVAはゲームのバージョンごとに変わる**。ver 1.0.6より前は`0x004F2798`/
-  `0x004F2790`で、ver 1.0.6でexeが再ビルドされ`.data`セクションごと移動した
-  （[`docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md`](../../../docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md)）。
+- **ver 1.0.8以降、旧バージョン（ヘッダの版番号`0x010f`）のリプレイは別の再現エンジン
+  （`data/th06sim_v10F.dat`）で再生され、スコアは別の変数`0x0059EE98`（表示値`0x0059EE90`）に入る**。
+  現行エンジン側の変数は0のまま動かない。MODは`ScoreMonitorConfig::altScoreRva`で両方を読み、
+  最後に値が変化した方を出力する（[`docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md`](../../../docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md)）。
+- **スコアRVAはゲームのバージョンごとに変わる**。ver 1.0.6より前は`0x004F2798`、ver 1.0.6は
+  `0x0053D3E8`だった（[`docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md`](../../../docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md)）。
   ゲーム更新時は`verify-game-update` skillで必ず再確認すること。
 - ステージ番号・残機・グレイズのRVAは未特定。
 

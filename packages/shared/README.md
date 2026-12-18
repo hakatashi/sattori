@@ -138,7 +138,9 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
   解析エラーに加え、`SUPPORTED_GAME_IDS`（`games.ts`。現状 th06/06c/06nc/07/08/09/10/11/12/15/20/128）に含まれない
   タイトルも `unsupported_game` エラーとして日本語メッセージ付きで返す。失敗時の
   `ReplayParseFailure.game` は `unsupported_game` の場合のみ検出タイトルを持つ
-  （パースエラー計測、Issue #142。`apps/web/src/api/analytics.ts`）。
+  （パースエラー計測、Issue #142。`apps/web/src/api/analytics.ts`）。`magic`（既知の
+  マジック、`corrupt`/`unknown_version`のみ）と`formatVersion`（`unknown_version`のみ）は
+  replay-parser の `ReplayParseError` をそのまま引き継ぐ（Issue #469）。
 - `localizedCharacterName()`: 表示言語に応じた自機タイプ名（`characterNameJa`/
   `characterNameEn`。取得できなければ生の `character`）。ページAの解析プレビュー
   （`apps/web`）とメール本文（`apps/api/src/ses.ts`）が同じ表記を出すために共有する。

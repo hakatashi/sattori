@@ -17,10 +17,11 @@
 //   * Steam AppIDは4763590(th06cは4771400)。スタブは共通の設計だが
 //     AppID差分のため`th06nc_steam_stub/`として別ビルドする。
 //   * メニューカーソル位置のRVAは未特定のため、固定3回のDownでフォールバックする。
-//   * スコアのRVAは特定済み(kScoreRva = 0x0053D3E8、内部即時値。th06cとは
+//   * スコアのRVAは特定済み(ver 1.0.8: 0x0048F328、内部即時値。th06cとは
 //     内部値/表示値の前後関係が逆)。**ゲームのバージョンごとに変わる**
-//     (ver 1.0.6で0x004F2798から移動、docs/reports/2026-09-28-th06nc-v1.0.6-
-//     update-verification.md)。
+//     (ver 1.0.6で0x004F2798→0x0053D3E8、ver 1.0.8で0x0048F328へ移動)。
+//     ver 1.0.8以降は旧バージョンのリプレイを別エンジンで再生し、そのスコアは
+//     0x0059EE98に入る(docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md)。
 //
 // メニュー操作シーケンス:
 //   タイトル画面(ロード後5秒ほどでキー入力可能) -> Enter(メニュー表示) ->
@@ -118,16 +119,24 @@ void StartTh06ncScoreMonitor() {
     // 未特定のためwidth=0で無効化する(worker/recording/modlog.pyの
     // GAME_SCORE_MULTIPLIERSにth06nc=1を登録済み)。
     ScoreMonitorConfig sm;
-    // th06ncとth06cとは内部値/表示値の前後関係が逆で、0x0053D3E8が
-    // 即時に加算される内部スコア、0x0053D3E0がそれを追いかける画面表示用の
-    // 値(touhou-recorder reports/79で実機確認した関係がver 1.0.6でも同じ)。
-    // デシンク判定には内部スコア側を使う。ver 1.0.6より前のexeでは
-    // 0x004F2798/0x004F2790だった——ゲーム更新でexeが再ビルドされると
-    // ずれるので、更新時は`verify-game-update` skillで必ず再確認すること。
-    sm.baseRva = 0x0053D3E8;
+    // th06ncとth06cとは内部値/表示値の前後関係が逆で、0x0048F328が
+    // 即時に加算される内部スコア(u64)、0x0048F320がそれを追いかける画面表示用の
+    // 値(touhou-recorder reports/79で実機確認した関係がver 1.0.8でも同じ)。
+    // デシンク判定には内部スコア側を使う。ver 1.0.6では0x0053D3E8、それより前は
+    // 0x004F2798だった——ゲーム更新でexeが再ビルドされるとずれるので、
+    // 更新時は`verify-game-update` skillで必ず再確認すること。
+    //
+    // ver 1.0.8は「過去バージョンのリプレイファイルを再生する仕組み」として、
+    // 旧形式(ヘッダの版番号0x010f)のリプレイを別の再現エンジン
+    // (data/th06sim_v10F.dat)で再生する。そのエンジンのスコアは別の静的変数
+    // 0x0059EE98(表示値0x0059EE90)にあり、現行エンジン側は0のまま動かない。
+    // どちらで再生されるかはリプレイ次第なので、両方を読んで最後に変化した方を
+    // 出力する(`altScoreRva`、2026-12-18にホストから/proc/<pid>/memで実測)。
+    sm.baseRva = 0x0048F328;
+    sm.altScoreRva = 0x0059EE98;
     sm.baseIsPointer = false;
     sm.scoreOffset = 0;
-    sm.scoreWidth = 4;
+    sm.scoreWidth = 8;
     sm.intervalMs = 1000;
     StartScoreMonitorThread(sm);
 }

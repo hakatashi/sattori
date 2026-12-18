@@ -10,6 +10,10 @@ description: 録画対応済みの東方タイトルにゲーム側の公式ア�
 使う共有物**なので、ここに書いた検証をすべて通してからアップロードすること。
 初回の実施記録は [`docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md`](../../docs/reports/2026-09-28-th06nc-v1.0.6-update-verification.md)。
 
+更新は Steam の buildid 監視(`.github/workflows/steam-build-watch.yml`)が立てる Issue
+(`Steam更新検知: ...`)か、パースエラーの運用アラートで気づくことが多い
+([`docs/decisions/0092`](../../docs/decisions/0092-game-update-detection.md))。
+
 ## 0. 何が壊れうるか(検証項目の根拠)
 
 | 壊れうるもの | 壊れたときの症状 | 確認手段 |
@@ -45,7 +49,9 @@ md5sum <game>/*.exe <game>/*.dll <game>.old/*.exe <game>.old/*.dll
 `packages/replay-parser/test-fixtures/<game>/` に置く(既に置かれていることもある)。
 
 1. ヘッダのフォーマットバージョン(th06系なら0x04の`u16`)を旧フィクスチャと `xxd` で比較する。
-   変わっていればパーサー側の対応が要る(`packages/replay-parser/README.md`)。
+   変わっていればパーサー側の対応が要る(`packages/replay-parser/README.md`)。th06系は
+   `src/games/th06.ts` の `VARIANTS_BY_VERSION` に無い値を `unknown_version` で弾くので、
+   配置が同じでも新しい値を表へ足さないと読めない。
 2. 実際にパースし、`ok: true` と各値(難易度・機体・スコア・`frameCount`・splits)が妥当か、
    **同じモード・難易度の旧フィクスチャと同じ傾向か**を確かめる(例: th06ncのExtraは
    旧版でも開始時power=0として出る)。
@@ -79,6 +85,13 @@ npx vitest run src/golden.test.ts
 旧リプレイ側は確認できる。
 
 ### 3.2 GPU描画必須タイトル(th06nc)
+
+**th06ncも現在はCPU描画(BC7展開)・フレーム同期でこのマシンのホスト上で録画できる**
+(`worker/docs/titles/th06nc.md`「CPU描画」)。2026-12-18のver 1.0.8更新では、§3.1と同じく
+`worker/games/th06nc/`を新データ(スタブDLL上書き済み)に差し替えて
+`tests/mod_integration/run.py --game th06nc`(旧リプレイ)と、同じ引数で`record_th06nc.py`を
+直接呼ぶ録画(新リプレイ・本番DBの旧リプレイ)で検証した。以下のXvfb+wined3dの
+コンテナ手順は、CPU描画のMODが無かった頃(ver 1.0.6更新時)のもの。
 
 このマシン(AMD Radeon VII)ではGPU描画での録画はできない(`worker/docs/titles/th06nc.md`)。
 **録画品質(fps・重複フレーム率)は検証できないが、再生互換とスコア一致だけは
@@ -150,6 +163,14 @@ docker run --rm --name sattori-verify-th06nc \
 2. 再生終了後もプロセスが生きている間サンプリングを続け、内部値の候補がリプレイの
    記録スコアへぴったり到達することを確認する(記録スコアそのものを保持するアドレスは
    リプレイファイル由来の静的な値なので、再生中から一定値のままのものは除外する)。
+   **旧リプレイと新リプレイの両方でサンプリングすること**。th06nc ver 1.0.8は旧バージョンの
+   リプレイを別エンジンで再生し、スコアが**別の変数**に入った(`altScoreRva`で両方を監視)。
+   exeを`objdump -d`して、旧exeのスコア変数を参照する命令(`add QWORD PTR [rip+...],0xa`等)と
+   同じ形の命令の参照先を新exeで数えると、候補が素早く絞れる。
+   **コードがほぼそのままでデータ配置だけがずれた更新なら、メモリを読む前に
+   `scripts/map-rva-across-builds.py`(旧exeの参照命令の前後の命令列を新exeから探して
+   参照先を集計する)で移動先を推定でき、実機は確認だけで済む**(th06c buildid 27438148では
+   スコア10/10箇所・メニュー構造体とも一意に決まり、そのまま一致した)。
 3. `worker/mods/<game>_replay_autoplay/dllmain.cpp` の `TitleSpec` の `.scoreMonitor`(`baseRva`)を直し、
    `build-mods` skill で再ビルドして、§3を修正版MODでもう一度通す。hook DLLは
    タイトル資産に同梱されるので、**ワーカーイメージの再デプロイは不要**(§4の
@@ -172,6 +193,9 @@ docker run --rm --name sattori-verify-th06nc \
    (`docs/runbooks/issue-workflow.md`)。
 5. 検証結果を `docs/reports/` に1件残す(ローカルでの再生検証・対照実験の結果、
    本番での録画結果)。
+6. Steam 配信のタイトルなら、同じ PR で `scripts/steam-build-watch/known-builds.json` の
+   `buildid` を検証した版の値へ更新し、監視が立てた Issue を `Closes` で閉じる
+   (更新しないと「どの版まで検証済みか」の記録が古いままになる)。
 
 ## 5. 後始末
 

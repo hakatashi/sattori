@@ -1,0 +1,47 @@
+{
+  "game": "th06nc",
+  "gameTitle": "東方紅魔郷: New Classic ～ the Embodiment of Scarlet Devil.",
+  "formatVersion": 512,
+  "player": "koyi",
+  "date": "12/18/26",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 18,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "MarisaA",
+  "characterNameJa": "魔符",
+  "characterNameEn": "Marisa A",
+  "difficulty": "Extra",
+  "stage": "Spell Practice No. 127 禁弾「スターボウブレイク」",
+  "score": 4937690,
+  "cleared": null,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 7,
+      "score": 4937690,
+      "power": "128",
+      "piv": null,
+      "lives": {
+        "count": 0,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": null,
+      "additional": null,
+      "frameCount": 1527
+    }
+  ],
+  "frameCount": 1527
+}
