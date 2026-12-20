@@ -4,7 +4,7 @@ import { ReplayCorruptError } from "../errors.js";
 import { decompress, readBufferedUint32LE, xorBlockDecode } from "../lzss.js";
 import { jumpToUser, parseScoreWithTrailingZero } from "../userdata.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 const HEADER_SIZE = 36;
@@ -27,7 +27,7 @@ const HEADER_SIZE = 36;
  * `test-fixtures/th128/*.rpy` replays and real in-game observation of each
  * (reached stage, pass/fail, stage sequence) — not just the byte offsets.
  */
-export function parseTh128(original: Uint8Array): ParsedReplay {
+export function parseTh128(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

@@ -1,0 +1,62 @@
+{
+  "game": "th14",
+  "gameTitle": "東方輝針城 ～ Double Dealing Character.",
+  "formatVersion": 139,
+  "player": "koyi",
+  "date": "26/12/21 17:18",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 17,
+    "minutes": 18,
+    "seconds": null
+  },
+  "recordedAt": 1797841098,
+  "character": "MarisaA",
+  "characterNameJa": "魔理沙A",
+  "characterNameEn": "Marisa A",
+  "difficulty": "Normal",
+  "stage": "Spell Practice No. 106 「ホップオマイサムセブン」",
+  "score": 18212590,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 6,
+      "score": 0,
+      "power": "4.00",
+      "piv": 10000,
+      "lives": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 8
+      },
+      "graze": 0,
+      "additional": null,
+      "frameCount": 1518
+    }
+  ],
+  "frameCount": 1518,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th14\",\"mode\":2,\"phase\":3}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th14",
+      "mode": 2,
+      "phase": 3
+    },
+    "version": "2.3.1.1",
+    "game": "th14",
+    "mode": 2,
+    "stage": null,
+    "section": null,
+    "phase": 3
+  }
+}

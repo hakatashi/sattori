@@ -28,6 +28,7 @@ describe("cli-format", () => {
     cleared: true,
     loadout: null,
     frameCount: 51120,
+    thprac: null,
     splits: [
       {
         stage: 1,
@@ -137,6 +138,26 @@ describe("cli-format", () => {
 
     const textWithSplits = formatReplayText("th7_01.rpy", sampleReplay, { splits: true });
     expect(textWithSplits).toContain("Splits:");
+    expect(text).not.toContain("thprac:");
+  });
+
+  it("formatReplayText shows the thprac chunk only when present", () => {
+    const thprac = {
+      text: '{"version":"2.3.1.1","game":"th07","mode":1,"stage":5,"section":58}',
+      raw: { version: "2.3.1.1", game: "th07", mode: 1, stage: 5, section: 58 },
+      version: "2.3.1.1",
+      game: "th07",
+      mode: 1,
+      stage: 5,
+      section: 58,
+      phase: null,
+    };
+    expect(formatReplayText("th7_01.rpy", { ...sampleReplay, thprac })).toContain(
+      "thprac:      v2.3.1.1, mode 1, stage 5, section 58",
+    );
+    expect(formatReplayText("th7_01.rpy", { ...sampleReplay, thprac: { ...thprac, raw: null } })).toContain(
+      "thprac:      (unreadable data)",
+    );
   });
 
   it("formatReplayJson outputs valid json with file field", () => {

@@ -1,0 +1,99 @@
+{
+  "game": "th12",
+  "gameTitle": "東方星蓮船 ～ Undefined Fantastic Object.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/21 18:04",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 18,
+    "minutes": 4,
+    "seconds": null
+  },
+  "recordedAt": 1797843858,
+  "character": "ReimuA",
+  "characterNameJa": "夢符",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Lunatic",
+  "stage": "Stage 1 ～ 2",
+  "score": 19397470,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "1.00",
+      "piv": 20000,
+      "lives": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 4
+      },
+      "bombs": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 0,
+      "additional": {
+        "ufoColors": [
+          "None",
+          "None",
+          "None"
+        ]
+      },
+      "frameCount": 12289
+    },
+    {
+      "stage": 2,
+      "score": 18057860,
+      "power": "1.35",
+      "piv": 20590,
+      "lives": {
+        "count": 1,
+        "pieces": 2,
+        "maxPieces": 4
+      },
+      "bombs": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 477,
+      "additional": {
+        "ufoColors": [
+          "Red",
+          "None",
+          "None"
+        ]
+      },
+      "frameCount": 3741
+    }
+  ],
+  "frameCount": 16030,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th12\",\"mode\":0,\"reimuADmgSrcs\":[[],[],[],[],[]]}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th12",
+      "mode": 0,
+      "reimuADmgSrcs": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ]
+    },
+    "version": "2.3.1.1",
+    "game": "th12",
+    "mode": 0,
+    "stage": null,
+    "section": null,
+    "phase": null
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "game": "th10",
+  "gameTitle": "東方風神録 ～ Mountain of Faith.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/21 16:42",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 16,
+    "minutes": 42,
+    "seconds": null
+  },
+  "recordedAt": 1797838945,
+  "character": "MarisaA",
+  "characterNameJa": "魔理沙A",
+  "characterNameEn": "Marisa A",
+  "difficulty": "Lunatic",
+  "stage": "Stage 6",
+  "score": 39120,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 6,
+      "score": 0,
+      "power": "4.00",
+      "piv": 5000,
+      "lives": {
+        "count": 9,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 5447
+    }
+  ],
+  "frameCount": 5447,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th10\",\"mode\":1,\"stage\":5,\"section\":46,\"life\":9,\"power\":100,\"faith\":50000,\"faith_bar\":130,\"st6_boss9_spd\":50,\"score\":0,\"real_bullet_sprite\":false}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th10",
+      "mode": 1,
+      "stage": 5,
+      "section": 46,
+      "life": 9,
+      "power": 100,
+      "faith": 50000,
+      "faith_bar": 130,
+      "st6_boss9_spd": 50,
+      "score": 0,
+      "real_bullet_sprite": false
+    },
+    "version": "2.3.1.1",
+    "game": "th10",
+    "mode": 1,
+    "stage": 5,
+    "section": 46,
+    "phase": null
+  }
+}

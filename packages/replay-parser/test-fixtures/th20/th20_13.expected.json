@@ -1,0 +1,281 @@
+{
+  "game": "th20",
+  "gameTitle": "東方錦上京 ～ Fossilized Wonders.",
+  "formatVersion": null,
+  "player": "koyi",
+  "recordedAt": 1797843364,
+  "date": "26/12/21 17:56",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 17,
+    "minutes": 56,
+    "seconds": null
+  },
+  "character": "MarisaYellow2",
+  "characterNameJa": "魔理沙 黄2",
+  "characterNameEn": "Marisa Yellow2",
+  "difficulty": "Normal",
+  "stage": "Stage 1 ～ 6",
+  "score": 459692680,
+  "cleared": false,
+  "loadout": [
+    {
+      "slot": "main",
+      "index": 5,
+      "name": "Yellow2"
+    },
+    {
+      "slot": "diffusion",
+      "index": 0,
+      "name": "Red"
+    },
+    {
+      "slot": "focus",
+      "index": 7,
+      "name": "Green2"
+    },
+    {
+      "slot": "support",
+      "index": 1,
+      "name": "Red2"
+    }
+  ],
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "1.00",
+      "piv": 0,
+      "lives": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 0,
+      "additional": {
+        "stones": {
+          "red": 0,
+          "blue": 0,
+          "yellow": 0,
+          "green": 0
+        },
+        "stonesTotal": 0,
+        "misses": 0
+      },
+      "frameCount": 12895
+    },
+    {
+      "stage": 2,
+      "score": 10826770,
+      "power": "4.00",
+      "piv": 20703,
+      "lives": {
+        "count": 3,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 4,
+        "pieces": 2,
+        "maxPieces": 3
+      },
+      "graze": 417,
+      "additional": {
+        "stones": {
+          "red": 4,
+          "blue": 0,
+          "yellow": 3,
+          "green": 2
+        },
+        "stonesTotal": 9,
+        "misses": 1
+      },
+      "frameCount": 14914
+    },
+    {
+      "stage": 3,
+      "score": 43489700,
+      "power": "3.88",
+      "piv": 52360,
+      "lives": {
+        "count": 3,
+        "pieces": 1,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 6,
+        "pieces": 1,
+        "maxPieces": 3
+      },
+      "graze": 968,
+      "additional": {
+        "stones": {
+          "red": 8,
+          "blue": 1,
+          "yellow": 6,
+          "green": 5
+        },
+        "stonesTotal": 20,
+        "misses": 2
+      },
+      "frameCount": 18271
+    },
+    {
+      "stage": 4,
+      "score": 120532080,
+      "power": "3.80",
+      "piv": 118931,
+      "lives": {
+        "count": 4,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 6,
+        "pieces": 2,
+        "maxPieces": 3
+      },
+      "graze": 1622,
+      "additional": {
+        "stones": {
+          "red": 12,
+          "blue": 2,
+          "yellow": 9,
+          "green": 8
+        },
+        "stonesTotal": 31,
+        "misses": 4
+      },
+      "frameCount": 18657
+    },
+    {
+      "stage": 5,
+      "score": 285519450,
+      "power": "4.00",
+      "piv": 183864,
+      "lives": {
+        "count": 4,
+        "pieces": 2,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": 1,
+        "maxPieces": 3
+      },
+      "graze": 2394,
+      "additional": {
+        "stones": {
+          "red": 17,
+          "blue": 4,
+          "yellow": 11,
+          "green": 11
+        },
+        "stonesTotal": 43,
+        "misses": 5
+      },
+      "frameCount": 20342
+    },
+    {
+      "stage": 6,
+      "score": 451328870,
+      "power": "3.84",
+      "piv": 264327,
+      "lives": {
+        "count": 4,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 2,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 3254,
+      "additional": {
+        "stones": {
+          "red": 22,
+          "blue": 5,
+          "yellow": 15,
+          "green": 14
+        },
+        "stonesTotal": 56,
+        "misses": 8
+      },
+      "frameCount": 22806
+    }
+  ],
+  "frameCount": 107885,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th20\",\"mode\":0,\"reimuR2Timer\":[0,12865,27779,46050,64707,85049,0],\"passiveMeterTimer\":[0,4627,10424,17533,24942,35051,0],\"resolutionSpriteHeight\":0.0,\"rogueDmgSrcs\":[[],[],[],[],[],[],[]],\"nextDmgID\":[1,20377,47097,15012,50707,24177,0],\"expStoneColors\":[[],[],[],[],[],[],[[999999]]]}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th20",
+      "mode": 0,
+      "reimuR2Timer": [
+        0,
+        12865,
+        27779,
+        46050,
+        64707,
+        85049,
+        0
+      ],
+      "passiveMeterTimer": [
+        0,
+        4627,
+        10424,
+        17533,
+        24942,
+        35051,
+        0
+      ],
+      "resolutionSpriteHeight": 0,
+      "rogueDmgSrcs": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "nextDmgID": [
+        1,
+        20377,
+        47097,
+        15012,
+        50707,
+        24177,
+        0
+      ],
+      "expStoneColors": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [
+          [
+            999999
+          ]
+        ]
+      ]
+    },
+    "version": "2.3.1.1",
+    "game": "th20",
+    "mode": 0,
+    "stage": null,
+    "section": null,
+    "phase": null
+  }
+}

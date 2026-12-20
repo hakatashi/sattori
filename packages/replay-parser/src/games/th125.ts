@@ -2,13 +2,13 @@ import { ByteReader } from "../byte-reader.js";
 import { localizeCharacterName } from "../character-names.js";
 import { jumpToUser, parseIntStrict } from "../userdata.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
-import { normalizeText, type ParsedReplay } from "../types.js";
+import { normalizeText, type DecodedReplay } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 /**
  * t125 (ダブルスポイラー ～ 東方文花帖, DS) decoder. Ported from Read_t125 in threplay.
  */
-export function parseTh125(original: Uint8Array): ParsedReplay {
+export function parseTh125(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

@@ -1,0 +1,115 @@
+{
+  "game": "th20",
+  "gameTitle": "東方錦上京 ～ Fossilized Wonders.",
+  "formatVersion": null,
+  "player": "koyi",
+  "recordedAt": 1797843539,
+  "date": "26/12/21 17:58",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 17,
+    "minutes": 58,
+    "seconds": null
+  },
+  "character": "MarisaYellow2",
+  "characterNameJa": "魔理沙 黄2",
+  "characterNameEn": "Marisa Yellow2",
+  "difficulty": "Lunatic",
+  "stage": "Stage 3",
+  "score": 1355920,
+  "cleared": false,
+  "loadout": [
+    {
+      "slot": "main",
+      "index": 5,
+      "name": "Yellow2"
+    },
+    {
+      "slot": "diffusion",
+      "index": 0,
+      "name": "Red"
+    },
+    {
+      "slot": "focus",
+      "index": 2,
+      "name": "Blue"
+    },
+    {
+      "slot": "support",
+      "index": 1,
+      "name": "Red2"
+    }
+  ],
+  "splits": [
+    {
+      "stage": 3,
+      "score": 0,
+      "power": "4.00",
+      "piv": 0,
+      "lives": {
+        "count": 7,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 7,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 0,
+      "additional": {
+        "stones": {
+          "red": 0,
+          "blue": 0,
+          "yellow": 0,
+          "green": 0
+        },
+        "stonesTotal": 0,
+        "misses": 0
+      },
+      "frameCount": 1780
+    }
+  ],
+  "frameCount": 1780,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th20\",\"mode\":1,\"stage\":2,\"section\":19,\"score\":0,\"life\":7,\"life_fragment\":0,\"bomb\":7,\"bomb_fragment\":0,\"cycle\":0,\"power\":400,\"value\":0,\"hyper\":0.0,\"stone\":0.0,\"hyperActive\":false,\"stoneActive\":false,\"stoneMax\":1300,\"levelR\":0,\"priorityR\":0,\"levelB\":0,\"priorityB\":0,\"levelY\":0,\"priorityY\":0,\"levelG\":0,\"priorityG\":0,\"resolutionSpriteHeight\":0.0}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th20",
+      "mode": 1,
+      "stage": 2,
+      "section": 19,
+      "score": 0,
+      "life": 7,
+      "life_fragment": 0,
+      "bomb": 7,
+      "bomb_fragment": 0,
+      "cycle": 0,
+      "power": 400,
+      "value": 0,
+      "hyper": 0,
+      "stone": 0,
+      "hyperActive": false,
+      "stoneActive": false,
+      "stoneMax": 1300,
+      "levelR": 0,
+      "priorityR": 0,
+      "levelB": 0,
+      "priorityB": 0,
+      "levelY": 0,
+      "priorityY": 0,
+      "levelG": 0,
+      "priorityG": 0,
+      "resolutionSpriteHeight": 0
+    },
+    "version": "2.3.1.1",
+    "game": "th20",
+    "mode": 1,
+    "stage": 2,
+    "section": 19,
+    "phase": null
+  }
+}

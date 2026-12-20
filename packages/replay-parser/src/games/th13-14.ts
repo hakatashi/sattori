@@ -4,7 +4,7 @@ import th13SpellCardsData from "../data/th13/spellcards.json" with { type: "json
 import th14SpellCardsData from "../data/th14/spellcards.json" with { type: "json" };
 import { readBufferedUint32LE } from "../lzss.js";
 import { jumpToUser, parseScoreWithTrailingZero } from "../userdata.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
 import { decodeModernBody, RECORDED_AT_OFFSET_12BYTE_NAME } from "./modern-body.js";
@@ -66,7 +66,7 @@ const TH14_SPELL_CARDS_BY_NUMBER = indexByNumber(th14SpellCardsData as SpellCard
  * bug). This port instead keeps the result of the first read, which already
  * reflects the TD/DDC detection logic, and does not perform this duplicate read.
  */
-export function parseTh1314(original: Uint8Array): ParsedReplay {
+export function parseTh1314(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

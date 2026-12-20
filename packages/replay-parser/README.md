@@ -389,6 +389,65 @@ The decoded replay metadata object (`result.replay`):
 | `loadout` | [`ReplayLoadoutSlot[]`](#replayloadoutslot) \| `null` | Pre-run equipment/loadout customization (e.g. th20's 4-slot 石 choice), as an ordered list of named slots. `null` for games with no such concept, or where this package does not yet know how to read it (currently populated only for th20). |
 | `splits` | [`ReplayStageSplit[]`](#replaystagesplit) | Per-stage/segment records (empty array if unavailable or unsupported). |
 | `frameCount` | `number \| null` | Total in-game playback frames. Divide by 60 for duration in seconds. See below. |
+| `thprac` | [`ThpracReplayData`](#thpracreplaydata) \| `null` | The settings JSON that [thprac](https://github.com/touhouworldcup/thprac) wrote into the replay, or `null` if there is none. Read from the raw file for every title. See below. |
+
+#### `ThpracReplayData`
+
+The "PRAC" chunk that [thprac](https://github.com/touhouworldcup/thprac), a
+third-party practice tool, writes into a replay saved while it is attached
+(`ParsedReplay.thprac`). Added in 1.5.0.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | The JSON text as stored (trailing NUL padding removed). |
+| `raw` | `Record<string, unknown> \| null` | `text` parsed as a JSON object; `null` if it is not a valid JSON object. |
+| `version` | `string \| null` | thprac version that wrote the chunk (e.g. `"2.3.1.1"`). |
+| `game` | `string \| null` | thprac's game identifier (e.g. `"th10"`). |
+| `mode` | `number \| null` | `0` for auxiliary data, `1` or more for one of thprac's practice modes (see below). |
+| `stage` | `number \| null` | Starting stage, counted from 0 as thprac stores it (`5` is Stage 6). |
+| `section` | `number \| null` | Index into thprac's per-title section list (its `th_sections_t` enum, counted from 1). |
+| `phase` | `number \| null` | Chosen phase of a section or spell, when stored. |
+
+The typed fields are `null` when the key is missing or has an unexpected type;
+`raw` keeps every key, including title-specific ones. A chunk with broken JSON
+is still reported (`raw` and the typed fields `null`), so "thprac data present
+but unreadable" can be told apart from "no thprac data". Parsing the rest of
+the replay never fails because of this chunk.
+
+Where thprac stores it:
+
+- th06 / th07 (`T6RP` / `T7RP`): appended to the end of the file as
+  `JSON + NUL padding (to 4 bytes) + uint32 length + "PRAC"` (thprac also
+  recomputes the header checksum, so the unmodified game still lists the
+  replay).
+- th08 and later: an extra section in the USER section chain that starts at
+  the offset stored at 0x0C, with `"PRAC"` in its type field where the game
+  itself writes 0 (replay info) or 1 (comment).
+
+When thprac writes it:
+
+- `mode` 1 or more: the player used one of thprac's own practice modes —
+  starting mid-stage with chosen resources (`mode: 1`, with `stage` /
+  `section`), or a later phase of a spell in the game's spell practice
+  (`mode: 2` with `phase`, th14 and later). thprac re-applies these settings
+  when it plays the replay back; the unmodified game ignores the chunk and
+  replays the inputs from the start of the stage, so such replays desync
+  without thprac.
+- `mode: 0`: auxiliary data thprac uses to work around in-game replay desync
+  bugs, written even outside practice for th12 Reimu A, th13 Marisa, and
+  always for th20.
+
+This package only reports the stored values and does not judge playability.
+Settings that thprac applies without writing anything to the replay (overlay
+cheats, its "advanced options") cannot be detected.
+
+Verified with checked-in fixtures recorded with thprac 2.3.1.1: `mode: 1`
+in `th06/th6_04.rpy`, `th07/th7_01.rpy`, `th08/th8_04.rpy`,
+`th10/th10_12.rpy`, `th15/th15_05.rpy`, `th16/th16_05.rpy` and
+`th20/th20_14.rpy`; `mode: 2` (spell practice) in `th14/th14_06.rpy`;
+`mode: 0` in `th12/th12_04.rpy` (Reimu A) and `th20/th20_13.rpy` (full run);
+and `th10/th10_13.rpy`, a normal run with thprac attached, which carries no
+chunk.
 
 #### `ReplayLoadoutSlot`
 

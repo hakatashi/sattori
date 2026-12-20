@@ -1,14 +1,14 @@
 import { ByteReader } from "../byte-reader.js";
 import { jumpToUser, parseIntStrict } from "../userdata.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
-import { normalizeText, type ParsedReplay } from "../types.js";
+import { normalizeText, type DecodedReplay } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 /**
  * t95r (東方文花帖, StB) decoder. Ported from Read_t95r in threplay.
  * Has no LZSS body compression; everything is contained in the USER section.
  */
-export function parseTh095(original: Uint8Array): ParsedReplay {
+export function parseTh095(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

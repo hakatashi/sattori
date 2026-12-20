@@ -141,6 +141,10 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
   （パースエラー計測、Issue #142。`apps/web/src/api/analytics.ts`）。`magic`（既知の
   マジック、`corrupt`/`unknown_version`のみ）と`formatVersion`（`unknown_version`のみ）は
   replay-parser の `ReplayParseError` をそのまま引き継ぐ（Issue #469）。
+- `isThpracPracticeReplay()`: thprac の練習モード（`ReplayInfo.thprac.mode >= 1`）で記録された
+  リプレイか（Issue #479）。ページAの警告に使う。`ReplayInfo.thprac` は replay-parser の
+  `ParsedReplay.thprac` から生のJSONを除いた値で、ジョブレコードの `replayInfo` にも残る
+  （ワーカー側での条件付きアタッチ、Issue #480 の判断材料）。
 - `localizedCharacterName()`: 表示言語に応じた自機タイプ名（`characterNameJa`/
   `characterNameEn`。取得できなければ生の `character`）。ページAの解析プレビュー
   （`apps/web`）とメール本文（`apps/api/src/ses.ts`）が同じ表記を出すために共有する。

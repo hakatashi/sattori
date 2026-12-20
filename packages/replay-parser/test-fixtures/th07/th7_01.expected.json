@@ -1,0 +1,79 @@
+{
+  "game": "th07",
+  "gameTitle": "東方妖々夢 ～ Perfect Cherry Blossom.",
+  "formatVersion": 3,
+  "player": "koyi",
+  "date": "12/21",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": null,
+    "month": 12,
+    "date": 21,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "MarisaB",
+  "characterNameJa": "恋符",
+  "characterNameEn": "Marisa B",
+  "difficulty": "Lunatic",
+  "stage": null,
+  "score": 28842490,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 6,
+      "score": 28842490,
+      "power": "128",
+      "piv": 500000,
+      "lives": {
+        "count": 8,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": 0,
+      "additional": {
+        "pointItems": 0,
+        "cherryMax": 500000
+      },
+      "frameCount": 10048
+    }
+  ],
+  "frameCount": 10048,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th07\",\"mode\":1,\"stage\":5,\"section\":58,\"score\":0,\"life\":8,\"bomb\":8,\"power\":128,\"graze\":0,\"point_total\":0,\"point_stage\":0,\"cherry\":0,\"cherryMax\":200000,\"cherryPlus\":0,\"spellBonus\":0,\"rank\":32,\"rankLock\":false}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th07",
+      "mode": 1,
+      "stage": 5,
+      "section": 58,
+      "score": 0,
+      "life": 8,
+      "bomb": 8,
+      "power": 128,
+      "graze": 0,
+      "point_total": 0,
+      "point_stage": 0,
+      "cherry": 0,
+      "cherryMax": 200000,
+      "cherryPlus": 0,
+      "spellBonus": 0,
+      "rank": 32,
+      "rankLock": false
+    },
+    "version": "2.3.1.1",
+    "game": "th07",
+    "mode": 1,
+    "stage": 5,
+    "section": 58,
+    "phase": null
+  }
+}

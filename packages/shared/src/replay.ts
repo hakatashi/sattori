@@ -47,6 +47,37 @@ export interface ReplayInfo {
    * 対応タイトルでのみ取得可能（現状 th07・th10〜th18）。それ以外は null。
    */
   estimatedDurationSeconds: number | null;
+  /**
+   * thpracがリプレイに書き込んだ設定（`PRAC`チャンク）のうち、Sattoriが使う値（Issue #479）。
+   * チャンクが無ければ null。この項目の追加前に作られたジョブレコードでは未設定。
+   * `isThpracPracticeReplay()`でアップロード画面の警告に使うほか、ワーカー側でthpracを
+   * 条件付きでアタッチする（Issue #480）ときの判断材料としてジョブレコードにも残す。
+   */
+  thprac?: ReplayThpracInfo | null;
+}
+
+/**
+ * `ParsedReplay.thprac`（replay-parserの`ThpracReplayData`）から、JSONの生テキストと
+ * 作品固有のキーを除いたもの。値の意味は同型のコメントを参照（`stage`は0始まり）。
+ */
+export interface ReplayThpracInfo {
+  version: string | null;
+  mode: number | null;
+  stage: number | null;
+  section: number | null;
+  phase: number | null;
+}
+
+/**
+ * thpracの練習モード（`mode >= 1`）で記録されたリプレイか（Issue #479）。素のゲームは
+ * `PRAC`チャンクを読まず、面の頭から初期状態のまま入力列だけを再生するので、ほぼ確実に
+ * ずれる（`docs/reports/2026-12-21-thprac-practice-replay-investigation.md`）。
+ * `mode: 0`（th12霊夢A・th13魔理沙・th20で練習モード以外でも書かれる補助データ）と、
+ * JSONが壊れていて`mode`が読めないものは対象外。
+ */
+export function isThpracPracticeReplay(info: Pick<ReplayInfo, "thprac">): boolean {
+  const mode = info.thprac?.mode;
+  return mode !== null && mode !== undefined && mode >= 1;
 }
 
 /**
@@ -70,6 +101,16 @@ export function fromParsedReplay(parsed: ParsedReplay): ReplayInfo {
     finalStageScore: finalSplit?.score == null ? null : finalSplit.score,
     cleared: parsed.cleared,
     estimatedDurationSeconds: parsed.frameCount === null ? null : Math.round(parsed.frameCount / 60),
+    thprac:
+      parsed.thprac === null
+        ? null
+        : {
+            version: parsed.thprac.version,
+            mode: parsed.thprac.mode,
+            stage: parsed.thprac.stage,
+            section: parsed.thprac.section,
+            phase: parsed.thprac.phase,
+          },
   };
 }
 

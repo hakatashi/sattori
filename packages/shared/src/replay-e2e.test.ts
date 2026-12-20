@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseReplay } from "@sattori/touhou-replay-parser";
 import { describe, expect, it } from "vitest";
-import { fromParsedReplay, parseReplayInfo } from "./replay.js";
+import { fromParsedReplay, isThpracPracticeReplay, parseReplayInfo } from "./replay.js";
 
 /**
  * Issue #7 の完了条件（th07リプレイから ReplayInfo を抽出できる）を、
@@ -148,5 +148,39 @@ describe("parseReplayInfo end-to-end (Issue #8)", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toEqual({ code: "corrupt", message: expect.any(String), magic: "T7RP" });
+  });
+});
+
+describe("thpracの練習モードのリプレイの判別（Issue #479）", () => {
+  // 以下の th6_04・th7_01・th8_04・th10_12・th10_13・th12_04・th14_06・th15_05・th16_05・th20_13・th20_14 は、
+  // thprac 2.3.1.1 を入れて記録した実リプレイ（packages/replay-parser/README.md「ThpracReplayData」）。
+  it.each([
+    "th06/th6_04.rpy",
+    "th07/th7_01.rpy",
+    "th08/th8_04.rpy",
+    "th10/th10_12.rpy",
+    "th14/th14_06.rpy",
+    "th15/th15_05.rpy",
+    "th16/th16_05.rpy",
+    "th20/th20_14.rpy",
+  ])("%s は練習モードと判定する", async (fixture) => {
+    const result = parseReplayInfo(new Uint8Array(await readFile(path.join(FIXTURES_DIR, fixture))));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(isThpracPracticeReplay(result.info)).toBe(true);
+  });
+
+  it.each([
+    // mode: 0 の補助データ（練習モードを使わない通しのプレイ）
+    "th12/th12_04.rpy",
+    "th20/th20_13.rpy",
+    // thpracを入れた通しのプレイ（チャンク無し）と、thpracを使わない素のリプレイ
+    "th10/th10_13.rpy",
+    "th07/th7_07.rpy",
+  ])("%s は練習モードと判定しない", async (fixture) => {
+    const result = parseReplayInfo(new Uint8Array(await readFile(path.join(FIXTURES_DIR, fixture))));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(isThpracPracticeReplay(result.info)).toBe(false);
   });
 });
