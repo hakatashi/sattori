@@ -15,10 +15,10 @@
   "dependencies": {
     "@aws-sdk/client-cloudwatch-logs": "^3.1186.0",
     "@aws-sdk/client-dynamodb": "^3.1186.0",
-    "@aws-sdk/client-ecr": "^3.1186.0",
-    "@aws-sdk/client-sfn": "^3.1186.0",
-    "@aws-sdk/client-sts": "^3.1186.0",
-    "@aws-sdk/lib-dynamodb": "^3.1186.0",
+    "@aws-sdk/client-ecr": "^3.1190.0",
+    "@aws-sdk/client-sfn": "^3.1190.0",
+    "@aws-sdk/client-sts": "^3.1190.0",
+    "@aws-sdk/lib-dynamodb": "^3.1190.0",
     "@sattori/shared": "workspace:*"
   },
   "devDependencies": {
