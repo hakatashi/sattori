@@ -33,6 +33,11 @@ function formatCleared(cleared: boolean | null, t: TFunction): string {
   return cleared ? t("replayPreview.cleared") : t("replayPreview.notCleared");
 }
 
+/** thpracの表示（例: 「thprac 2.3.1.1」）。バージョンが読めなければ「thprac」だけにする。 */
+export function formatThprac(thprac: NonNullable<ReplayInfo["thprac"]>): string {
+  return thprac.version === null ? "thprac" : `thprac ${thprac.version}`;
+}
+
 /**
  * ページAの解析プレビュー（Issue #8）。STEP1のファイル選択と同時にSTEP2として常に表示し、
  * 状態に応じてプレースホルダー／読み込み中スピナー／解析結果を切り替える。
@@ -100,6 +105,16 @@ export function ReplayPreview(props: Props) {
           <dt>{t("replayPreview.duration")}</dt>
           <dd>{formatDuration(info.estimatedDurationSeconds, t)}</dd>
         </div>
+        {/*
+          thpracがリプレイに書き込んだ設定（Issue #479）があれば、そのバージョンを出す。練習モード
+          （`mode >= 1`）かどうかによらず出し、練習モードの警告は`UploadForm.tsx`が別に出す。
+        */}
+        {info.thprac && (
+          <div className={styles.row}>
+            <dt>{t("replayPreview.thprac")}</dt>
+            <dd>{formatThprac(info.thprac)}</dd>
+          </div>
+        )}
       </dl>
     </section>
   );
