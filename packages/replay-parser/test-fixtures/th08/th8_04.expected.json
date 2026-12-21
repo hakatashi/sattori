@@ -1,0 +1,81 @@
+{
+  "game": "th08",
+  "gameTitle": "東方永夜抄 ～ Imperishable Night.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "2026/12/21 16:31:43",
+  "parsedDate": {
+    "fullYear": 2026,
+    "shortYear": null,
+    "month": 12,
+    "date": 21,
+    "hours": 16,
+    "minutes": 31,
+    "seconds": 43
+  },
+  "recordedAt": null,
+  "character": "咲夜＆レミリア",
+  "characterNameJa": "紅魔組",
+  "characterNameEn": "Sakuya & Remilia",
+  "difficulty": "Lunatic",
+  "stage": "最終ステージ\tStage 4-powerful",
+  "score": 73162280,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 4,
+      "score": 73162280,
+      "power": "128",
+      "piv": 300000,
+      "lives": {
+        "count": 8,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": 0,
+      "additional": {
+        "pointItems": 0,
+        "pointItemExtends": 0,
+        "route": "4B"
+      },
+      "frameCount": 3463
+    }
+  ],
+  "frameCount": 3463,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th08\",\"mode\":1,\"stage\":4,\"section\":42,\"life\":2,\"bomb\":8,\"power\":128,\"gauge\":10000,\"score\":0,\"graze\":0,\"point_total\":0,\"point_stage\":0,\"time\":0,\"value\":60000,\"night\":0,\"familiar\":0,\"rank\":12,\"rankLock\":false}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th08",
+      "mode": 1,
+      "stage": 4,
+      "section": 42,
+      "life": 2,
+      "bomb": 8,
+      "power": 128,
+      "gauge": 10000,
+      "score": 0,
+      "graze": 0,
+      "point_total": 0,
+      "point_stage": 0,
+      "time": 0,
+      "value": 60000,
+      "night": 0,
+      "familiar": 0,
+      "rank": 12,
+      "rankLock": false
+    },
+    "version": "2.3.1.1",
+    "game": "th08",
+    "mode": 1,
+    "stage": 4,
+    "section": 42,
+    "phase": null
+  }
+}

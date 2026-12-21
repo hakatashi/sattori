@@ -175,6 +175,52 @@ export interface ParsedReplay {
    * to locate the per-frame input log.
    */
   frameCount: number | null;
+  /**
+   * The settings JSON that [thprac](https://github.com/touhouworldcup/thprac)
+   * (a third-party practice tool) wrote into this replay, or `null` when the
+   * file carries none. See `ThpracReplayData` and `thprac.ts`.
+   */
+  thprac: ThpracReplayData | null;
+}
+
+/**
+ * What a per-title decoder (`games/*.ts`) returns: everything in
+ * `ParsedReplay` except the title-independent fields that `parseReplay()`
+ * fills in afterwards from the raw file bytes. Internal to this package.
+ */
+export type DecodedReplay = Omit<ParsedReplay, "thprac">;
+
+/**
+ * The thprac "PRAC" chunk of a replay, exposed as raw values. thprac writes
+ * it when a replay is saved with thprac attached, in two situations:
+ *
+ * - The player used one of thprac's own practice modes (`mode >= 1`, e.g.
+ *   starting mid-stage with chosen lives/power, or a later phase of a spell
+ *   in spell practice). thprac re-applies these settings when it plays the
+ *   replay back; the unmodified game ignores the chunk.
+ * - `mode: 0`: auxiliary data thprac uses to work around in-game replay
+ *   desync bugs (th12 Reimu A, th13 Marisa, and always for th20).
+ *
+ * This package does not judge what a given value means for playback; it only
+ * reports what is stored.
+ */
+export interface ThpracReplayData {
+  /** The JSON text as stored in the file (trailing NUL padding removed). */
+  text: string;
+  /** `text` parsed as a JSON object, or `null` if it is not a valid JSON object. */
+  raw: Record<string, unknown> | null;
+  /** `raw.version`: the thprac version that wrote the chunk (e.g. `"2.3.1.1"`). */
+  version: string | null;
+  /** `raw.game`: thprac's game identifier (e.g. `"th10"`). */
+  game: string | null;
+  /** `raw.mode`: `0` for non-practice auxiliary data, `1` or more for one of thprac's practice modes. */
+  mode: number | null;
+  /** `raw.stage`: the starting stage, counted from 0 as thprac stores it (`5` is Stage 6). */
+  stage: number | null;
+  /** `raw.section`: index into thprac's per-title section list (its `th_sections_t` enum, counted from 1). */
+  section: number | null;
+  /** `raw.phase`: the chosen phase of a section or spell, when thprac stored one. */
+  phase: number | null;
 }
 
 export type ReplayParseErrorCode =

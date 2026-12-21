@@ -1,14 +1,14 @@
 import { ByteReader } from "../byte-reader.js";
 import { jumpToUser, parseScoreWithTrailingZero } from "../userdata.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
-import { normalizeText, type ParsedReplay } from "../types.js";
+import { normalizeText, type DecodedReplay } from "../types.js";
 import { REPLAY_GAME_TITLES, type ReplayGameId } from "../game-ids.js";
 
 /**
  * Shared decoder for t143 (弾幕アマノジャク, ISC) / t156 (秘封ナイトメアダイアリー, VD).
  * Ported from Read_t143 in threplay (Read_t156 is just an alias that calls it).
  */
-export function parseTh143Family(original: Uint8Array, game: "th143" | "th165"): ParsedReplay {
+export function parseTh143Family(original: Uint8Array, game: "th143" | "th165"): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

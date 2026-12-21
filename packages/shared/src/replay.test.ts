@@ -1,6 +1,6 @@
 import type { ParsedReplay } from "@sattori/touhou-replay-parser";
 import { describe, expect, it } from "vitest";
-import { fromParsedReplay, localizedCharacterName } from "./replay.js";
+import { fromParsedReplay, isThpracPracticeReplay, localizedCharacterName } from "./replay.js";
 
 function baseParsedReplay(overrides: Partial<ParsedReplay> = {}): ParsedReplay {
   return {
@@ -17,6 +17,7 @@ function baseParsedReplay(overrides: Partial<ParsedReplay> = {}): ParsedReplay {
     loadout: null,
     splits: [],
     frameCount: 50812,
+    thprac: null,
     ...overrides,
   };
 }
@@ -35,7 +36,26 @@ describe("fromParsedReplay", () => {
       finalStageScore: null,
       cleared: true,
       estimatedDurationSeconds: 847,
+      thprac: null,
     });
+  });
+
+  it("keeps the thprac values Sattori uses and drops the raw JSON", () => {
+    const info = fromParsedReplay(
+      baseParsedReplay({
+        thprac: {
+          text: '{"version":"2.3.1.1","game":"th07","mode":1,"stage":5,"section":58,"life":8}',
+          raw: { version: "2.3.1.1", game: "th07", mode: 1, stage: 5, section: 58, life: 8 },
+          version: "2.3.1.1",
+          game: "th07",
+          mode: 1,
+          stage: 5,
+          section: 58,
+          phase: null,
+        },
+      }),
+    );
+    expect(info.thprac).toEqual({ version: "2.3.1.1", mode: 1, stage: 5, section: 58, phase: null });
   });
 
   it("takes finalStageScore from the last split as-is", () => {
@@ -79,5 +99,21 @@ describe("localizedCharacterName", () => {
   it("returns null when the character itself is unknown", () => {
     const unknown = { ...info, character: null, characterNameJa: null, characterNameEn: null };
     expect(localizedCharacterName(unknown, "ja")).toBeNull();
+  });
+});
+
+describe("isThpracPracticeReplay", () => {
+  const thprac = (mode: number | null) => ({ version: "2.3.1.1", mode, stage: null, section: null, phase: null });
+
+  it("is true for thprac's practice modes (mode >= 1)", () => {
+    expect(isThpracPracticeReplay({ thprac: thprac(1) })).toBe(true);
+    expect(isThpracPracticeReplay({ thprac: thprac(2) })).toBe(true);
+  });
+
+  it("is false for mode 0, an unreadable mode, no chunk, and job records made before the field existed", () => {
+    expect(isThpracPracticeReplay({ thprac: thprac(0) })).toBe(false);
+    expect(isThpracPracticeReplay({ thprac: thprac(null) })).toBe(false);
+    expect(isThpracPracticeReplay({ thprac: null })).toBe(false);
+    expect(isThpracPracticeReplay({})).toBe(false);
   });
 });

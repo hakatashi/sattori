@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReplayInfo } from "@sattori/shared";
 import i18n from "../i18n/i18n.ts";
-import { formatDuration, ReplayPreview } from "./ReplayPreview.tsx";
+import { formatDuration, formatThprac, ReplayPreview } from "./ReplayPreview.tsx";
 
 const t = i18n.t.bind(i18n);
 
@@ -32,6 +32,18 @@ describe("ReplayPreview", () => {
     expect(screen.getByText("14分07秒")).toBeTruthy();
   });
 
+  it("thpracの設定がリプレイにあれば、そのバージョンを表示する", () => {
+    const thprac = { version: "2.3.1.1", mode: 0, stage: null, section: null, phase: null };
+    render(<ReplayPreview status="ready" info={{ ...SAMPLE_REPLAY_INFO, thprac }} />);
+    expect(screen.getByText("拡張パッチ", { selector: "dt" })).toBeTruthy();
+    expect(screen.getByText("thprac 2.3.1.1", { selector: "dd" })).toBeTruthy();
+  });
+
+  it("thpracの設定が無いリプレイでは表示しない", () => {
+    render(<ReplayPreview status="ready" info={{ ...SAMPLE_REPLAY_INFO, thprac: null }} />);
+    expect(screen.queryByText(/thprac/)).toBeNull();
+  });
+
   it("status=empty ではファイル未選択のプレースホルダーを表示する", () => {
     render(<ReplayPreview status="empty" />);
     expect(screen.getByText("まずはリプレイファイルを選択してください")).toBeTruthy();
@@ -53,5 +65,11 @@ describe("formatDuration", () => {
 
   it("null は「不明」を返す", () => {
     expect(formatDuration(null, t)).toBe("不明");
+  });
+});
+
+describe("formatThprac", () => {
+  it("バージョンが読めなければ「thprac」だけにする", () => {
+    expect(formatThprac({ version: null, mode: 1, stage: null, section: null, phase: null })).toBe("thprac");
   });
 });

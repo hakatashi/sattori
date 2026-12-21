@@ -301,6 +301,41 @@ describe("UploadForm のth20の注意書き", () => {
   });
 });
 
+describe("UploadForm のthprac練習モードの警告（Issue #479）", () => {
+  const thprac = (mode: number) => ({ version: "2.3.1.1", mode, stage: 5, section: 46, phase: null });
+  const WARNING = /thpracの練習モードで記録されたため、正しく録画できない可能性があります/;
+
+  it("thpracの練習モード（mode >= 1）のリプレイでは警告を出し、録画の依頼は止めない", async () => {
+    mockedShared.parseReplayInfo.mockReturnValue({
+      ok: true,
+      info: { ...SAMPLE_REPLAY_INFO, game: "th10", thprac: thprac(1) },
+    });
+    mockedClient.requestMagicLink.mockResolvedValue({});
+    renderUploadForm();
+    selectFile("th10_12.rpy");
+
+    await waitFor(() => expect(screen.getByText(WARNING)).toBeTruthy());
+    await waitFor(() => expect(nextStepButton().disabled).toBe(true));
+    fillEmail("user@example.com");
+    await waitFor(() => expect(nextStepButton().disabled).toBe(false));
+    fireEvent.click(nextStepButton());
+    await waitFor(() => expect(mockedClient.requestMagicLink).toHaveBeenCalledTimes(1));
+  });
+
+  it("mode: 0 の補助データや、thpracのチャンクが無いリプレイでは警告を出さない", async () => {
+    for (const info of [{ ...SAMPLE_REPLAY_INFO, thprac: thprac(0) }, { ...SAMPLE_REPLAY_INFO, thprac: null }]) {
+      mockedShared.parseReplayInfo.mockReturnValue({ ok: true, info });
+      const { unmount } = renderUploadForm();
+      selectFile("th12_02.rpy");
+      fillEmail("user@example.com");
+      // 解析とアップロードが済む（phaseがreadyになる）まで待ってから判定する。
+      await waitFor(() => expect(nextStepButton().disabled).toBe(false));
+      expect(screen.queryByText(WARNING)).toBeNull();
+      unmount();
+    }
+  });
+});
+
 describe("UploadForm のth10「バグマリ」修正オプション", () => {
   function th10BugfixMarisaBCheckbox(): HTMLInputElement {
     const label = screen

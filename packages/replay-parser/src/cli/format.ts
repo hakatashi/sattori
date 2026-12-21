@@ -1,4 +1,4 @@
-import type { ParsedReplay, ReplayResourceCount, ReplayStageSplit } from "../types.js";
+import type { ParsedReplay, ReplayResourceCount, ReplayStageSplit, ThpracReplayData } from "../types.js";
 
 /**
  * Formats a frame count into a human-readable duration string.
@@ -152,6 +152,22 @@ export function formatSplitsTable(splits: readonly ReplayStageSplit[]): string {
 }
 
 /**
+ * Formats the thprac chunk as raw values, e.g. `v2.3.1.1, mode 1, stage 5, section 46`
+ * (`stage` is printed as stored, counted from 0).
+ */
+export function formatThprac(thprac: ThpracReplayData): string {
+  if (thprac.raw === null) return "(unreadable data)";
+  const parts = [
+    thprac.version !== null ? `v${thprac.version}` : null,
+    thprac.mode !== null ? `mode ${thprac.mode}` : null,
+    thprac.stage !== null ? `stage ${thprac.stage}` : null,
+    thprac.section !== null ? `section ${thprac.section}` : null,
+    thprac.phase !== null ? `phase ${thprac.phase}` : null,
+  ].filter((part) => part !== null);
+  return parts.length > 0 ? parts.join(", ") : "(present)";
+}
+
+/**
  * Formats replay parse results into human-readable summary text.
  */
 export function formatReplayText(
@@ -171,6 +187,10 @@ export function formatReplayText(
     ["Cleared", formatCleared(replay.cleared)],
     ["Duration", formatDuration(replay.frameCount)],
   ];
+
+  if (replay.thprac !== null) {
+    fields.push(["thprac", formatThprac(replay.thprac)]);
+  }
 
   const lines = fields.map(([key, val]) => `${(key + ":").padEnd(13)}${val}`);
 

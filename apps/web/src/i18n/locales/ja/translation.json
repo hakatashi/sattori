@@ -129,6 +129,7 @@
     "th06ncLanguageOption": "東方紅魔郷: New Classic の表示言語",
     "th06ncLanguageHint": "動画に映るスペルカード名・会話・一部のUIの言語が切り替わります。リプレイの内容には影響しません。",
     "th06ncLanguageUnsupportedGame": "このオプションは、東方紅魔郷: New Classic のリプレイでのみ選択できます。",
+    "thpracPracticeNotice": "このリプレイはthpracの練習モードで記録されたため、正しく録画できない可能性があります",
     "th20NoticeTitle": "この作品のリプレイ録画について",
     "th20NoticeDesync": "東方錦上京はリプレイずれ (記録したプレイと再生内容が食い違う現象) が発生しやすく、録画がリプレイ本来の内容と一致しないことがあります。これはリプレイファイルとゲーム本体の性質によるもので、録画をやり直しても同じ結果になります。また、TouhouSattori上での録画でリプレイずれが発生した場合、録画完了まで長い時間 (最大2時間程度) を要します。なお、有志による拡張パッチ <0>thprac</0> を適用した状態でゲームをプレイし、リプレイを保存することで、リプレイずれを回避できることが報告されています。",
     "submitStarting": "少女祈祷中⋯",
@@ -171,6 +172,7 @@
     "date": "記録日時",
     "clearedLabel": "クリア",
     "duration": "プレイ時間 (目安)",
+    "thprac": "拡張パッチ",
     "durationFormat": "{{minutes}}分{{seconds}}秒"
   },
   "startJob": {

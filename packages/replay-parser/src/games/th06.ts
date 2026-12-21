@@ -4,7 +4,7 @@ import th06ncSpellCardsData from "../data/th06nc/spellcards.json" with { type: "
 import { ReplayCorruptError, ReplayUnknownVersionError } from "../errors.js";
 import { additiveKeyDecode, readBufferedUint32LE } from "../lzss.js";
 import { DATE_TOKENS_MDY, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES, type ReplayGameId } from "../game-ids.js";
 
 const CHARACTERS = ["ReimuA", "ReimuB", "MarisaA", "MarisaB"];
@@ -282,7 +282,7 @@ function readUint(buffer: Uint8Array, offset: number, width: 1 | 4 | 8): number 
  * Read_T6RP in threplay. The header is decoded with a simple additive-key
  * scheme (subtracting a key that is updated by +7 each step).
  */
-export function parseTh06(original: Uint8Array): ParsedReplay {
+export function parseTh06(original: Uint8Array): DecodedReplay {
   if (original.length < 0x06) {
     throw new ReplayCorruptError("file too short for T6RP header");
   }

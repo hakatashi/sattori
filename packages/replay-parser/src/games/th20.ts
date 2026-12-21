@@ -8,7 +8,7 @@ import {
   emptySplit,
   normalizeText,
   resourceCount,
-  type ParsedReplay,
+  type DecodedReplay,
   type ReplayLoadoutSlot,
   type ReplayStageSplit,
 } from "../types.js";
@@ -354,7 +354,7 @@ function spellPracticeStage(spellCardNumber: number | null, card: Th20SpellCard 
   return card === undefined ? label : `${label} ${card.name}`;
 }
 
-export function parseTh20(original: Uint8Array): ParsedReplay {
+export function parseTh20(original: Uint8Array): DecodedReplay {
   const userdata = readModernUserdata(new ByteReader(original));
 
   const decodedata = decodeModernBody(

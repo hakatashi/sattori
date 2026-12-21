@@ -2,13 +2,13 @@ import { ByteReader } from "../byte-reader.js";
 import { localizeCharacterName } from "../character-names.js";
 import { readBufferedUint32LE } from "../lzss.js";
 import { readModernUserdata } from "../userdata.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
 import { decodeModernBody, RECORDED_AT_OFFSET_12BYTE_NAME } from "./modern-body.js";
 
 /** t10r (東方風神録, MoF) decoder. Ported from Read_t10r in threplay. */
-export function parseTh10(original: Uint8Array): ParsedReplay {
+export function parseTh10(original: Uint8Array): DecodedReplay {
   const decodedata = decodeModernBody(
     original,
     { blockSize: 0x400, base: 0xaa, add: 0xe1 },

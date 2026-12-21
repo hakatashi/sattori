@@ -4,7 +4,7 @@ import { ReplayCorruptError } from "../errors.js";
 import { additiveKeyDecode, decompress, readBufferedUint32LE } from "../lzss.js";
 import { jumpToUser, parseIntStrict } from "../userdata.js";
 import { DATE_TOKENS_FULL, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 const HEADER_SIZE = 0x68;
@@ -49,7 +49,7 @@ const BYTES_PER_FRAME = 2;
 /**
  * T8RP (東方永夜抄, IN) decoder. Ported from Read_T8RP in threplay.
  */
-export function parseTh08(original: Uint8Array): ParsedReplay {
+export function parseTh08(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

@@ -8,6 +8,7 @@ import {
   GAME_TITLES,
   isGpuStep,
   isSupportedGame,
+  isThpracPracticeReplay,
   isTh06ncLanguage,
   parseReplayInfo,
   recordingPlanFor,
@@ -367,6 +368,16 @@ export function UploadForm() {
       {renderPreview()}
       {preview && phase === "processing" && (
         <small className={styles.optionHint}>{t("uploadForm.uploading")}</small>
+      )}
+      {/*
+        thpracの練習モードで記録されたリプレイの注意書き（Issue #479）。素のゲームはthpracが
+        リプレイに書き込んだ設定（途中の面・区間から、指定した残機などで始める）を読まないため、
+        ほぼ確実にずれる。録画を止めはせず、警告にとどめる（`apps/web/docs/upload-form.md`）。
+      */}
+      {preview && isThpracPracticeReplay(preview) && (
+        <div className={styles.notice} role="note">
+          <p className={styles.noticeText}>{t("uploadForm.thpracPracticeNotice")}</p>
+        </div>
       )}
       {/*
         th20固有の注意書き（Issue #87）。他タイトルには無い2つの既知の制約を、

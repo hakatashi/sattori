@@ -1,0 +1,71 @@
+{
+  "game": "th15",
+  "gameTitle": "東方紺珠伝 ～ Legacy of Lunatic Kingdom.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/21 18:21",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": 18,
+    "minutes": 21,
+    "seconds": null
+  },
+  "recordedAt": 1797844895,
+  "character": "Reimu",
+  "characterNameJa": "霊夢",
+  "characterNameEn": "Reimu",
+  "difficulty": "Lunatic",
+  "stage": "Stage 1",
+  "score": 10193900,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "1.00",
+      "piv": 10000,
+      "lives": {
+        "count": 9,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": 0,
+        "maxPieces": 8
+      },
+      "graze": 0,
+      "additional": null,
+      "frameCount": 1354
+    }
+  ],
+  "frameCount": 1354,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th15\",\"mode\":1,\"stage\":0,\"section\":7,\"score\":0,\"life\":5,\"life_fragment\":0,\"bomb\":8,\"bomb_fragment\":0,\"power\":400,\"value\":10000,\"graze\":0}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th15",
+      "mode": 1,
+      "stage": 0,
+      "section": 7,
+      "score": 0,
+      "life": 5,
+      "life_fragment": 0,
+      "bomb": 8,
+      "bomb_fragment": 0,
+      "power": 400,
+      "value": 10000,
+      "graze": 0
+    },
+    "version": "2.3.1.1",
+    "game": "th15",
+    "mode": 1,
+    "stage": 0,
+    "section": 7,
+    "phase": null
+  }
+}

@@ -4,7 +4,7 @@ import { ReplayCorruptError } from "../errors.js";
 import { additiveKeyDecode, decompress, readBufferedUint32LE } from "../lzss.js";
 import { jumpToUser } from "../userdata.js";
 import { DATE_TOKENS_YMD, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type ParsedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 const CHARACTERS = [
@@ -79,7 +79,7 @@ const BYTES_PER_FRAME = 2;
  * split's `additional` (in story mode, the leading character from the splits
  * is also duplicated into the top-level `character`).
  */
-export function parseTh09(original: Uint8Array): ParsedReplay {
+export function parseTh09(original: Uint8Array): DecodedReplay {
   const reader = new ByteReader(original);
   jumpToUser(reader, 12);
 

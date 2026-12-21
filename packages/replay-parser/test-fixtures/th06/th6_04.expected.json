@@ -1,0 +1,74 @@
+{
+  "game": "th06",
+  "gameTitle": "東方紅魔郷 ～ the Embodiment of Scarlet Devil.",
+  "formatVersion": 258,
+  "player": "koyi",
+  "date": "12/21/26",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 21,
+    "hours": null,
+    "minutes": null,
+    "seconds": null
+  },
+  "recordedAt": null,
+  "character": "ReimuA",
+  "characterNameJa": "霊符",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Lunatic",
+  "stage": null,
+  "score": 33942280,
+  "cleared": null,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 6,
+      "score": 33942280,
+      "power": "128",
+      "piv": null,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": {
+        "count": 3,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "graze": null,
+      "additional": {
+        "rank": 16
+      },
+      "frameCount": 3460
+    }
+  ],
+  "frameCount": 3460,
+  "thprac": {
+    "text": "{\"version\":\"2.3.1.1\",\"game\":\"th06\",\"mode\":1,\"stage\":5,\"section\":49,\"score\":0,\"life\":4,\"bomb\":2,\"power\":128,\"graze\":0,\"point\":0,\"rank\":32,\"rankLock\":false,\"fakeType\":0}",
+    "raw": {
+      "version": "2.3.1.1",
+      "game": "th06",
+      "mode": 1,
+      "stage": 5,
+      "section": 49,
+      "score": 0,
+      "life": 4,
+      "bomb": 2,
+      "power": 128,
+      "graze": 0,
+      "point": 0,
+      "rank": 32,
+      "rankLock": false,
+      "fakeType": 0
+    },
+    "version": "2.3.1.1",
+    "game": "th06",
+    "mode": 1,
+    "stage": 5,
+    "section": 49,
+    "phase": null
+  }
+}

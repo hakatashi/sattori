@@ -16,13 +16,14 @@ import { parseTh16 } from "./games/th16.js";
 import { parseTh17 } from "./games/th17.js";
 import { parseTh18 } from "./games/th18.js";
 import { parseTh20 } from "./games/th20.js";
-import type { ParsedReplay, ReplayParseResult } from "./types.js";
+import { readThpracData } from "./thprac.js";
+import type { DecodedReplay, ReplayParseResult } from "./types.js";
 
 export * from "./game-ids.js";
 export * from "./types.js";
 export { ReplayCorruptError, ReplayUnknownVersionError } from "./errors.js";
 
-type Decoder = (buffer: Uint8Array) => ParsedReplay;
+type Decoder = (buffer: Uint8Array) => DecodedReplay;
 
 function magicOf(buffer: Uint8Array): string {
   return Array.from(buffer.subarray(0, 4), (b) => String.fromCharCode(b)).join("");
@@ -64,8 +65,8 @@ export function parseReplay(data: Uint8Array): ReplayParseResult {
   }
 
   try {
-    const replay = decode(data);
-    return { ok: true, replay };
+    const decoded = decode(data);
+    return { ok: true, replay: { ...decoded, thprac: readThpracData(data) } };
   } catch (error) {
     if (error instanceof ReplayUnknownVersionError) {
       return {

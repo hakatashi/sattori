@@ -130,6 +130,7 @@
     "th06ncLanguageOption": "Display language for Embodiment of Scarlet Devil: New Classic",
     "th06ncLanguageHint": "Changes the language of spell card names, dialogue and some UI shown in the video. The replay itself is not affected.",
     "th06ncLanguageUnsupportedGame": "This option is only available for Embodiment of Scarlet Devil: New Classic replays.",
+    "thpracPracticeNotice": "This replay was recorded in thprac's practice mode, so it may not be recorded correctly.",
     "th20NoticeTitle": "About recording replays of this title",
     "th20NoticeDesync": "Fossilized Wonders is prone to replay desync (playback diverging from the run that was recorded), so the video may not match what the replay originally showed. This comes from the replay file and the game itself, so re-recording produces the same result. Also, when a desync happens during recording on TouhouSattori, the recording takes much longer to finish (up to about two hours). Note that players have reported that saving replays while playing with the community patch <0>thprac</0> applied avoids the desync.",
     "submitStarting": "Praying⋯",
@@ -172,6 +173,7 @@
     "date": "Recorded on",
     "clearedLabel": "Cleared",
     "duration": "Estimated duration",
+    "thprac": "Patch",
     "durationFormat": "{{minutes}}m {{seconds}}s"
   },
   "startJob": {

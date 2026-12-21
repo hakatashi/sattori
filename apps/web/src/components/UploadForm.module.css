@@ -214,7 +214,7 @@ li.supportedTitle.supported {
   cursor: not-allowed;
 }
 
-/* タイトル固有の注意書き(現状th20のみ、Issue #87)。エラーではないので
+/* リプレイ固有の注意書き(th20はIssue #87、thpracの練習モードはIssue #479)。エラーではないので
    --danger ではなく警告色で、STEP2のプレビュー直下に置く。 */
 .notice {
   margin: 0.75rem 0 0;
@@ -227,6 +227,11 @@ li.supportedTitle.supported {
 .noticeTitle {
   margin: 0 0 0.4rem;
   font-weight: 600;
+  color: var(--warning-text);
+}
+
+.noticeText {
+  margin: 0;
   color: var(--warning-text);
 }
 
