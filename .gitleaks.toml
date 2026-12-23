@@ -83,6 +83,11 @@ regexes = [
   '''^1\.1\.1\.1$''',
 ]
 
+[[rules.allowlists]]
+description = "thpracのバージョン番号(1.9.x.x と 2.0〜2.3.x.x。行に version 等の語が無くても通す)"
+regexTarget = "secret"
+regexes = ['''^(?:1\.9|2\.[0-3])\.\d\.\d$''']
+
 [[rules]]
 id = "job-id-rpy-or-path"
 description = "jobId(認可の秘密値、decisions/0004)を含むUUID形式の.rpyファイル名、またはjobs/・replays/等のパス"
