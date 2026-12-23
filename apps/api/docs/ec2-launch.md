@@ -44,27 +44,18 @@ Launch Template（`config.ec2.gpuLaunchTemplateId`、AMIはSSM動的解決では
 **起動手段は録画の段（`recordingPlan.ts`）で、Spot在庫の枯渇ならその場で次へ進む**（Issue #315・#317、
 [`docs/decisions/0063`](../../../docs/decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)・[`0066`](../../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
 段を試すループは`launch.ts`の`assignWorker()`、段をLaunch Template・サブネット・イメージへ解決するのは`ec2.ts`の
-`launchTierFor()`（一次リージョンならCPU/GPUのテンプレート、`config.ec2.gpuFallback`のリージョンなら固定名の
-GPUテンプレート・タグで引いたサブネット・ECRレプリカ、[`0061`](../../../docs/decisions/0061-gpu-capacity-fallback-to-eu-north-1.md)）、
-1段の起動は`launchRecordingInstance()`。解決できない段（フォールバック先が未設定の環境）は飛ばす。
+`launchTierFor()`、1段の起動は`launchRecordingInstance()`。Launch Templateは一次リージョンにしか無いので、
+それ以外のリージョンの段は解決できず飛ばす（[`0093`](../../../docs/decisions/0093-remove-gpu-fallback-region.md)）。
 枯渇した段（全サブネット×全候補が枯渇、`isTierCapacityExhausted()`）は`JobRecord.capacityExhaustedTargets`へ
 記録し、リトライでは飛ばす。全段が尽きたら`launch.ts`が`capacity_exhausted`で直ちに失敗させる。クォータ超過は
 従来どおりリトライ。`FleetLaunchError`のメッセージは`handleFailure.ts`の容量不足判定（部分一致）が使うので
 形式を崩さないこと。試行ごとに作るLaunch Templateのバージョンは結果によらず消す。管理設定
-`forceGpuFallbackRegion`・`skipGpuSteps`（`settings.ts`）は段の除外として読む（`recordingSteps.ts`、本番での
+`skipGpuSteps`（`settings.ts`）は段の除外として読む（`recordingSteps.ts`、本番での
 実機検証用）。
 
-フォールバック先で動くワーカーには、そのリージョンの出力バケットとタイトル資産レプリカを渡す
-（Issue #313、[`docs/decisions/0062`](../../../docs/decisions/0062-gpu-fallback-region-local-output-and-title-assets.md)、
-`workerEnv.ts`・`config.ts`の`dataBucketsFor()`）。どこへ出力したかは、ワーカーがパスと同じ更新で
-`JobRecord.outputRegion`に書く。APIはそれを見て配信URLに`/<region>/`を付ける
-（`downloads.ts`の`cdnPathFor()`、`config.ts`の`mediaCdnOf()`）。リトライでは、前回の
-`outputRegion`のバケットを`CHECKPOINT_BUCKET`として渡し、チェックポイントをそこから読ませる。
-
-EC2のAPIは常にリージョンを明示して呼ぶ（`ec2ClientFor(region)`）。起動したリージョンは
-`JobRecord.workerRegion`に記録し、terminateはそのリージョンへ、タグでの探索
-（`findJobInstances()`・`listTaggedInstances()`）は`workerRegions()`（`config.ts`）の
-全リージョンを走査する。
+起動したリージョンは`JobRecord.workerRegion`に記録し、terminateはそのリージョンへ送る（`ec2ClientFor(region)`）。
+今は常に一次リージョンだが、撤去したeu-north-1で動いた過去のジョブの記録が残っている。タグでの探索
+（`findJobInstances()`・`listTaggedInstances()`）は一次リージョンだけを見る。
 
 `CreateFleet`が実際に確保したインスタンスタイプ・AZは `result.Instances[0]` から
 そのまま取得でき、追加の`DescribeInstances`呼び出しは不要。`JobRecord.instanceType`/
@@ -87,10 +78,7 @@ UserDataスクリプトがやること:
 - `systemctl disable --now ecs`（ECS最適化AMIをプレーンなdockerホストとして使う）
 - `trap 'shutdown -h now' EXIT`（どこで失敗しても必ずインスタンスを終了させる）
 - ECRログイン → pull → `docker run`（`--log-opt awslogs-stream=${jobId}`）。ECRのログイン先は
-  イメージのレジストリから導く（`ecrRegionOf()`）——GPUのフォールバック先（Issue #296）では
-  そのリージョンのレプリカからpullするが、`AWS_DEFAULT_REGION`・awslogs・ワーカーの
-  `AWS_REGION`は一次リージョンのままにする（出力・タイトル資産のバケットだけ起動先のものを渡す、
-  Issue #313）
+  イメージのレジストリから導く
 - コンテナ起動前段階で失敗したら`aws stepfunctions send-task-failure`で即時通知
 
 > **この3点はいずれも事故を経て入れた対策で、消すと再発する**。理由は

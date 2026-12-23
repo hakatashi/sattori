@@ -282,8 +282,8 @@ async function recordExhaustedSteps(
 }
 
 /**
- * EC2の段を1台起動する。起動できたら true。段のリージョンを解決できない（フォールバック先が
- * 未設定の環境）なら false を返し、呼び出し側は次の段へ進む。
+ * EC2の段を1台起動する。起動できたら true。一次リージョン以外の段は解決できないので
+ * false を返し、呼び出し側は次の段へ進む。
  */
 async function launchOnEc2(
   config: ApiConfig,
@@ -398,7 +398,6 @@ async function tryOfferToHomeWorker(
   // （有効にすると`interruption_watcher.py`が7秒周期でタイムアウトし続ける）。
   const env = buildWorkerEnv(config, stepJob, event.taskToken, {
     spotInterruptionWatch: false,
-    dataRegion: config.ec2.region,
     gpuWorker: false,
   });
   try {

@@ -58,7 +58,7 @@ curl -sS "$API/admin/experiments" -H "Authorization: Bearer $ADMIN_TOKEN"
 - 自宅ワーカーを試すときは `"step": {"kind": "home", ...}`（検証用イメージとは併用できない。§3）。
 - GPUの段は、インスタンスタイプを `GPU_INSTANCE_TYPE_VCPUS`（`packages/shared/src/gpuQueue.ts`）へ足してから。
 - GPUの待ち行列に優先度は無い（FIFO）。GPUが混んでいる間は待つ。
-- 管理設定の「GPUの段を飛ばす」「GPUのフォールバック先から試す」は実験ジョブにも効く。GPUの実験の前に確認する。
+- 管理設定の「GPUの段を飛ばす」は実験ジョブにも効く。GPUの実験の前に確認する。
 - 品質の判定値は `desyncDetected`（スコア不一致）と `timedOut`（終了検知できずタイムアウト）だけ。重複フレーム率など
   録画ごとの詳細は `GET /admin/jobs/{jobId}/logs`（ワーカーログ）にあり、**重複フレーム率は倍速・低速・
   フレーム同期の品質判定に使わない**（`docs/known-limitations.md` §3）。理論尺（frameCount/60）との比較を併用する。
@@ -74,8 +74,8 @@ curl -sS "$API/admin/experiments" -H "Authorization: Bearer $ADMIN_TOKEN"
   `sattori-worker-experimental`（CPU）・`sattori-worker-experimental-gpu`。
 - push の手順は [`deploy-sattori` skill](../../.claude/skills/deploy-sattori/SKILL.md) §2.1。
   タグは `exp-<テーマ>-<連番>` のように検証ごとに分ける（`latest` は使わない。何を検証したか分からなくなる）。
-- 実験ジョブの `workerImageTag` に押したタグを指定する。**使えるのは一次リージョン（eu-south-2）のEC2の段だけ**。
-  フォールバック先（eu-north-1）と自宅ワーカーへは検証用イメージが届かない。
+- 実験ジョブの `workerImageTag` に押したタグを指定する。**使えるのはEC2の段だけ**で、
+  自宅ワーカーへは検証用イメージが届かない。
 - **自宅ワーカーで検証用イメージを使う方法は無い**（自宅は本番ジョブを受け続けるので、デーモンの pull 対象を
   切り替えない）。自宅マシンでの検証は §4。
 - GPUのAMIの検証は、従来どおり us-west-2 へAMIをコピーして行う（`build-gpu-worker-ami` skill）。検証用のAMIは作らない。

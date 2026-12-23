@@ -16,7 +16,7 @@ import { updateSettings } from "../../settings.js";
  * false`がキルスイッチ本体——`requestMagicLink.ts`はキャッシュせず毎回参照するため、
  * ここでの変更は次のリクエストから即座に反映される。`monthlyCostLimitUsd`側は
  * ユーザー向け経路が当月コストを数分キャッシュしている（`costGuard.ts`参照）ため、
- * 閾値変更の反映が最大数分遅れうる。`forceGpuFallbackRegion`（Issue #296）・
+ * 閾値変更の反映が最大数分遅れうる。
  * `skipGpuSteps`（Issue #316・#317）は`AcquireGpuSlot`・`Launch`が毎回読むため、次の起動から反映される。
  */
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
@@ -26,20 +26,16 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     !body ||
     (body.acceptingNewJobs === undefined &&
       body.monthlyCostLimitUsd === undefined &&
-      body.forceGpuFallbackRegion === undefined &&
       body.skipGpuSteps === undefined)
   ) {
     return error(
       400,
       "invalid_request",
-      "acceptingNewJobs・monthlyCostLimitUsd・forceGpuFallbackRegion・skipGpuSteps のいずれかを指定してください",
+      "acceptingNewJobs・monthlyCostLimitUsd・skipGpuSteps のいずれかを指定してください",
     );
   }
   if (body.acceptingNewJobs !== undefined && typeof body.acceptingNewJobs !== "boolean") {
     return error(400, "invalid_request", "acceptingNewJobs はboolean で指定してください");
-  }
-  if (body.forceGpuFallbackRegion !== undefined && typeof body.forceGpuFallbackRegion !== "boolean") {
-    return error(400, "invalid_request", "forceGpuFallbackRegion はboolean で指定してください");
   }
   if (body.skipGpuSteps !== undefined && typeof body.skipGpuSteps !== "boolean") {
     return error(400, "invalid_request", "skipGpuSteps はboolean で指定してください");

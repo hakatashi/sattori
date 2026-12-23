@@ -88,9 +88,9 @@
 | `JOB_ID` | ジョブ ID(DynamoDB キー・出力キーに使用) |
 | `GAME` | タイトル(`th06` / `th06c` / `th06nc` / `th07` / `th08` / `th09` / `th10` / `th11` / `th12` / `th13` / `th14` / `th15` / `th16` / `th20` / `th128`) |
 | `REPLAY_BUCKET` / `REPLAY_KEY` | アップロード済みリプレイの S3 位置 |
-| `OUTPUT_BUCKET` / `OUTPUT_BUCKET_REGION` | 録画動画・プレビュー画像の出力先バケット(CloudFront オリジン)とそのリージョン。GPUのフォールバック先で動くときはそのリージョンのバケット(Issue #313)。パスを書くときに`outputRegion`としてDynamoDBへ記録する(`status.py`)。リージョン省略時は`AWS_REGION` |
-| `CHECKPOINT_BUCKET` / `CHECKPOINT_BUCKET_REGION` | 変換から再開するときに読む生データのチェックポイントの置き場。前回の試行が別リージョンで動いていればそちらのバケット。省略時は`OUTPUT_BUCKET` |
-| `TITLE_ASSETS_BUCKET` / `TITLE_ASSETS_BUCKET_REGION` | タイトル固有アセットのバケット(§8)とそのリージョン。フォールバック先ではレプリカ |
+| `OUTPUT_BUCKET` / `OUTPUT_BUCKET_REGION` | 録画動画・プレビュー画像の出力先バケット(CloudFront オリジン)とそのリージョン。パスを書くときに`outputRegion`としてDynamoDBへ記録する(`status.py`)。リージョン省略時は`AWS_REGION` |
+| `CHECKPOINT_BUCKET` / `CHECKPOINT_BUCKET_REGION` | 変換から再開するときに読む生データのチェックポイントの置き場。起動側は常に`OUTPUT_BUCKET`と同じ値を渡す(出力バケットが複数リージョンにあった頃の名残、[`0093`](../docs/decisions/0093-remove-gpu-fallback-region.md))。省略時も`OUTPUT_BUCKET` |
+| `TITLE_ASSETS_BUCKET` / `TITLE_ASSETS_BUCKET_REGION` | タイトル固有アセットのバケット(§8)とそのリージョン |
 | `JOBS_TABLE` | ジョブ状態の DynamoDB テーブル名 |
 | `WATERMARK` | `1` でウォーターマーク合成、`0` で無効 |
 | `TASK_TOKEN` | Step Functions の `waitForTaskToken` トークン(省略時は通知をスキップ、ローカル検証用) |

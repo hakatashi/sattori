@@ -11,7 +11,7 @@
    呼ぶ（`updateJobStatus`/`updateJobWorkerKind`より先）。
 2. **後始末でタグからも引く**: `sfn/handleFailure.ts`・`admin/stopJob.ts` は
    `JobRecord.instanceId` だけでなく `findJobInstances()`（タグ`sattori:jobId`での
-   `DescribeInstances`、GPUのフォールバック先も含む全ワーカーリージョン）の結果も
+   `DescribeInstances`）の結果も
    terminate する。
 3. **定期掃除**: `handlers/sweepOrphanInstances.ts` がEventBridgeのスケジュール
    （`ORPHAN_SWEEP_INTERVAL_MINUTES` = 10分間隔）で走る。**走査の起点はジョブ

@@ -190,8 +190,8 @@ export const handler = async (event: HandleFailureEvent): Promise<HandleFailureR
   // 前の試行のterminateに失敗して複数台生き残っている場合もまとめて拾える。
   // 検索自体の失敗は握りつぶす（記録済みinstanceIdでの終了処理は続けられるし、
   // 取りこぼしても定期掃除（`handlers/sweepOrphanInstances.ts`）が最後の網になる）。
-  // インスタンスID→リージョン。GPUジョブはフォールバック先リージョン（Issue #296）で
-  // 動いていることがあり、リージョンを取り違えるとterminateが空振りする。
+  // インスタンスID→リージョン。リージョンを取り違えるとterminateが空振りするので、
+  // 記録がある場合はそのリージョンを使う。
   const instances = new Map<string, string | undefined>();
   if (job?.instanceId) {
     instances.set(job.instanceId, job.workerRegion);

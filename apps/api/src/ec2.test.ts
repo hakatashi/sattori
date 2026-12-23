@@ -6,7 +6,6 @@ import {
   DeleteLaunchTemplateVersionsCommand,
   DescribeInstancesCommand,
   DescribeSpotPriceHistoryCommand,
-  DescribeSubnetsCommand,
   EC2Client,
   type FleetLaunchTemplateOverridesRequest,
   TerminateInstancesCommand,
@@ -16,7 +15,6 @@ import { recordingPlanFor } from "@sattori/shared";
 import type { Ec2RecordingStep, GameId, JobRecord } from "@sattori/shared";
 import {
   buildUserData,
-  ecrRegionOf,
   fetchSpotPrice,
   findJobInstances,
   FleetLaunchError,
@@ -63,23 +61,6 @@ const config: ApiConfig = {
     region: "eu-south-2",
     launchTemplateId: "lt-xxxx",
     gpuLaunchTemplateId: "lt-gpu-xxxx",
-    gpuFallback: null,
-  },
-};
-
-/** GPUフォールバック先（Issue #296）を設定した構成。 */
-const fallbackConfig: ApiConfig = {
-  ...config,
-  ec2: {
-    ...config.ec2,
-    gpuFallback: {
-      region: "eu-north-1",
-      launchTemplateName: "sattori-gpu-worker",
-      subnetTagKey: "sattori:gpuWorkerSubnet",
-      workerGpuImage: "123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-      outputBucket: "out-bucket-eun1",
-      titleAssetsBucket: "title-assets-eun1",
-    },
   },
 };
 
@@ -287,49 +268,37 @@ describe("getCandidateInstanceTypes", () => {
 });
 
 describe("launchTierFor", () => {
-  it("一次リージョンのCPUの段はCPU系Launch Template・一次リージョンのサブネット", async () => {
+  it("一次リージョンのCPUの段はCPU系Launch Template・一次リージョンのサブネット", () => {
     const tier = tierOf("th07", "cpu-fs-2xl:eu-south-2");
     expect(tier).toMatchObject({
       id: "cpu-fs-2xl:eu-south-2",
       region: "eu-south-2",
       gpu: false,
-      launchTemplate: { LaunchTemplateId: "lt-xxxx" },
+      launchTemplateId: "lt-xxxx",
+      subnetIds: ["subnet-aaaa", "subnet-bbbb"],
       workerImage: undefined,
     });
-    expect(await tier.resolveSubnetIds()).toEqual(["subnet-aaaa", "subnet-bbbb"]);
   });
 
   it("一次リージョンのGPUの段はGPU系Launch Template", () => {
     expect(tierOf("th08", "gpu:eu-south-2")).toMatchObject({
       gpu: true,
-      launchTemplate: { LaunchTemplateId: "lt-gpu-xxxx" },
+      launchTemplateId: "lt-gpu-xxxx",
       candidateInstanceTypes: ["g6f.2xlarge"],
     });
   });
 
-  it("フォールバック先のGPUの段は固定名Launch Template・レプリカのイメージ", () => {
-    expect(tierOf("th08", "gpu:eu-north-1", fallbackConfig)).toMatchObject({
-      region: "eu-north-1",
-      gpu: true,
-      launchTemplate: { LaunchTemplateName: "sattori-gpu-worker" },
-      workerImage: "123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-    });
-  });
-
-  it("フォールバック先が未設定なら、その段は解決できない", () => {
-    expect(launchTierFor(config, stepOf("th08", "gpu:eu-north-1"))).toBeNull();
-  });
-
-  it("フォールバック先のリージョンでもCPUの段は解決しない（Launch Templateが無い）", () => {
-    const step: Ec2RecordingStep = { ...stepOf("th08", "cpu-fs-2xl:eu-south-2"), region: "eu-north-1" };
-    expect(launchTierFor(fallbackConfig, step)).toBeNull();
+  it("一次リージョン以外の段は解決できない（撤去したeu-north-1、Issue #472）", () => {
+    for (const id of ["cpu-fs-2xl:eu-south-2", "gpu:eu-south-2"]) {
+      expect(launchTierFor(config, { ...stepOf("th08", id), region: "eu-north-1" })).toBeNull();
+    }
   });
 
   it("全タイトルの段が本番相当の構成で解決できる", () => {
     for (const game of ["th06", "th07", "th11", "th15", "th20", "th06nc"] as const) {
       for (const step of recordingPlanFor(game)) {
         if (step.kind === "ec2") {
-          expect(launchTierFor(fallbackConfig, step), `${game} ${step.id}`).not.toBeNull();
+          expect(launchTierFor(config, step), `${game} ${step.id}`).not.toBeNull();
         }
       }
     }
@@ -456,67 +425,6 @@ describe("launchRecordingInstance", () => {
     expect(userData).toContain("--gpus all");
     expect(userData).toContain("-e FPS_LIMIT_TARGET_HZ='180'");
     expect(userData).toContain("-e GPU_WORKER='1'");
-  });
-
-  it("フォールバック先の段はそのリージョンのECRレプリカ・バケットを使い、データ面は一次リージョンのまま（Issue #296・#313）", async () => {
-    ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
-      LaunchTemplateVersion: { VersionNumber: 7 },
-    });
-    ec2Mock.on(DescribeSubnetsCommand).resolves({
-      Subnets: [{ SubnetId: "subnet-north-b" }, { SubnetId: "subnet-north-a" }],
-    });
-    ec2Mock.on(DescribeSpotPriceHistoryCommand).resolves({
-      SpotPriceHistory: [{ SpotPrice: "0.0886" }],
-    });
-    ec2Mock.on(CreateFleetCommand).resolves({
-      Instances: [
-        { InstanceIds: ["i-north"], InstanceType: "g6f.2xlarge", AvailabilityZone: "eu-north-1b" },
-      ],
-    });
-
-    const instance = await launchRecordingInstance(
-      fallbackConfig,
-      { ...job, game: "th15" },
-      "task-token-abc",
-      tierOf("th15", "gpu:eu-north-1", fallbackConfig),
-    );
-
-    expect(instance).toEqual({
-      instanceId: "i-north",
-      region: "eu-north-1",
-      instanceType: "g6f.2xlarge",
-      availabilityZone: "eu-north-1b",
-      spotPricePerHour: 0.0886,
-    });
-    const versionInput = ec2Mock.commandCalls(CreateLaunchTemplateVersionCommand)[0]?.args[0].input;
-    expect(versionInput).toMatchObject({ LaunchTemplateName: "sattori-gpu-worker", SourceVersion: "$Latest" });
-    expect(versionInput?.LaunchTemplateId).toBeUndefined();
-    const userData = Buffer.from(versionInput?.LaunchTemplateData?.UserData ?? "", "base64").toString("utf-8");
-    expect(userData).toContain("aws ecr get-login-password --region eu-north-1");
-    expect(userData).toContain(
-      "docker pull 123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-    );
-    expect(userData).toContain("export AWS_DEFAULT_REGION=eu-south-2");
-    expect(userData).toContain("awslogs-region=eu-south-2");
-    expect(userData).toContain("-e AWS_REGION='eu-south-2'");
-    expect(userData).toContain("-e OUTPUT_BUCKET='out-bucket-eun1'");
-    expect(userData).toContain("-e OUTPUT_BUCKET_REGION='eu-north-1'");
-    expect(userData).toContain("-e TITLE_ASSETS_BUCKET='title-assets-eun1'");
-    expect(userData).toContain("-e TITLE_ASSETS_BUCKET_REGION='eu-north-1'");
-
-    const fleetInput = ec2Mock.commandCalls(CreateFleetCommand)[0]?.args[0].input;
-    expect(fleetInput?.LaunchTemplateConfigs?.[0]?.LaunchTemplateSpecification).toEqual({
-      LaunchTemplateName: "sattori-gpu-worker",
-      Version: "7",
-    });
-    // フォールバック先のサブネットはタグで引いたもの（ソート済み）。
-    expect(fleetInput?.LaunchTemplateConfigs?.[0]?.Overrides).toEqual([
-      { SubnetId: "subnet-north-a", InstanceType: "g6f.2xlarge" },
-      { SubnetId: "subnet-north-b", InstanceType: "g6f.2xlarge" },
-    ]);
-    expect(ec2Mock.commandCalls(DescribeSubnetsCommand)[0]?.args[0].input.Filters).toEqual([
-      { Name: "tag:sattori:gpuWorkerSubnet", Values: ["true"] },
-    ]);
   });
 
   it("インスタンスが起動できなかった場合は Errors を含めて例外を投げる", async () => {
@@ -682,13 +590,6 @@ describe("isTierCapacityExhausted（Issue #315）", () => {
   });
 });
 
-describe("ecrRegionOf", () => {
-  it("ECRのレジストリホスト名からリージョンを取り出す", () => {
-    expect(ecrRegionOf("123456789012.dkr.ecr.eu-north-1.amazonaws.com")).toBe("eu-north-1");
-    expect(ecrRegionOf("docker.io")).toBeNull();
-  });
-});
-
 describe("terminateInstance", () => {
   beforeEach(() => {
     ec2Mock.reset();
@@ -714,7 +615,7 @@ describe("terminateInstance", () => {
     await expect(terminateInstance("i-0123456789abcdef0")).rejects.toThrow("boom");
   });
 
-  it("リージョンを指定すればそのリージョンのクライアントで呼ぶ（Issue #296）", async () => {
+  it("リージョンを指定すればそのリージョンのクライアントで呼ぶ", async () => {
     const regions: string[] = [];
     ec2Mock.on(TerminateInstancesCommand).callsFake(async (_input, getClient) => {
       regions.push(await getClient().config.region());
@@ -756,18 +657,6 @@ describe("findJobInstances", () => {
     await expect(findJobInstances("job-1")).resolves.toEqual([]);
   });
 
-  it("GPUフォールバック先が設定されていれば両リージョンを探す（Issue #296）", async () => {
-    vi.stubEnv("GPU_FALLBACK_REGION", "eu-north-1");
-    ec2Mock.on(DescribeInstancesCommand).callsFake(async (_input, getClient) => {
-      const region = await getClient().config.region();
-      return { Reservations: [{ Instances: [{ InstanceId: `i-${region}` }] }] };
-    });
-
-    await expect(findJobInstances("job-1")).resolves.toEqual([
-      { instanceId: "i-eu-south-2", region: "eu-south-2" },
-      { instanceId: "i-eu-north-1", region: "eu-north-1" },
-    ]);
-  });
 });
 
 describe("listTaggedInstances", () => {

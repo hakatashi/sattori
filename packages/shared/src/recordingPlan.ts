@@ -33,8 +33,10 @@ import type { RecordingSpeed } from "./recordingSpeed.js";
  *   リースは、次に試すEC2の段（自宅の段を除く）がGPUのとき`AcquireGpuSlot`が確保する。CPUの段を
  *   使い切ってからGPUの段へ来た場合は、`Launch`が`GpuLeaseRequired`で失敗してリトライ経由で
  *   `AcquireGpuSlot`へ戻す。
- * - `region`は一次リージョン（CPU・GPUとも）か、GPUのフォールバック先リージョン（GPUのみ）。
- *   それ以外のリージョンにはLaunch Template・AMI・出力バケットが無い（`apps/api/src/ec2.ts`）。
+ * - `region`は一次リージョンだけ。それ以外のリージョンにはLaunch Template・AMI・出力バケットが無い
+ *   （`apps/api/src/ec2.ts`）。かつてGPUの段だけeu-north-1へ逃がしていたが撤去した
+ *   （`docs/decisions/0093`）。過去のジョブの記録には段の`id` `gpu:eu-north-1`が残っているので、
+ *   この`id`を別の意味で使い回さないこと。
  *
  * **インスタンスタイプ・録画速度の変更は必ず実機検証を経ること**（AGENTS.md §3）。
  * 2026-11-08時点の経路と費用は
@@ -94,9 +96,6 @@ export type Ec2RecordingStep = {
 /** 一次リージョン（`AGENTS.md` §2）。 */
 export const PRIMARY_RECORDING_REGION = "eu-south-2";
 
-/** GPUのSpot在庫が一次リージョンで枯渇したときのフォールバック先（`docs/decisions/0061`）。 */
-export const GPU_FALLBACK_RECORDING_REGION = "eu-north-1";
-
 /**
  * フレーム同期（`captureMode: "frameSync"`）の`.2xlarge`帯の候補。フレーム同期ではインスタンスタイプの違いが
  * 録画の品質に影響せず**速度だけが変わる**ので（Epic #399のユーザー判断、`docs/decisions/0078`）、新しい
@@ -123,28 +122,17 @@ export const GPU_INSTANCE_TYPES = [
   "g6f.2xlarge", // reports/81・89実測
 ] as const;
 
-/** 一次・フォールバック先リージョンのGPUの段（`g6f.2xlarge`）。 */
-function gpuSteps(speed: RecordingSpeed): Ec2RecordingStep[] {
-  return [
-    {
-      id: `gpu:${PRIMARY_RECORDING_REGION}`,
-      kind: "ec2",
-      platform: "gpu",
-      region: PRIMARY_RECORDING_REGION,
-      instanceTypes: GPU_INSTANCE_TYPES,
-      captureMode: "realtime",
-      speed,
-    },
-    {
-      id: `gpu:${GPU_FALLBACK_RECORDING_REGION}`,
-      kind: "ec2",
-      platform: "gpu",
-      region: GPU_FALLBACK_RECORDING_REGION,
-      instanceTypes: GPU_INSTANCE_TYPES,
-      captureMode: "realtime",
-      speed,
-    },
-  ];
+/** GPUの段（`g6f.2xlarge`、実時間）。 */
+function gpuStep(speed: RecordingSpeed): Ec2RecordingStep {
+  return {
+    id: `gpu:${PRIMARY_RECORDING_REGION}`,
+    kind: "ec2",
+    platform: "gpu",
+    region: PRIMARY_RECORDING_REGION,
+    instanceTypes: GPU_INSTANCE_TYPES,
+    captureMode: "realtime",
+    speed,
+  };
 }
 
 /** 自宅ワーカーへのオファー（フレーム同期）。 */
@@ -213,7 +201,7 @@ function frameSyncLowResPlan(factors: FrameSyncFactors, gpuSpeed?: RecordingSpee
     homeFrameSyncStep({ estimatedRealtimeFactor: factors.home }),
     frameSyncCpuStep("2xl", { estimatedRealtimeFactor: factors.twoXl }),
     frameSyncCpuStep("4xl", { estimatedRealtimeFactor: factors.fourXl }),
-    ...(gpuSpeed === undefined ? [] : gpuSteps(gpuSpeed)),
+    ...(gpuSpeed === undefined ? [] : [gpuStep(gpuSpeed)]),
   ];
 }
 
@@ -230,7 +218,7 @@ function frameSync1280Plan(factors: FrameSyncFactors, options: { gpu: boolean } 
       maxEstimatedDurationSeconds: FRAME_SYNC_1280X960_2XL_MAX_ESTIMATED_SECONDS,
       estimatedRealtimeFactor: factors.twoXl,
     }),
-    ...(options.gpu ? gpuSteps(1) : []),
+    ...(options.gpu ? [gpuStep(1)] : []),
   ];
 }
 

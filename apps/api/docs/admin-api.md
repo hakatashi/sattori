@@ -232,9 +232,9 @@ CloudWatchにまだデータが無い等）は`null`——`GET /admin/costs`自�
 `platform`（`cpu`/`gpu`）・`region`・`instanceTypes`・`captureMode`（`realtime`/`frameSync`）・`speed`。ほかに
 `workerImageTag`・`note`・`options`（`watermark`・`th10BugfixMarisaB`）。検証（`parseExperimentRequest()`）:
 
-- CPUの段は一次リージョンのみ、GPUの段は一次・フォールバック先。GPUのインスタンスタイプは
+- `region`は一次リージョンのみ。GPUのインスタンスタイプは
   `GPU_INSTANCE_TYPE_VCPUS`に載っているものだけ。`frameSync`のspeedは1固定。
-- `workerImageTag`は一次リージョンのEC2の段でだけ使える（自宅・フォールバック先は400）。タグの存在は**確かめない**
+- `workerImageTag`はEC2の段でだけ使える（自宅は400）。タグの存在は**確かめない**
   （存在しないタグはワーカーのpull失敗になる。pushしてから投げること）。
 
 レスポンスは`{jobId, status: "queued", stepId}`。作られるジョブは`JobRecord.experiment`（`ExperimentSpec`。

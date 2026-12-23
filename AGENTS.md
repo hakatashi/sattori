@@ -19,9 +19,8 @@ Sattori（東方リプレイ録画ウェブサービス）の全体設計。着�
 ## 2. アーキテクチャ概観
 
 **リージョンは `eu-south-2`（スペイン）**。**SESとCloudFront用ACM証明書だけ`us-east-1`に
-残している**（`SattoriEdgeStack`、[`0001`](docs/decisions/0001-region-eu-south-2-ses-us-east-1.md)）。**GPUワーカーだけは
-eu-south-2のSpot枯渇時に`eu-north-1`で起動する**（`AWS_REGION`はeu-south-2のまま。EC2のAPIは
-リージョンを明示して呼ぶこと。[`0061`](docs/decisions/0061-gpu-capacity-fallback-to-eu-north-1.md)・[`0062`](docs/decisions/0062-gpu-fallback-region-local-output-and-title-assets.md)）。
+残している**（`SattoriEdgeStack`、[`0001`](docs/decisions/0001-region-eu-south-2-ses-us-east-1.md)）。録画ワーカーのEC2も`eu-south-2`だけで
+起動する（GPUの`eu-north-1`へのフォールバックは撤去済み、[`0093`](docs/decisions/0093-remove-gpu-fallback-region.md)）。
 
 ```
 [ブラウザ: React/Vite SPA]

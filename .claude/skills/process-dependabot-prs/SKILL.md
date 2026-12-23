@@ -72,12 +72,12 @@ pnpm build
 
 直前のマージコミットの変更ファイル（`git diff --name-only HEAD~1 HEAD`）から、以下のマトリクスに従ってデプロイを実行する（詳細なコマンドは `deploy-sattori` skill を参照）。
 
-**【鉄則】`worker/` と AWS 本体スタックの両方をデプロイする場合は、必ず「① ECR push（レプリカ到着確認含む）→ ② `cdk deploy` → ③ `sattori-home-worker` 再起動」の順に行うこと**（`deploy-sattori` skill §1）。
+**【鉄則】`worker/` と AWS 本体スタックの両方をデプロイする場合は、必ず「① ECR push → ② `cdk deploy` → ③ `sattori-home-worker` 再起動」の順に行うこと**（`deploy-sattori` skill §1）。
 
 | 変更されたファイル群 | ① ECR Build & Push | ② CDK Deploy | ③ `home-worker` 再起動 | ④ 検証内容 |
 | --- | --- | --- | --- | --- |
 | `.github/workflows/*` のみ | 不要 | 不要 | 不要 | CI のみで完了 |
-| `worker/requirements-docker.txt` または `worker/Dockerfile*` | **必須**（CPU/GPU 両イメージ build & push + `eu-north-1` レプリカ到着確認） | 不要 | 不要 | **ローカル Docker 録画検証**（§2.4） |
+| `worker/requirements-docker.txt` または `worker/Dockerfile*` | **必須**（CPU/GPU 両イメージ build & push） | 不要 | 不要 | **ローカル Docker 録画検証**（§2.4） |
 | `apps/web/*` のみ | 不要 | **必須** | 不要 | `curl -sfI https://sattori.hakatashi.com/` |
 | `apps/api/*`, `packages/*`, `infra/*`, ルート依存 | 不要 | **必須** | `@sattori/shared` 変更時のみ | API 疎通 + **Major 更新・SDK 更新時は本番 E2E 録画 1本**（§2.4） |
 | `home-worker/*` | 不要 | 不要 | **必須**（稼働中なら `sudo systemctl restart sattori-home-worker`） | `systemctl is-active sattori-home-worker` |
@@ -113,7 +113,7 @@ pnpm --filter @sattori/infra exec cdk deploy --all --require-approval never
    pnpm build
    ```
 2. **巻き戻しデプロイ**:
-   - `worker/` を変更していた場合は、リバート後のソースで `sattori-worker:latest` / `sattori-worker-gpu:latest` を再ビルド・push し、`eu-north-1` レプリカ到着を確認する。
+   - `worker/` を変更していた場合は、リバート後のソースで `sattori-worker:latest` / `sattori-worker-gpu:latest` を再ビルド・push する。
    - `pnpm --filter @sattori/infra exec cdk deploy --all --require-approval never` を実行する。
    - `sattori-home-worker` を再起動していた場合は再起動する。
 3. **インシデント Issue の起票**:

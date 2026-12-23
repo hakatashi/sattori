@@ -5,7 +5,6 @@ import {
   captureModeOf,
   currentRecordingStep,
   durationSkippedStepIds,
-  GPU_FALLBACK_RECORDING_REGION,
   HOME_WORKER_GAME_IDS,
   initialCaptureMode,
   initialRecordingSpeed,
@@ -98,15 +97,11 @@ describe("RECORDING_PLANS", () => {
     }
   });
 
-  it("リージョンは一次リージョンか、GPUのフォールバック先（GPUの段のみ）", () => {
+  it("EC2の段のリージョンは一次リージョンだけ（Issue #472）", () => {
     for (const steps of Object.values(RECORDING_PLANS)) {
       for (const step of steps!) {
         if (step.kind !== "ec2") continue;
-        if (step.platform === "gpu") {
-          expect([PRIMARY_RECORDING_REGION, GPU_FALLBACK_RECORDING_REGION]).toContain(step.region);
-        } else {
-          expect(step.region).toBe(PRIMARY_RECORDING_REGION);
-        }
+        expect(step.region).toBe(PRIMARY_RECORDING_REGION);
       }
     }
   });
@@ -122,7 +117,6 @@ describe("RECORDING_PLANS", () => {
         "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
         "cpu-fs-4xl:eu-south-2 fs c7i.4xlarge",
         "gpu:eu-south-2 x2 g6f.2xlarge",
-        "gpu:eu-north-1 x2 g6f.2xlarge",
       ],
     ],
     [
@@ -132,7 +126,6 @@ describe("RECORDING_PLANS", () => {
         "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
         "cpu-fs-4xl:eu-south-2 fs c7i.4xlarge",
         "gpu:eu-south-2 x3 g6f.2xlarge",
-        "gpu:eu-north-1 x3 g6f.2xlarge",
       ],
     ],
     [
@@ -143,7 +136,6 @@ describe("RECORDING_PLANS", () => {
         "cpu-fs-4xl:eu-south-2 fs c7i.4xlarge",
         "cpu-fs-2xl:eu-south-2 fs c7i.2xlarge,c7a.2xlarge,m7i.2xlarge",
         "gpu:eu-south-2 x1 g6f.2xlarge",
-        "gpu:eu-north-1 x1 g6f.2xlarge",
       ],
     ],
     [
@@ -188,8 +180,14 @@ describe("currentRecordingStep / remainingRecordingSteps", () => {
     expect(remainingRecordingSteps(job).map((step) => step.id)).toEqual([
       "cpu-fs-2xl:eu-south-2",
       "gpu:eu-south-2",
-      "gpu:eu-north-1",
     ]);
+  });
+
+  it("撤去したgpu:eu-north-1の記録が残っていても、残りの段の判定に影響しない（Issue #472）", () => {
+    const steps = (capacityExhaustedTargets: string[]) =>
+      remainingRecordingSteps({ game: "th20", capacityExhaustedTargets }).map((step) => step.id);
+    expect(steps(["home", "gpu:eu-north-1"])).toEqual(steps(["home"]));
+    expect(steps(["home", "gpu:eu-south-2", "gpu:eu-north-1"])).toEqual(steps(["home", "gpu:eu-south-2"]));
   });
 
   it("除外条件の真の段を飛ばす", () => {
@@ -209,7 +207,6 @@ describe("currentRecordingStep / remainingRecordingSteps", () => {
         "cpu-fs-2xl:eu-south-2",
         "cpu-fs-4xl:eu-south-2",
         "gpu:eu-south-2",
-        "gpu:eu-north-1",
       ],
     };
     expect(currentRecordingStep(job)).toBeNull();

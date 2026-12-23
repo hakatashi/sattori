@@ -344,27 +344,15 @@ eu-south-2 移設により EC2 Fleet の Spot キャパシティプール数が 
 後退している（詳細は [`decisions/0001`](decisions/0001-region-eu-south-2-ses-us-east-1.md)・
 [`decisions/0016`](decisions/0016-ec2-fleet-instance-type-diversification.md)）。起動失敗率が有意に悪化していないか移設後しばらくは監視すること。
 
-GPU（g6f.2xlarge）は eu-south-2 で長期的に枯渇しており、容量不足時だけ eu-north-1 で起動する
-（[`decisions/0061`](decisions/0061-gpu-capacity-fallback-to-eu-north-1.md)）。ただし次の制約がある。
+GPU（g6f.2xlarge）は eu-south-2 で長期的に枯渇しており、別リージョンへのフォールバックは持たない
+（[`decisions/0093`](decisions/0093-remove-gpu-fallback-region.md)）。
 
-- **eu-north-1 の G 系 Spot クォータは 8 vCPU のまま**（2026-10-11 時点。サポートは 32 へ
-  引き上げたと回答したが、適用されているのは On-Demand 枠のほうだった疑い）。訂正されるまで、
-  フォールバック先で同時に動かせるのは g6f.2xlarge 1台だけ。
-- eu-north-1 にも余裕は無い（1a は取れず 1b 頼み、[`reports/2026-10-11`](reports/2026-10-11-gpu-capacity-eu-south-2-vs-eu-north-1.md)）。
-  **GPUの段は全タイトルで最後の段なので、両リージョンとも枯渇し、
-  先のCPUの段も使い切っていれば、待たずに`capacity_exhausted`で失敗する**
-  （[`decisions/0063`](decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)・[`0064`](decisions/0064-cpu-slow-motion-and-g6-fallback-on-gpu-shortage.md)）。回復までの
-  実績は中央値約13時間で、ユーザーが時間をあけて再投入するしかない。CPU系ジョブも全段の枯渇で
+- **GPUの段は全タイトルで最後の段なので、GPUが枯渇し、先のCPUの段も使い切っていれば、待たずに
+  `capacity_exhausted`で失敗する**（[`decisions/0063`](decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。
+  GPU在庫の回復までの実績は中央値約13時間で、ユーザーが時間をあけて再投入するしかない。CPU系ジョブも全段の枯渇で
   同じように失敗するが、2026-09-20〜11-04のログでは発生していない。
-- ジョブの中で容量不足になったリージョンは、そのジョブでは回復しても使わない（Spot中断後のリトライを含む）。
-  Spot中断後に残りのリージョンも枯渇していれば失敗する。
-- GPU 台帳（[`decisions/0056`](decisions/0056-gpu-vcpu-lease-and-queue.md)）は両リージョン合計で
-  32 vCPU の1本のまま。リージョン別のクォータは見ていない。
-- タイトル資産のレプリカ（[`decisions/0062`](decisions/0062-gpu-fallback-region-local-output-and-title-assets.md)）は
-  S3 レプリケーションで非同期に複製される。**資産を差し替えた直後の数分間は、フォールバック先の
-  ワーカーが旧資産を読みうる**。複製の完了を待たずにリプレイを流さないこと（`upload-title-assets` skill）。
-- リトライでリージョンが変わり、別リージョンのチェックポイントから再開する経路は単体テストでしか
-  確かめていない（本番で意図的に起こす手段が無い）。
+- ジョブの中で枯渇した段は、そのジョブでは在庫が回復しても使わない（Spot中断後のリトライを含む）。
+- 2026-11-07〜12-18にGPUの段で動いたジョブは無い（Issue #472の集計）。**今のeu-south-2の在庫で実際に起動できるかは未確認**。
 
 ## 6. 濫用対策・管理画面の現状
 
@@ -393,15 +381,10 @@ IP 単位のレート制限・reCAPTCHA 等の追加 bot ゲートは、**メー
 - 自宅ワーカー（Issue #49）が処理したジョブは EC2/EBS/IPv4 の課金が発生しないため 0 で
   計上する（自宅の電気代・回線費は AWS の請求に現れず按分する意味も無いので一切計上しない）。
 - リトライで試行ごとにワーカー種別が変わったジョブの推定は過少になる（Issue #94）。
-- GPU の容量不足フォールバック（eu-north-1、Issue #296）で動いたジョブのうち、一次リージョンの
-  バケットを使ったものには**リージョン間転送料**（`interRegionTransfer`、$0.02/GB）を計上する。
-  Issue #313 以降はフォールバック先の出力バケット・タイトル資産レプリカを使うので、
-  `outputRegion`・`titleAssetsRegion` が `workerRegion` と一致するジョブは 0 になる。それより前の
-  ジョブは、ワーカーが記録したタイトル資産・生動画チェックポイントのサイズと出力サイズの合計で、
-  未記録なら概算値で補う。`workerRegion` は最後の試行のリージョンしか持たないため、**試行ごとに
-  リージョンが変わったジョブでは転送料が不正確**になる（別リージョンのチェックポイントの読み戻し・
-  重複ダウンロードは数えない）。ECR レプリケーション・AMI スナップショット・タイトル資産レプリカの
-  固定費（月$1〜2）はジョブに配分できず計上していない。
+- 撤去したフォールバック先（eu-north-1、[`decisions/0093`](decisions/0093-remove-gpu-fallback-region.md)）で動いた
+  2026-10〜11月のジョブのうち、一次リージョンのバケットを使ったもの（Issue #313 より前）には**リージョン間転送料**
+  （`interRegionTransfer`、$0.02/GB）を計上する。サイズが未記録なら概算値で補い、試行ごとにリージョンが変わった
+  ジョブでは不正確になる。今のジョブは常に 0。
 - 管理画面は USD / 円を切り替えて表示できるが、**円換算は固定レート定数**
   （`USD_TO_JPY_RATE`、2026-08-03 時点）による概算で、計算・API 応答はすべて USD のまま
   （換算は表示の直前だけ）。

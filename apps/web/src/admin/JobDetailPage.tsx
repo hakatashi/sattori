@@ -203,8 +203,8 @@ export function JobDetailPage() {
                     <dd>{data.job.instanceId ?? "-"}</dd>
                     <dt>instanceType</dt>
                     <dd>{data.job.instanceType ?? "-"}</dd>
-                    {/* GPUの容量不足フォールバック(Issue #296)で一次リージョン以外に起動した
-                        ジョブを見分けられるようにする。旧ジョブは属性が無い(一次リージョン)。 */}
+                    {/* 撤去したフォールバック先(eu-north-1、Issue #472)で動いた過去のジョブを
+                        見分けられるようにする。旧ジョブは属性が無い(一次リージョン)。 */}
                     <dt>workerRegion</dt>
                     <dd>{data.job.workerRegion ?? "-"}</dd>
                     <dt>availabilityZone</dt>
@@ -317,7 +317,6 @@ export function JobDetailPage() {
             status={data.job.status}
             workerKind={data.job.workerKind}
             instanceId={data.job.instanceId}
-            workerRegion={data.job.workerRegion}
             ffmpegLogUrl={data.downloads.ffmpegLogUrl}
           />
         </>

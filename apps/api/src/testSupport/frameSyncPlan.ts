@@ -55,18 +55,16 @@ export function useFrameSyncPlan(game: GameId): () => void {
  * 確かめられないので、テストでは`RECORDING_PLANS`を一時的に差し替えて確かめる。
  */
 export function legacyGpuFirstPlan(gpuSpeed: 2 | 3): readonly RecordingStep[] {
-  const gpu = (region: string): RecordingStep => ({
-    id: `gpu:${region}`,
-    kind: "ec2",
-    platform: "gpu",
-    region,
-    instanceTypes: ["g6f.2xlarge"],
-    captureMode: "realtime",
-    speed: gpuSpeed,
-  });
   return [
-    gpu(PRIMARY_RECORDING_REGION),
-    gpu("eu-north-1"),
+    {
+      id: "gpu:eu-south-2",
+      kind: "ec2",
+      platform: "gpu",
+      region: PRIMARY_RECORDING_REGION,
+      instanceTypes: ["g6f.2xlarge"],
+      captureMode: "realtime",
+      speed: gpuSpeed,
+    },
     { id: "home", kind: "home", captureMode: "realtime", speed: 1 },
     {
       id: "cpu:eu-south-2",

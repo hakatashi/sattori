@@ -15,7 +15,6 @@ const SETTINGS_KEY = "global";
 const DEFAULT_SETTINGS: AdminSettings = {
   acceptingNewJobs: true,
   monthlyCostLimitUsd: DEFAULT_MONTHLY_COST_LIMIT_USD,
-  forceGpuFallbackRegion: false,
   skipGpuSteps: false,
 };
 
@@ -30,8 +29,6 @@ export async function getSettings(table: string): Promise<AdminSettings> {
   return {
     acceptingNewJobs: result.Item.acceptingNewJobs ?? DEFAULT_SETTINGS.acceptingNewJobs,
     monthlyCostLimitUsd: result.Item.monthlyCostLimitUsd ?? DEFAULT_SETTINGS.monthlyCostLimitUsd,
-    forceGpuFallbackRegion:
-      result.Item.forceGpuFallbackRegion ?? DEFAULT_SETTINGS.forceGpuFallbackRegion,
     // 旧名（Issue #316、`g6f.2xlarge`の段だけを飛ばした）で保存された値も読む。次の更新で新名に移る。
     skipGpuSteps:
       result.Item.skipGpuSteps ?? result.Item.skipFractionalGpuTiers ?? DEFAULT_SETTINGS.skipGpuSteps,
@@ -51,7 +48,6 @@ export async function updateSettings(
   const next: AdminSettings = {
     acceptingNewJobs: patch.acceptingNewJobs ?? current.acceptingNewJobs,
     monthlyCostLimitUsd: patch.monthlyCostLimitUsd ?? current.monthlyCostLimitUsd,
-    forceGpuFallbackRegion: patch.forceGpuFallbackRegion ?? current.forceGpuFallbackRegion,
     skipGpuSteps: patch.skipGpuSteps ?? current.skipGpuSteps,
   };
   await client.send(
