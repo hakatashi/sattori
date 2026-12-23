@@ -23,7 +23,8 @@
     （カスタムMAIL FROMのMX・TXTレコードが必要。`SesMailFromMxRecord`・
     `SesMailFromSpfRecord`としてCfnOutputに出る）。加えてDMARCレコード
     （`_dmarc.<webDomainName>`）はCDKでは作れないため**手動でのみ**追加する
-    （[`infra/README.md`](../README.md)「デプロイ手順」4）。送信元アドレスは`Sattori <no-reply@<webDomainName>>`
+    （[`infra/README.md`](../README.md)「デプロイ手順」4）。集計レポートの分析は
+    [`docs/reports/2026-12-24`](../../docs/reports/2026-12-24-dmarc-aggregate-report-analysis.md)。送信元アドレスは`Sattori <no-reply@<webDomainName>>`
     という表示名付き形式（`infra/lib/sattori-stack.ts`の`sesFromAddress`）、
     `Reply-To`には`opsAlertEmail`と同じ問い合わせ先アドレスを載せる
     （`SES_REPLY_TO_ADDRESS`環境変数）。
