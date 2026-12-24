@@ -4,7 +4,7 @@ import th13SpellCardsData from "../data/th13/spellcards.json" with { type: "json
 import th14SpellCardsData from "../data/th14/spellcards.json" with { type: "json" };
 import { readBufferedUint32LE } from "../lzss.js";
 import { jumpToUser, parseScoreWithTrailingZero } from "../userdata.js";
-import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, toStageEndScores, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
 import { decodeModernBody, RECORDED_AT_OFFSET_12BYTE_NAME } from "./modern-body.js";
@@ -146,6 +146,8 @@ export function parseTh1314(original: Uint8Array): DecodedReplay {
       stageOffset += readBufferedUint32LE(decodedata, stageOffset + 0x8) + 0xdc;
     }
   }
+
+  toStageEndScores(splits, score);
 
   const spellCardIndex = readBufferedUint32LE(decodedata, isTd ? TH13_SPELL_CARD_OFFSET : TH14_SPELL_CARD_OFFSET);
   const normalizedStage = normalizeText(stage);

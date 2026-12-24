@@ -2,7 +2,7 @@ import { ByteReader } from "../byte-reader.js";
 import { localizeCharacterName } from "../character-names.js";
 import { readBufferedUint32LE } from "../lzss.js";
 import { readModernUserdata } from "../userdata.js";
-import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, toStageEndScores, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
 import { decodeModernBody, RECORDED_AT_OFFSET_12BYTE_NAME } from "./modern-body.js";
@@ -41,6 +41,7 @@ export function parseTh10(original: Uint8Array): DecodedReplay {
 
   const reader = new ByteReader(original);
   const userdata = readModernUserdata(reader);
+  toStageEndScores(splits, userdata.score);
   const character = normalizeText(userdata.character);
   const { ja: characterNameJa, en: characterNameEn } = localizeCharacterName("th10", character);
 

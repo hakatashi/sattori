@@ -105,7 +105,7 @@ export function formatSplitsTable(splits: readonly ReplayStageSplit[]): string {
     return "Splits: (none)";
   }
 
-  const headers = ["Stage", "Score", "Power", "Lives", "Bombs", "Graze", "Duration"];
+  const headers = ["Stage", "End Score", "Power", "Lives", "Bombs", "Graze", "Duration"];
 
   const rows = splits.map((split) => [
     split.stage != null ? String(split.stage) : "-",

@@ -59,14 +59,17 @@ export interface ReplayLoadoutSlot {
  */
 export interface ReplayStageSplit {
   /**
-   * Stage number (null if it cannot be determined). Most games record this
-   * as a snapshot taken "at the start of the stage," so fields like `score`
-   * effectively reflect the value "at the end of the previous stage"
-   * (this matches the value shown on the "Stage N" line of the original
-   * game's replay selection screen).
+   * Stage number (null if it cannot be determined).
+   *
+   * Every per-stage value below except `score` and `frameCount` is the one at
+   * the *start* of the stage.
    */
   stage: number | null;
-  /** Score at the time of this snapshot. */
+  /**
+   * Score at the *end* of the stage, as shown on the "Stage N" line of the
+   * game's replay selection screen. Null for the last split of a th09 story
+   * replay (the file holds no total score) and for th09 VS matches.
+   */
   score: number | null;
   /** Power (kept as a string since notation differs by game, e.g. "1.00", "128"). */
   power: string | null;
@@ -271,6 +274,22 @@ export function emptySplit(): ReplayStageSplit {
     additional: null,
     frameCount: null,
   };
+}
+
+/**
+ * For th09 and later, whose stage records hold the score at the *start* of the
+ * stage: rewrites `splits[].score` to the score at the *end* of it, which is
+ * what the game's replay selection screen shows. A stage ends on the score the
+ * next split starts with ("next" by position — th128's stage ids are not
+ * consecutive), and the last one on `finalScore`. Pass `null` for the latter
+ * when the file has no total score, or when `splits` is not known to reach the
+ * end of the run.
+ */
+export function toStageEndScores(splits: ReplayStageSplit[], finalScore: number | null): void {
+  splits.forEach((split, i) => {
+    const next = splits[i + 1];
+    split.score = next === undefined ? finalScore : next.score;
+  });
 }
 
 export function resourceCount(count: number, pieces: number | null = null, maxPieces: number | null = null): ReplayResourceCount {

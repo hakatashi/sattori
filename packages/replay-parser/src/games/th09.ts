@@ -4,7 +4,7 @@ import { ReplayCorruptError } from "../errors.js";
 import { additiveKeyDecode, decompress, readBufferedUint32LE } from "../lzss.js";
 import { jumpToUser } from "../userdata.js";
 import { DATE_TOKENS_YMD, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, toStageEndScores, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 const CHARACTERS = [
@@ -159,6 +159,9 @@ export function parseTh09(original: Uint8Array): DecodedReplay {
     splits.push(split);
   }
 
+  // T9RP has no total score (neither in the header nor in the USER section),
+  // so the last stage's end score is unknown.
+  toStageEndScores(splits, null);
   const { ja: characterNameJa, en: characterNameEn } = localizeCharacterName("th09", character);
   const frameCount = splits.reduce((sum, split) => (split.frameCount === null ? sum : sum + split.frameCount), 0);
 

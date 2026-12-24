@@ -25,7 +25,7 @@
   "splits": [
     {
       "stage": 5,
-      "score": 0,
+      "score": 34317200,
       "power": "4.00",
       "piv": 5000,
       "lives": {
@@ -40,7 +40,7 @@
     },
     {
       "stage": 6,
-      "score": 34317200,
+      "score": 87132850,
       "power": "1.60",
       "piv": 31719,
       "lives": {
