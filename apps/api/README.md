@@ -153,12 +153,11 @@ API契約自体は `packages/shared/README.md` を参照。**ここには「今�
 段は`captureMode`も持ち、`Launch`が`options.captureMode`へ書く。`frameSync`の段ではワーカーへ
 `CAPTURE_MODE=frame_sync`を渡し`FPS_LIMIT_TARGET_HZ`は付けない（`workerEnv.ts`）。`maxEstimatedDurationSeconds`
 を超える推定尺のジョブは、その段を`capacityExhaustedTargets`へ記録して飛ばす。
-検証用の管理設定（`skipGpuSteps`・`forceGpuFallbackRegion`）は段の除外として読む（`recordingSteps.ts`）。
+検証用の管理設定（`skipGpuSteps`）は段の除外として読む（`recordingSteps.ts`）。
 
 EC2の段は`launchTierFor()`がLaunch Template・サブネット・ワーカーイメージへ解決し、サブネット（=AZ）×
 候補インスタンスタイプの全組み合わせを`CreateFleet`へ渡して`price-capacity-optimized`で配置する。GPUの段は
-GPU用のLaunch Template・別ECRイメージを使い、フォールバック先リージョン（eu-north-1）の段はそのリージョンの
-固定名テンプレートを使う。**候補タイプの一覧・GPU系の別系統・リージョンのフォールバック・コスト推定用の記録は
+GPU用のLaunch Template・別ECRイメージを使う。**候補タイプの一覧・GPU系の別系統・コスト推定用の記録は
 [`docs/ec2-launch.md`](docs/ec2-launch.md) §1**。
 
 > **候補を足す・変える前に
@@ -277,8 +276,7 @@ th06ncの1080p録画オプション（Issue #241、`TH06NC_RESOLUTION=1080p`）�
 
 すべて `infra/lib/sattori-stack.ts` の `commonEnv` から注入され、`loadConfig()`が必須
 環境変数の存在を検証する。**`STATE_MACHINE_ARN`は循環依存を避けるため`commonEnv`に含めず**、
-必要なLambdaだけが個別に受け取る。個別指定の一覧・GPUフォールバック先（`GPU_FALLBACK_*`）・
-`SES_CONFIGURATION_SET`は [`docs/environment-variables.md`](docs/environment-variables.md)。
+必要なLambdaだけが個別に受け取る。個別指定の一覧・`SES_CONFIGURATION_SET`は [`docs/environment-variables.md`](docs/environment-variables.md)。
 
 ## 13. 計測（アナリティクス、`POST /beacon`、Issue #142・#144）
 

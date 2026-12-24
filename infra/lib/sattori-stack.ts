@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
-  Annotations,
   CfnOutput,
   Duration,
   Fn,
@@ -44,15 +43,9 @@ import {
 import { DynamoEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import type { Construct } from "constructs";
 import {
-  GPU_FALLBACK_LAUNCH_TEMPLATE_NAME,
-  GPU_FALLBACK_REGION,
-  GPU_FALLBACK_SUBNET_TAG_KEY,
-  GPU_WORKER_REMOTE_INSTANCE_PROFILE_NAME,
   GPU_WORKER_REPOSITORY_NAME,
-  gpuFallbackOutputBucketName,
-  gpuFallbackTitleAssetsBucketName,
   gpuWorkerAmiIdFor,
-} from "./gpu-fallback.ts";
+} from "./gpu-worker.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_HANDLERS = join(HERE, "../../apps/api/src/handlers");
@@ -175,73 +168,15 @@ export class SattoriStack extends Stack {
       comment: "Sattori 録画動画配信(response-content-dispositionをキャッシュキーに含める)",
     });
 
-    // GPUの容量不足フォールバック先（eu-north-1）に置いた出力バケット・タイトル資産レプリカ
-    // （Issue #313、`docs/decisions/0062`）。`SattoriGpuFallbackStack`が固定名で作る
-    // （スタック間参照は張らない、`gpu-fallback.ts`）。そこで動くワーカーはこちらを読み書きする。
-    const fallbackOutputBucket = s3.Bucket.fromBucketAttributes(this, "GpuFallbackOutputBucket", {
-      bucketName: gpuFallbackOutputBucketName(this.account),
-      region: GPU_FALLBACK_REGION,
-    });
-    const fallbackTitleAssetsBucket = s3.Bucket.fromBucketAttributes(
-      this,
-      "GpuFallbackTitleAssetsBucket",
-      { bucketName: gpuFallbackTitleAssetsBucketName(this.account), region: GPU_FALLBACK_REGION },
-    );
-
-    // `/eu-north-1/*`へのリクエストから先頭のリージョンを外してオリジンへ渡す（Issue #313）。
-    // フォールバック先のワーカーはS3のキー構成を変えずに書く（`videos/{jobId}_720p.mp4`等）ので、
-    // 配信パスだけにリージョンを付けて振り分ける。URLにリージョンを付けるのはAPIだけ
-    // （`apps/api/src/downloads.ts`の`cdnPathFor()`）。キャッシュキーは書き換え後のURIになるが、
-    // jobIdはリージョンを跨いで一意なので衝突しない。
-    const stripRegionPrefixFn = new cloudfront.Function(this, "MediaStripRegionPrefixFn", {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      comment: "Sattori: strip /<region>/ prefix for the fallback-region output bucket",
-      code: cloudfront.FunctionCode.fromInline(
-        [
-          "function handler(event) {",
-          "  var request = event.request;",
-          `  if (request.uri.indexOf('/${GPU_FALLBACK_REGION}/') === 0) {`,
-          `    request.uri = request.uri.substring(${GPU_FALLBACK_REGION.length + 1});`,
-          "  }",
-          "  return request;",
-          "}",
-        ].join("\n"),
-      ),
-    });
-
     // 動画配信用 CloudFront(OAC 経由の非公開配信, 無料枠でegress実質ゼロ)。
-    // 一次リージョンの出力バケットを既定のオリジンにし、フォールバック先の出力バケットは
-    // `/<region>/*`から配信する（Issue #313）。S3→CloudFrontのオリジン取得はリージョンを問わず
-    // 無料なので、どちらのバケットから配信しても費用は変わらない。フォールバック先のバケット
-    // ポリシー（OACの許可）は`SattoriGpuFallbackStack`側で付ける（インポートしたバケットには
-    // CDKがポリシーを書けないため）。
     const mediaDistribution = new cloudfront.Distribution(this, "MediaCdn", {
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(outputBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: mediaCachePolicy,
       },
-      additionalBehaviors: {
-        [`${GPU_FALLBACK_REGION}/*`]: {
-          origin: origins.S3BucketOrigin.withOriginAccessControl(fallbackOutputBucket),
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          cachePolicy: mediaCachePolicy,
-          functionAssociations: [
-            {
-              function: stripRegionPrefixFn,
-              eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
-            },
-          ],
-        },
-      },
       comment: "Sattori 録画動画配信",
     });
-    // インポートしたバケット（フォールバック先の出力バケット）にはOACのバケットポリシーを
-    // 書けないという警告。ポリシーは`SattoriGpuFallbackStack`側で付けてある。
-    Annotations.of(mediaDistribution).acknowledgeWarning(
-      "@aws-cdk/aws-cloudfront-origins:updateImportedBucketPolicyOac",
-      "OACの許可はSattoriGpuFallbackStackの出力バケットのポリシーで付けている（Issue #313）",
-    );
 
     // --- ジョブ状態(DynamoDB) ----------------------------------------------
 
@@ -419,7 +354,6 @@ export class SattoriStack extends Stack {
     // 実験ジョブ（`POST /admin/experiments`）が`workerImageTag`を指定したときだけ、起動側
     // （`apps/api/src/ec2.ts`の`launchTierFor`）がここからpullする。CPU系・GPU系は本番と同じく別リポジトリ。
     // 複数の検証を並べて比較できるよう4世代を保持し、タグの無いイメージは1日で消す。
-    // フォールバック先リージョンへは複製しない（検証用イメージは一次リージョンのEC2の段でだけ使う）。
     const experimentalRepoLifecycle: ecr.LifecycleRule[] = [
       { rulePriority: 1, tagStatus: ecr.TagStatus.UNTAGGED, maxImageAge: Duration.days(1) },
       { rulePriority: 2, tagStatus: ecr.TagStatus.ANY, maxImageCount: 4 },
@@ -435,23 +369,6 @@ export class SattoriStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
       emptyOnDelete: true,
       lifecycleRules: experimentalRepoLifecycle,
-    });
-
-    // GPUイメージだけをフォールバック先（eu-north-1、Issue #296）へ複製する。pushのたびに
-    // ECRが自動で複製するため、デプロイ手順はレプリカへの到着確認を足すだけでよい
-    // （`deploy-sattori` skill）。受け皿のリポジトリ（ライフサイクル付き）は
-    // `SattoriGpuFallbackStack`が先に作る。レジストリ単位の設定（1リージョンに1つ）。
-    new ecr.CfnReplicationConfiguration(this, "WorkerGpuReplication", {
-      replicationConfiguration: {
-        rules: [
-          {
-            destinations: [{ region: GPU_FALLBACK_REGION, registryId: this.account }],
-            repositoryFilters: [
-              { filter: GPU_WORKER_REPOSITORY_NAME, filterType: "PREFIX_MATCH" },
-            ],
-          },
-        ],
-      },
     });
 
     // タイトル固有アセット(ゲーム本体+WINEPREFIX+MOD、`titles/{game}/assets.tar.gz`)を
@@ -473,53 +390,6 @@ export class SattoriStack extends Stack {
         { noncurrentVersionExpiration: Duration.days(90) },
       ],
     });
-
-    // タイトル資産をGPUの容量不足フォールバック先（eu-north-1）のレプリカへ自動複製する
-    // （Issue #313、`docs/decisions/0062`）。そこで動くワーカーがeu-south-2から資産を読むと、
-    // 1件あたり最大1.3GBのリージョン間転送料がかかるため。複製は資産を差し替えたときの1回だけで、
-    // 既存のオブジェクトは複製しない（初回だけ手で一括コピーする、`deploy-sattori` skill）。
-    // 宛先バケットは`SattoriGpuFallbackStack`が固定名で先に作る。
-    const titleAssetsReplicationRole = new iam.Role(this, "TitleAssetsReplicationRole", {
-      assumedBy: new iam.ServicePrincipal("s3.amazonaws.com"),
-      description: "Sattori title assets replication to the GPU fallback region (Issue #313)",
-    });
-    titleAssetsReplicationRole.addToPolicy(
-      new iam.PolicyStatement({
-        actions: ["s3:GetReplicationConfiguration", "s3:ListBucket"],
-        resources: [titleAssetsBucket.bucketArn],
-      }),
-    );
-    titleAssetsReplicationRole.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "s3:GetObjectVersionForReplication",
-          "s3:GetObjectVersionAcl",
-          "s3:GetObjectVersionTagging",
-        ],
-        resources: [titleAssetsBucket.arnForObjects("*")],
-      }),
-    );
-    titleAssetsReplicationRole.addToPolicy(
-      new iam.PolicyStatement({
-        actions: ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags"],
-        resources: [fallbackTitleAssetsBucket.arnForObjects("*")],
-      }),
-    );
-    const cfnTitleAssetsBucket = titleAssetsBucket.node.defaultChild as s3.CfnBucket;
-    cfnTitleAssetsBucket.replicationConfiguration = {
-      role: titleAssetsReplicationRole.roleArn,
-      rules: [
-        {
-          id: "ReplicateToGpuFallbackRegion",
-          status: "Enabled",
-          priority: 1,
-          filter: { prefix: "titles/" },
-          // タイトルを消したらレプリカからも消えるようにする（古い資産で録画しないため）。
-          deleteMarkerReplication: { status: "Enabled" },
-          destination: { bucket: fallbackTitleAssetsBucket.bucketArn },
-        },
-      ],
-    };
 
     // NAT を持たない公開サブネット構成(ワーカーは外向き通信のみ必要 = 最小コスト)。
     // AZ は明示指定する(Issue #395)。maxAzs だと CDK が synth 時に AZ を AWS へ問い合わせ、
@@ -566,10 +436,6 @@ export class SattoriStack extends Stack {
     outputBucket.grantReadWrite(workerRole);
     // タイトル固有アセット(ゲーム本体+WINEPREFIX+MOD)のダウンロード用(Issue #22)。
     titleAssetsBucket.grantRead(workerRole);
-    // GPUの容量不足フォールバック先で動くワーカーは、そのリージョンの出力バケット・
-    // タイトル資産レプリカを使う（Issue #313）。どのリージョンで動くかを問わず同じロール。
-    fallbackOutputBucket.grantReadWrite(workerRole);
-    fallbackTitleAssetsBucket.grantRead(workerRole);
     jobsTable.grantReadWriteData(workerRole);
     workerRepo.grantPull(workerRole);
     // GPU用Launch Templateも同じworkerRoleを共用する（権限セットに差が無いため、
@@ -594,30 +460,6 @@ export class SattoriStack extends Stack {
     const workerInstanceProfile = new iam.InstanceProfile(this, "WorkerInstanceProfile", {
       role: workerRole,
     });
-
-    // GPUの容量不足時フォールバック先（eu-north-1、Issue #296）のLaunch Templateが名前で
-    // 参照するインスタンスプロファイル。ロールは同じ`WorkerRole`（IAMはグローバル）。
-    // 既存の`WorkerInstanceProfile`に固定名を付けると置き換えになるため、別に足す
-    // （`gpu-fallback.ts`）。
-    new iam.InstanceProfile(this, "GpuWorkerRemoteInstanceProfile", {
-      role: workerRole,
-      instanceProfileName: GPU_WORKER_REMOTE_INSTANCE_PROFILE_NAME,
-    });
-    // フォールバック先のワーカーはそのリージョンのECRレプリカからpullする。
-    // `grantPull`は同一リージョンのリポジトリARNにしか付かないため明示的に足す
-    // （`ecr:GetAuthorizationToken`はgrantPull済みでResource:*）。
-    workerRole.addToPolicy(
-      new iam.PolicyStatement({
-        actions: [
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:GetDownloadUrlForLayer",
-          "ecr:BatchGetImage",
-        ],
-        resources: [
-          `arn:aws:ecr:${GPU_FALLBACK_REGION}:${this.account}:repository/${GPU_WORKER_REPOSITORY_NAME}`,
-        ],
-      }),
-    );
 
     // 自宅サーバーの常駐デーモン(`home-worker/`、Issue #49)が assume するロール。
     // 権限は「EC2ワーカーができること」+「オファーの探索とclaim」+「コンテナログの
@@ -695,8 +537,7 @@ export class SattoriStack extends Stack {
     // AMI IDはCDKコンテキスト値として与える(cdk.jsonにコミットし、更新をgit履歴で
     // 追跡できるようにする)。未設定のままsynthすると気づけるよう例外を投げる——
     // うっかりCPU系AMIのままGPU系を起動する事故を防ぐため。
-    // AMIはリージョン固有のため、フォールバック先（eu-north-1、Issue #296）のコピーと
-    // 合わせてリージョン→AMI IDの対応表で持つ（`gpu-fallback.ts`）。
+    // AMIはリージョン固有のため、リージョン→AMI IDの対応表で持つ（`gpu-worker.ts`）。
     const gpuWorkerAmiId = gpuWorkerAmiIdFor(this.node.tryGetContext("gpuWorkerAmiIds"), this.region);
     const gpuWorkerLaunchTemplate = new ec2.CfnLaunchTemplate(this, "GpuWorkerLaunchTemplate", {
       launchTemplateData: {
@@ -716,16 +557,6 @@ export class SattoriStack extends Stack {
     // レガシーAZが無いためフィルタリングは不要。
     const workerSubnets = vpc.publicSubnets;
 
-    const gpuFallbackEnv: Record<string, string> = {
-      GPU_FALLBACK_REGION,
-      GPU_FALLBACK_LAUNCH_TEMPLATE_NAME,
-      GPU_FALLBACK_SUBNET_TAG_KEY,
-      GPU_FALLBACK_WORKER_GPU_IMAGE: `${this.account}.dkr.ecr.${GPU_FALLBACK_REGION}.amazonaws.com/${GPU_WORKER_REPOSITORY_NAME}:latest`,
-      // フォールバック先で動くワーカーの出力・タイトル資産（Issue #313、`docs/decisions/0062`）。
-      GPU_FALLBACK_OUTPUT_BUCKET: fallbackOutputBucket.bucketName,
-      GPU_FALLBACK_TITLE_ASSETS_BUCKET: fallbackTitleAssetsBucket.bucketName,
-    };
-
     const commonEnv: Record<string, string> = {
       UPLOAD_BUCKET: uploadBucket.bucketName,
       OUTPUT_BUCKET: outputBucket.bucketName,
@@ -740,9 +571,6 @@ export class SattoriStack extends Stack {
       WORKER_SUBNET_IDS: workerSubnets.map((subnet) => subnet.subnetId).join(","),
       WORKER_LAUNCH_TEMPLATE_ID: workerLaunchTemplate.ref,
       GPU_WORKER_LAUNCH_TEMPLATE_ID: gpuWorkerLaunchTemplate.ref,
-      // GPUの容量不足時フォールバック先（Issue #296、`apps/api/src/config.ts`）。
-      // フォールバックスタックとはCloudFormation参照を張らず、固定名で受け渡す。
-      ...gpuFallbackEnv,
       EMAIL_RATE_LIMIT_TABLE: emailRateLimitTable.tableName,
       SETTINGS_TABLE: settingsTable.tableName,
       WORKERS_TABLE: workersTable.tableName,
@@ -912,7 +740,7 @@ export class SattoriStack extends Stack {
     // TransactWriteItemsを発行するLambda全てで同様に行う。
     gpuSlotsTable.grantReadWriteData(launchFn);
     gpuSlotsTable.grant(launchFn, "dynamodb:TransactWriteItems");
-    // 管理設定`forceGpuFallbackRegion`・`skipGpuSteps`(Issue #296・#316・#317)で試す録画の段を
+    // 管理設定`skipGpuSteps`(Issue #316・#317)で試す録画の段を
     // 絞る(`apps/api/src/recordingSteps.ts`)。`AcquireGpuSlot`・`HandleFailure`も同じ判定を使う。
     settingsTable.grantReadData(launchFn);
     // launchFn は EC2 Fleet を起動し、ワーカーロールを PassRole する。
@@ -928,8 +756,6 @@ export class SattoriStack extends Stack {
           // 確保できたインスタンスのSpot単価をJobRecordへ記録するため(Issue #60、
           // コスト推定の入力)。リソース単位の絞り込みができない読み取り専用API。
           "ec2:DescribeSpotPriceHistory",
-          // GPUのフォールバック先(Issue #296)のサブネットをタグで引くため。
-          "ec2:DescribeSubnets",
         ],
         resources: ["*"],
       }),
@@ -1165,11 +991,9 @@ export class SattoriStack extends Stack {
       "sweepOrphanInstances.ts",
       // commonEnvは使わない(必要なのはジョブレコードの参照と実行ARNの組み立て、
       // GPU vCPU容量リースの台帳のみ)。
-      // GPU_FALLBACK_REGIONはフォールバック先(Issue #296)の孤児も走査するため。
       {
         JOBS_TABLE: jobsTable.tableName,
         GPU_SLOTS_TABLE: gpuSlotsTable.tableName,
-        GPU_FALLBACK_REGION,
       },
       // 生存インスタンス1台につきDescribeExecution+GetItemを直列に引くため、
       // 既定の30秒では孤児が多数溜まった場合に足りない可能性がある。走査対象は
@@ -1273,8 +1097,6 @@ export class SattoriStack extends Stack {
     // (Issue #58フォローアップ)。動画本体のURLはbuildVideoDownloadUrlでCDN URLを組み立てる
     // だけなので不要だが、こちらはCDN配信しない診断用データのためS3署名付きURLを使う。
     outputBucket.grantRead(adminGetJobDetailFn);
-    // フォールバック先で変換したジョブのffmpegログはそちらの出力バケットにある（Issue #313）。
-    fallbackOutputBucket.grantRead(adminGetJobDetailFn);
 
     const adminGetExecutionFn = makeHandler("AdminGetExecutionFn", "admin/getExecution.ts");
     stateMachine.grantRead(adminGetExecutionFn);
@@ -1288,8 +1110,6 @@ export class SattoriStack extends Stack {
     // (フロントが`GET /admin/jobs/{jobId}`で既に持つ値をクエリパラメータで渡す)。
     const adminGetLogsFn = makeHandler("AdminGetLogsFn", "admin/getLogs.ts", {
       WORKER_LOG_GROUP: workerLogGroup.logGroupName,
-      // フォールバック先(Issue #296)のインスタンスのコンソール出力も引けるようにする。
-      GPU_FALLBACK_REGION,
     });
     workerLogGroup.grantRead(adminGetLogsFn);
     // UserData(bootstrap)段階の失敗はCloudWatch Logsに乗らないため、EC2コンソール出力を
@@ -1299,10 +1119,7 @@ export class SattoriStack extends Stack {
     adminGetLogsFn.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["ec2:GetConsoleOutput"],
-        resources: [
-          `arn:aws:ec2:${this.region}:${this.account}:instance/*`,
-          `arn:aws:ec2:${GPU_FALLBACK_REGION}:${this.account}:instance/*`,
-        ],
+        resources: [`arn:aws:ec2:${this.region}:${this.account}:instance/*`],
       }),
     );
 

@@ -93,26 +93,6 @@ aws ecr get-login-password --region "$SATTORI_REGION" \
 docker push "${SATTORI_ECR_GPU_REPO}:latest"
 ```
 
-**pushしたらeu-north-1のレプリカへの到着を確認してから`pnpm run deploy`へ進むこと**
-（Issue #296）。GPUジョブはeu-south-2の容量不足時にeu-north-1で起動し、そのリージョンの
-ECRレプリカからpullする。ECRのレジストリ複製は数分で終わるが非同期なので、到着前に
-フォールバック先で起動すると古いイメージで録画される。
-
-```bash
-SRC=$(aws ecr describe-images --region "$SATTORI_REGION" --repository-name sattori-worker-gpu \
-  --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text)
-until [ "$(aws ecr describe-images --region eu-north-1 --repository-name sattori-worker-gpu \
-  --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text 2>/dev/null)" = "$SRC" ]; do
-  echo "レプリカ待ち…"; sleep 15
-done
-```
-
-**複製は複製設定（`SattoriStack`の`WorkerGpuReplication`）より後のpushにしか効かない**。
-複製設定を初めてデプロイした直後はレプリカが空なので、§4の初回手順で種を撒く。
-**中身の変わらないイメージを`docker push`し直しても複製は起きない**（ECRにとって同一
-マニフェストの再pushは何もしない操作で、`describe-image-replication-status`も空のまま。
-2026-10-11の初回セットアップで確認）。
-
 **GPU用カスタムAMI（`build-gpu-worker-ami` skill）を更新した場合は、このイメージの
 再ビルド・再pushもセットで行うこと。** AMI側のNVIDIA GRIDドライバのバージョンと
 コンテナが期待するユーザースペースライブラリのバージョンが食い違うと、Xorg/DXVKの
@@ -138,7 +118,7 @@ aws ecr describe-images --region "$SATTORI_REGION" --repository-name sattori-wor
   --image-ids imageTag="$TAG" --query 'imageDetails[].imageTags'   # 実験ジョブを投げる前にタグの存在を確認
 ```
 
-実験ジョブへのタグの渡し方・制約（一次リージョンのEC2の段のみ、自宅ワーカーには使えない）は
+実験ジョブへのタグの渡し方・制約（EC2の段のみ、自宅ワーカーには使えない）は
 `docs/runbooks/experiment-workflow.md` §2・§3。
 
 ## 3. 管理画面（`/admin`）トークンの投入・ローテーション
@@ -163,87 +143,6 @@ aws ssm get-parameter --region "$SATTORI_REGION" --name /sattori/admin/token \
 
 > Lambda Authorizer 側に SSM 取得結果のキャッシュ（5分）と API Gateway 側の authorizer
 > `resultsCache`（5分）があるため、**旧トークンの失効反映は最大10分遅れる**。
-
-## 4. GPUフォールバック先（eu-north-1）の初回セットアップ（Issue #296）
-
-`SattoriGpuFallbackStack`を初めてデプロイするときだけ行う（[`decisions/0061`](../../../docs/decisions/0061-gpu-capacity-fallback-to-eu-north-1.md)、
-`infra/README.md`）。順序を守らないと、ECRが受け皿のリポジトリを自動作成してスタックの作成が衝突する。
-
-1. GPU AMIをeu-north-1へコピーし、`infra/cdk.json`の`gpuWorkerAmiIds`に`eu-north-1`を足して
-   コミットする（`build-gpu-worker-ami` skill §5.5・§6）。
-2. eu-north-1をbootstrapする: `pnpm --filter @sattori/infra exec cdk bootstrap aws://${SATTORI_AWS_ACCOUNT_ID}/eu-north-1`
-3. フォールバックスタックを本体より先にデプロイする:
-   `pnpm --filter @sattori/infra exec cdk deploy SattoriGpuFallbackStack`
-4. §2のとおりCPU系・GPU系の両イメージをpushする（このときはまだ複製設定が無いので複製されない）。
-5. `pnpm run deploy`で本体（複製設定・固定名のインスタンスプロファイル・Lambdaの環境変数）を
-   デプロイする。
-6. レプリカへイメージを届ける。上の注意のとおり同じイメージの再pushは効かないので、
-   **別タグを付けて複製を起こし、レプリカ側で`latest`を原本と同一バイトのマニフェストで付ける**。
-   マニフェストは`jq`等で整形し直さないこと（空白が変わると別ダイジェストの別イメージになる）。
-
-   ```bash
-   SEED=replication-seed-$(date +%Y%m%d)
-   aws ecr batch-get-image --region eu-south-2 --repository-name sattori-worker-gpu \
-     --image-ids imageTag=latest --accepted-media-types application/vnd.oci.image.index.v1+json \
-     --query 'images[0].imageManifest' --output text > /tmp/gpu-manifest.json
-   aws ecr put-image --region eu-south-2 --repository-name sattori-worker-gpu --image-tag "$SEED" \
-     --image-manifest "$(cat /tmp/gpu-manifest.json)" --image-manifest-media-type application/vnd.oci.image.index.v1+json
-   # 複製の完了を待つ（COMPLETEになるまで）
-   aws ecr describe-image-replication-status --region eu-south-2 --repository-name sattori-worker-gpu \
-     --image-id imageTag="$SEED" --query 'replicationStatuses[0].status'
-   aws ecr put-image --region eu-north-1 --repository-name sattori-worker-gpu --image-tag latest \
-     --image-manifest "$(cat /tmp/gpu-manifest.json)" --image-manifest-media-type application/vnd.oci.image.index.v1+json
-   # 種のタグは両リージョンで消す（タグだけのつもりでも世代数のライフサイクルを1枠使うため）
-   for r in eu-south-2 eu-north-1; do
-     aws ecr batch-delete-image --region $r --repository-name sattori-worker-gpu --image-ids imageTag="$SEED"
-   done
-   ```
-
-   最後に§2のレプリカ到着確認（ダイジェストの一致）を通す。2回目以降は、中身の変わった
-   イメージのpushで自動的に複製されるのでこの手順は要らない。
-7. 管理画面の設定で「GPUフォールバックリージョンの強制」を有効にし、`verify-recording-in-production`
-   skillの方法でth06nc・th15・倍速録画を1本ずつ流す。終わったら必ず解除する。
-
-eu-north-1のG系Spotクォータ（L-3819A6DF）も確認しておく。2026-10-11時点では8 vCPU
-（g6f.2xlarge 1台分）のままだった（`docs/known-limitations.md` §5）。
-
-### 4.1 フォールバック先の出力バケット・タイトル資産レプリカの初回セットアップ（Issue #313）
-
-フォールバック先へ出力バケットとタイトル資産レプリカを初めて足すデプロイで、1回だけ行う
-（[`decisions/0062`](../../../docs/decisions/0062-gpu-fallback-region-local-output-and-title-assets.md)）。
-§4をすでに済ませた環境が前提。
-
-1. 新しい環境変数（`OUTPUT_BUCKET_REGION`等）を読むワーカーイメージを、CPU系・GPU系ともに
-   §2のとおりpushする。GPU系はレプリカへの到着も確かめる。新しいイメージは、これらの
-   環境変数が無くても従来どおり動くので、先に出してよい。
-2. フォールバックスタックを先にデプロイする（バケットを作る）:
-   `pnpm --filter @sattori/infra exec cdk deploy SattoriGpuFallbackStack --require-approval never`
-3. `pnpm run deploy`で本体をデプロイする。本体には、S3レプリケーション設定・MediaCdnの
-   `/eu-north-1/*`・IAM・Lambdaの環境変数が入る。
-4. **既存のタイトル資産を一括コピーする**。S3レプリケーションは、設定より後に書かれたオブジェクトしか
-   複製しない:
-
-   ```bash
-   REPLICA="sattori-title-assets-${SATTORI_AWS_ACCOUNT_ID}-eu-north-1"
-   aws s3 sync "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/" "s3://${REPLICA}/titles/" \
-     --source-region eu-south-2 --region eu-north-1
-   # 件数とETagを突き合わせる（12タイトルぶん一致すること）
-   for r in "eu-south-2 ${SATTORI_TITLE_ASSETS_BUCKET}" "eu-north-1 ${REPLICA}"; do
-     set -- $r
-     aws s3api list-objects-v2 --region "$1" --bucket "$2" --prefix titles/ \
-       --query 'Contents[].[Key,ETag]' --output text | sort > "/tmp/assets-$1.txt"
-   done
-   diff /tmp/assets-eu-south-2.txt /tmp/assets-eu-north-1.txt && echo 一致
-   ```
-
-   マルチパートでアップロードされたオブジェクトは、`sync`のコピーでETagが変わることがある。
-   その場合はサイズで突き合わせる。ワーカーのキャッシュ（自宅ワーカーのみ）はETagを使うが、
-   自宅ワーカーは一次リージョンのバケットしか読まないので影響しない。
-5. §4の7と同じく、`forceGpuFallbackRegion`でGPUジョブを1本流す。次の4点を確かめる:
-   - ワーカーログに`s3://sattori-title-assets-…-eu-north-1`からのダウンロードが出ている
-   - 出力がeu-north-1の出力バケットにある
-   - `GET /jobs/{jobId}`の`downloadUrl`に`/eu-north-1/`が付いていて、200で落とせる
-   - 管理画面のコスト推定で、転送料が0になっている
 
 ## 関連
 

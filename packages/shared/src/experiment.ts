@@ -13,8 +13,7 @@ export interface ExperimentSpec {
   step: RecordingStep;
   /**
    * 検証用ECRリポジトリ（`sattori-worker-experimental`／`-gpu`）のイメージタグ。省略時は本番のイメージ
-   * （`:latest`）。指定した場合、EC2の一次リージョンの段でだけ使える（自宅ワーカーとGPUのフォールバック先
-   * リージョンには検証用イメージが届かない）。
+   * （`:latest`）。指定した場合、EC2の段でだけ使える（自宅ワーカーには検証用イメージが届かない）。
    */
   workerImageTag?: string;
   /** 何を検証するジョブか（管理画面・結果の一覧で見るための自由記述）。 */

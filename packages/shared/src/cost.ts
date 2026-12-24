@@ -21,12 +21,13 @@ import { OUTPUT_RETENTION_DAYS } from "./job.js";
 /**
  * 単価の対象リージョン。表示に添えて「どこの単価か」を明示するために持つ。
  *
- * GPUジョブは一次リージョンの容量不足時だけ`eu-north-1`で起動する（Issue #296、
- * `docs/decisions/0061`）が、単価定数はこのリージョンのものだけを持つ。EC2 Spotは
+ * 2026-10〜11月のGPUジョブには、撤去済みのフォールバック先`eu-north-1`で動いたものがある
+ * （Issue #296・#472、`docs/decisions/0093`）が、単価定数はこのリージョンのものだけを持つ。EC2 Spotは
  * 起動したリージョンで実測した単価（`spotPricePerHour`）を記録するので影響せず、
  * EBS gp3（eu-north-1は$0.0836で約5%安い）・パブリックIPv4（全リージョン一律）の
  * 差はジョブ単価に対して無視できるため。代わりに、このリージョン以外で動いたジョブには
- * リージョン間データ転送料（`interRegionTransfer`）を計上する。
+ * リージョン間データ転送料（`interRegionTransfer`）を計上する（過去のジョブの表示・集計のために
+ * 残してある。今のジョブは常に0）。
  */
 export const COST_PRICING_REGION = "eu-south-2";
 
@@ -349,10 +350,15 @@ function sizeClassOf(instanceType: string): keyof typeof FALLBACK_SPOT_PRICE_USD
  *
  * 最後に割り当てを試みた段（`recordingStepId`）、無ければ次に試す段（`recordingPlan.ts`）の
  * 第一候補のインスタンスタイプから決める。自宅ワーカーの段なら、その次のEC2の段で見積もる。
+ * GPUの段は`id`だけで決める——配列から外した段（`gpu:eu-north-1`、`docs/decisions/0093`）で動いた
+ * 過去のジョブも、GPUの単価で見積もるため。
  */
 function sizeClassOfJob(
   job: Pick<JobCostInput, "game" | "capacityExhaustedTargets" | "recordingStepId" | "experiment">,
 ): keyof typeof FALLBACK_SPOT_PRICE_USD_PER_HOUR {
+  if (job.recordingStepId?.startsWith("gpu:")) {
+    return "gpu";
+  }
   const plan = recordingPlanOf(job);
   const current =
     plan.find((step) => step.id === job.recordingStepId) ?? currentRecordingStep(job) ?? plan[0];
@@ -459,15 +465,15 @@ function resolveBilledSeconds(
  *   出力サイズで代用）
  * - 出力動画（元解像度版・720p版）のアップロード
  *
- * Issue #313（`docs/decisions/0062`）以降、フォールバック先のワーカーはそのリージョンの
- * タイトル資産レプリカから読み、そのリージョンの出力バケットへ書くので、どちらも跨がない。
+ * Issue #313（`docs/decisions/0062`）からフォールバックの撤去（`docs/decisions/0093`）までの
+ * フォールバック先のワーカーは、そのリージョンのタイトル資産レプリカから読み、そのリージョンの
+ * 出力バケットへ書いたので、どちらも跨がない。
  * どのバケットを使ったかはワーカーが記録する（`titleAssetsRegion`・`outputRegion`）。
  * 属性が無い（それより前のジョブ）なら一次リージョンのバケットを使ったものとみなす。
  * チェックポイントと出力は`outputRegion`で一括して判定する——リトライでリージョンが
- * 変わり、別リージョンのチェックポイントを読み戻した分（`workerEnv.ts`の
- * `CHECKPOINT_BUCKET`）は記録が無いため数えない。
+ * 変わり、別リージョンのチェックポイントを読み戻した分は記録が無いため数えない。
  *
- * ECRイメージはフォールバック先リージョンのレプリカからpullするのでジョブ単位の
+ * ECRイメージはフォールバック先リージョンのレプリカからpullしていたのでジョブ単位の
  * 転送は無い（レプリケーション自体の転送はpushごとの固定費で、ジョブへ配分できない）。
  * リプレイ・進捗スクリーンショット・ログ・DynamoDB/Step Functionsの通信は数MB以下で
  * 無視する。**リトライを跨いだ重複ダウンロードは数えない**（`resolveBilledSeconds`と

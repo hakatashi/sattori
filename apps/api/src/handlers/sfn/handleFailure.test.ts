@@ -52,7 +52,7 @@ afterAll(() => {
 
 /** GPUの段を使い切ったth07（CPUの段で動いている、Issue #317）。 */
 const baseJob: JobRecord = createJobRecord({
-  capacityExhaustedTargets: ["gpu:eu-south-2", "gpu:eu-north-1"],
+  capacityExhaustedTargets: ["gpu:eu-south-2"],
   status: "launching",
   createdAt: "2026-07-17T00:00:00.000Z",
   updatedAt: "2026-07-17T00:00:00.000Z",
@@ -116,25 +116,13 @@ describe("sfn/handleFailure handler", () => {
     expect(releaseUpdates(ddbMock)).toHaveLength(1);
   });
 
-  it("フォールバック先リージョンで動いたインスタンスはそのリージョンでterminateする（Issue #296）", async () => {
+  it("ジョブに記録された別リージョンのインスタンスはそのリージョンでterminateする（Issue #472で撤去したeu-north-1の記録）", async () => {
     vi.stubEnv("AWS_REGION", "eu-south-2");
-    vi.stubEnv("GPU_FALLBACK_REGION", "eu-north-1");
-    vi.stubEnv("GPU_FALLBACK_LAUNCH_TEMPLATE_NAME", "sattori-gpu-worker");
-    vi.stubEnv("GPU_FALLBACK_SUBNET_TAG_KEY", "sattori:gpuWorkerSubnet");
-    vi.stubEnv(
-      "GPU_FALLBACK_WORKER_GPU_IMAGE",
-      "123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-    );
-    vi.stubEnv("GPU_FALLBACK_OUTPUT_BUCKET", "sattori-output-123456789012-eu-north-1");
-    vi.stubEnv("GPU_FALLBACK_TITLE_ASSETS_BUCKET", "sattori-title-assets-123456789012-eu-north-1");
     ddbMock.on(GetCommand).resolves({ Item: { ...baseJob, workerRegion: "eu-north-1" } });
-    ec2Mock.on(DescribeInstancesCommand).callsFake(async (_input, getClient) => {
-      const region = await getClient().config.region();
-      // タグ検索では、記録済みのインスタンスとは別に同じジョブの孤児が一次リージョンにも残っている。
-      return region === "eu-south-2"
-        ? { Reservations: [{ Instances: [{ InstanceId: "i-orphan-south" }] }] }
-        : { Reservations: [{ Instances: [{ InstanceId: "i-abc123" }] }] };
-    });
+    // タグ検索（一次リージョンだけ）では、記録済みのインスタンスとは別に同じジョブの孤児が見つかる。
+    ec2Mock
+      .on(DescribeInstancesCommand)
+      .resolves({ Reservations: [{ Instances: [{ InstanceId: "i-orphan-south" }] }] });
     const terminated: [string, string][] = [];
     ec2Mock.on(TerminateInstancesCommand).callsFake(async (input, getClient) => {
       terminated.push([input.InstanceIds[0], await getClient().config.region()]);
@@ -518,7 +506,6 @@ describe("sfn/handleFailure handler（GPU vCPU容量リースの返却、Issue #
       expect(result).toEqual({ shouldRetry: true });
       expect(fallbackUpdates()[0]?.args[0].input.ExpressionAttributeValues?.[":targets"]).toEqual([
         "gpu:eu-south-2",
-        "gpu:eu-north-1",
       ]);
       expect(statusUpdates(ddbMock)).toHaveLength(0);
     });

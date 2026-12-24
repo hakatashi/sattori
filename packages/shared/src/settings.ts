@@ -11,11 +11,6 @@
  *   が閾値に達したら新規受付を止める。今後、自宅サーバーを追加録画ワーカーとして
  *   導入する構想（Issue #49）でジョブ単価が一様でなくなる見込みのため、回数ではなく
  *   金額で制御する。
- * - `forceGpuFallbackRegion`: 一次リージョン（eu-south-2）のGPUの段を飛ばし、フォールバック
- *   リージョン（eu-north-1）のGPUの段から試させる検証用の上書き（Issue #296）。
- *   通常は false で、GPUの段は一次リージョンの容量不足時にだけフォールバックする。
- *   フォールバック先での実機検証（AGENTS.md §3）を本番で確実に行うためのもので、
- *   検証が終わったら必ず false へ戻すこと（`docs/decisions/0061`）。
  * - `skipGpuSteps`: 録画の段（`recordingPlan.ts`）のうちGPUの段をすべて飛ばす検証用の上書き
  *   （Issue #316・#317）。GPU以外の段（自宅ワーカー・CPU）を本番で確実に試すためのもので、
  *   GPU以外の段を持たないタイトルは全段を使い切った扱いで失敗する。検証が終わったら必ず false へ
@@ -30,7 +25,6 @@ export const DEFAULT_MONTHLY_COST_LIMIT_USD = 50;
 export interface AdminSettings {
   acceptingNewJobs: boolean;
   monthlyCostLimitUsd: number;
-  forceGpuFallbackRegion: boolean;
   skipGpuSteps: boolean;
 }
 
@@ -38,7 +32,6 @@ export interface AdminSettings {
 export interface UpdateAdminSettingsRequest {
   acceptingNewJobs?: boolean;
   monthlyCostLimitUsd?: number;
-  forceGpuFallbackRegion?: boolean;
   skipGpuSteps?: boolean;
 }
 

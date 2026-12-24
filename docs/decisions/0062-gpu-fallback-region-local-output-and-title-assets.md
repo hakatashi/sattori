@@ -1,6 +1,6 @@
 # 0062. GPUフォールバック先（eu-north-1）に出力バケットとタイトル資産のレプリカを置く
 
-- **状態**: 有効
+- **状態**: [`0093`](0093-remove-gpu-fallback-region.md) によって置き換え済み（フォールバック先ごと撤去した）
 - **決定日**: 2026-10-11
 - **対象**: apps/api / infra / packages/shared / worker
 - **関連**: Issue #313、#296、[`0061`](0061-gpu-capacity-fallback-to-eu-north-1.md)、[`docs/reports/2026-10-11-gpu-fallback-eu-north-1-production-e2e.md`](../reports/2026-10-11-gpu-fallback-eu-north-1-production-e2e.md)

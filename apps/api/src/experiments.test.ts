@@ -3,7 +3,7 @@ import { remainingRecordingSteps } from "@sattori/shared";
 import { buildExperimentJob, parseExperimentRequest, toExperimentResult } from "./experiments.js";
 import { createJobRecord } from "./testSupport/jobRecord.js";
 
-const regions = { primary: "eu-south-2", gpuFallback: "eu-north-1" };
+const REGION = "eu-south-2";
 const REPLAY_KEY = "replays/11111111-1111-1111-1111-111111111111.rpy";
 
 function ec2Request(overrides: Record<string, unknown> = {}) {
@@ -24,7 +24,7 @@ function ec2Request(overrides: Record<string, unknown> = {}) {
 
 describe("parseExperimentRequest", () => {
   it("CPUのEC2の段を1段の計画へ変換する", () => {
-    const parsed = parseExperimentRequest(ec2Request({ note: "4xlargeの確認" }), regions);
+    const parsed = parseExperimentRequest(ec2Request({ note: "4xlargeの確認" }), REGION);
     expect(parsed).toMatchObject({
       ok: true,
       source: { replayKey: REPLAY_KEY, game: "th15" },
@@ -46,18 +46,18 @@ describe("parseExperimentRequest", () => {
     const base = ec2Request();
     const ok = parseExperimentRequest(
       { ...base, step: { ...base.step, captureMode: "frameSync", speed: undefined } },
-      regions,
+      REGION,
     );
     expect(ok).toMatchObject({ ok: true, spec: { step: { captureMode: "frameSync", speed: 1 } } });
     const bad = parseExperimentRequest(
       { ...base, step: { ...base.step, captureMode: "frameSync", speed: 2 } },
-      regions,
+      REGION,
     );
     expect(bad.ok).toBe(false);
   });
 
-  it("検証用イメージは一次リージョンのEC2の段でしか使えない", () => {
-    expect(parseExperimentRequest(ec2Request({ workerImageTag: "exp-1" }), regions).ok).toBe(true);
+  it("検証用イメージはEC2の段でしか使えない", () => {
+    expect(parseExperimentRequest(ec2Request({ workerImageTag: "exp-1" }), REGION).ok).toBe(true);
     const home = parseExperimentRequest(
       {
         replayKey: REPLAY_KEY,
@@ -65,64 +65,52 @@ describe("parseExperimentRequest", () => {
         workerImageTag: "exp-1",
         step: { kind: "home", captureMode: "realtime", speed: 1 },
       },
-      regions,
+      REGION,
     );
     expect(home).toMatchObject({ ok: false });
-    const fallback = parseExperimentRequest(
-      ec2Request({
-        workerImageTag: "exp-1",
-        step: {
-          kind: "ec2",
-          platform: "gpu",
-          region: "eu-north-1",
-          instanceTypes: ["g6f.2xlarge"],
-          captureMode: "realtime",
-          speed: 2,
-        },
-      }),
-      regions,
-    );
-    expect(fallback).toMatchObject({ ok: false });
   });
 
   it("シェルに埋め込めないタグ・不正なインスタンスタイプ・未知のGPUタイプを弾く", () => {
-    expect(parseExperimentRequest(ec2Request({ workerImageTag: "a;rm -rf /" }), regions).ok).toBe(false);
+    expect(parseExperimentRequest(ec2Request({ workerImageTag: "a;rm -rf /" }), REGION).ok).toBe(false);
     const base = ec2Request();
     expect(
-      parseExperimentRequest({ ...base, step: { ...base.step, instanceTypes: ["c7i 4xlarge"] } }, regions).ok,
+      parseExperimentRequest({ ...base, step: { ...base.step, instanceTypes: ["c7i 4xlarge"] } }, REGION).ok,
     ).toBe(false);
     expect(
       parseExperimentRequest(
         { ...base, step: { ...base.step, platform: "gpu", instanceTypes: ["g99.huge"] } },
-        regions,
+        REGION,
       ).ok,
     ).toBe(false);
   });
 
-  it("CPUの段はフォールバック先リージョンを指定できない", () => {
+  it("一次リージョン以外は指定できない（Issue #472）", () => {
     const base = ec2Request();
-    expect(parseExperimentRequest({ ...base, step: { ...base.step, region: "eu-north-1" } }, regions).ok).toBe(
-      false,
-    );
+    for (const step of [
+      { ...base.step, region: "eu-north-1" },
+      { ...base.step, platform: "gpu", instanceTypes: ["g6f.2xlarge"], region: "eu-north-1" },
+    ]) {
+      expect(parseExperimentRequest({ ...base, step }, REGION).ok).toBe(false);
+    }
   });
 
   it("リプレイの出どころは sourceJobId か replayKey+game のどちらか一方", () => {
     const { replayKey: _replayKey, game: _game, ...noReplay } = ec2Request();
-    expect(parseExperimentRequest(noReplay, regions).ok).toBe(false);
-    expect(parseExperimentRequest({ ...noReplay, sourceJobId: "job-1" }, regions)).toMatchObject({
+    expect(parseExperimentRequest(noReplay, REGION).ok).toBe(false);
+    expect(parseExperimentRequest({ ...noReplay, sourceJobId: "job-1" }, REGION)).toMatchObject({
       ok: true,
       source: { sourceJobId: "job-1" },
     });
-    expect(parseExperimentRequest({ ...noReplay, sourceJobId: "job-1", game: "th15" }, regions).ok).toBe(false);
-    expect(parseExperimentRequest(ec2Request({ replayKey: "../etc/passwd" }), regions).ok).toBe(false);
+    expect(parseExperimentRequest({ ...noReplay, sourceJobId: "job-1", game: "th15" }, REGION).ok).toBe(false);
+    expect(parseExperimentRequest(ec2Request({ replayKey: "../etc/passwd" }), REGION).ok).toBe(false);
   });
 
   it("GAME_IDS 内の未対応タイトルもオプション不要で許可し、spec に unsupportedGame を記録する（Issue #431）", () => {
     // GAME_IDS 外は弾く
-    expect(parseExperimentRequest(ec2Request({ game: "th99" }), regions).ok).toBe(false);
+    expect(parseExperimentRequest(ec2Request({ game: "th99" }), REGION).ok).toBe(false);
 
     // 未対応タイトルはオプションなしで受け付け、spec に unsupportedGame: true を記録する
-    const unsupported = parseExperimentRequest(ec2Request({ game: "th143" }), regions);
+    const unsupported = parseExperimentRequest(ec2Request({ game: "th143" }), REGION);
     expect(unsupported).toMatchObject({
       ok: true,
       source: { replayKey: REPLAY_KEY, game: "th143" },
@@ -130,7 +118,7 @@ describe("parseExperimentRequest", () => {
     });
 
     // 対応タイトルでは spec.unsupportedGame は立てない
-    const supported = parseExperimentRequest(ec2Request({ game: "th15" }), regions);
+    const supported = parseExperimentRequest(ec2Request({ game: "th15" }), REGION);
     expect(supported.ok).toBe(true);
     if (supported.ok) {
       expect(supported.spec.unsupportedGame).toBeUndefined();
@@ -139,7 +127,7 @@ describe("parseExperimentRequest", () => {
 });
 
 describe("buildExperimentJob", () => {
-  const parsed = parseExperimentRequest(ec2Request(), regions);
+  const parsed = parseExperimentRequest(ec2Request(), REGION);
   if (!parsed.ok) {
     throw new Error(parsed.message);
   }
@@ -168,7 +156,7 @@ describe("buildExperimentJob", () => {
 
 describe("toExperimentResult", () => {
   it("実時間・尺比・推定コストをまとめる", () => {
-    const parsed = parseExperimentRequest(ec2Request({ note: "n" }), regions);
+    const parsed = parseExperimentRequest(ec2Request({ note: "n" }), REGION);
     if (!parsed.ok) {
       throw new Error(parsed.message);
     }

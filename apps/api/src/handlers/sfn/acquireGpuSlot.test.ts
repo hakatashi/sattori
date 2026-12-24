@@ -53,7 +53,7 @@ afterAll(() => {
 const cpuJob: JobRecord = createJobRecord({
   game: "th07",
   status: "queued",
-  capacityExhaustedTargets: ["gpu:eu-south-2", "gpu:eu-north-1"],
+  capacityExhaustedTargets: ["gpu:eu-south-2"],
 });
 const gpuJob: JobRecord = createJobRecord({ game: "th08", status: "queued", jobId: "job-1" });
 
@@ -392,7 +392,6 @@ describe("sfn/acquireGpuSlot handler（Issue #270）", () => {
       expect(fallbackUpdates()).toHaveLength(1);
       expect(fallbackUpdates()[0]?.args[0].input.ExpressionAttributeValues?.[":targets"]).toEqual([
         "gpu:eu-south-2",
-        "gpu:eu-north-1",
       ]);
       // FIFOの基準(gpuQueuedAt)も含めて待機列から完全に外す。
       const removeUpdate = ddbMock

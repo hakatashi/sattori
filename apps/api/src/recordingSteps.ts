@@ -4,24 +4,13 @@ import type { ApiConfig } from "./config.js";
 import { getSettings } from "./settings.js";
 
 /**
- * 管理設定（本番での実機検証用、Issue #296・#316・#317）から、試さない録画の段の判定を作る。
- *
- * - `skipGpuSteps`: GPUの段をすべて除く。
- * - `forceGpuFallbackRegion`: 一次リージョンのGPUの段を除く（フォールバック先から試す）。
+ * 管理設定（本番での実機検証用、Issue #316・#317）から、試さない録画の段の判定を作る。
+ * `skipGpuSteps`ならGPUの段をすべて除く。
  */
 export function recordingStepFilterFor(
-  settings: Pick<AdminSettings, "forceGpuFallbackRegion" | "skipGpuSteps"> | null,
-  primaryRegion: string,
+  settings: Pick<AdminSettings, "skipGpuSteps"> | null,
 ): RecordingStepFilter {
-  return (step) => {
-    if (!settings || !isGpuStep(step)) {
-      return false;
-    }
-    if (settings.skipGpuSteps) {
-      return true;
-    }
-    return settings.forceGpuFallbackRegion && step.kind === "ec2" && step.region === primaryRegion;
-  };
+  return (step) => settings?.skipGpuSteps === true && isGpuStep(step);
 }
 
 /**
@@ -42,15 +31,14 @@ export async function loadRecordingStepFilter(
     );
     return null;
   });
-  if (settings?.skipGpuSteps || settings?.forceGpuFallbackRegion) {
+  if (settings?.skipGpuSteps) {
     console.log(
       JSON.stringify({
         event: "recording_steps_overridden",
         jobId,
         skipGpuSteps: settings.skipGpuSteps,
-        forceGpuFallbackRegion: settings.forceGpuFallbackRegion,
       }),
     );
   }
-  return recordingStepFilterFor(settings, config.ec2.region);
+  return recordingStepFilterFor(settings);
 }

@@ -131,8 +131,7 @@ curl -s "https://sattori.hakatashi.com<パス>" | grep -c "<新GameId等の文�
 ## 5. 直接APIを叩いてジョブを作成する(隠したUIを経由しない)
 
 GPU以外の段(自宅ワーカー・CPU、`packages/shared/src/recordingPlan.ts`)を確かめるには、管理画面の設定
-`skipGpuSteps`を有効にする(GPUの段をすべて飛ばす。Issue #316・#317)。eu-north-1のGPUの段は
-`forceGpuFallbackRegion`。**どちらも検証後に必ず戻すこと。** 録画速度はジョブの作成時に指定できない
+`skipGpuSteps`を有効にする(GPUの段をすべて飛ばす。Issue #316・#317)。**検証後に必ず戻すこと。** 録画速度はジョブの作成時に指定できない
 (段が決める、`docs/decisions/0066`)。
 
 フロントエンドが機能を見せないため、`apps/web`のUIからは新タイトルのジョブを

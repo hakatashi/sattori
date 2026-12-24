@@ -1,6 +1,6 @@
 # infra
 
-AWS CDK（TypeScript）による Sattori のインフラ定義。**3スタック構成**になっている。
+AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック構成**になっている。
 個別リソースの詳細（IAM・SES・管理画面など）は [`docs/`](docs/) 配下に分けてあり、各項からリンクする。
 
 - **`SattoriStack`**（`lib/sattori-stack.ts`、**eu-south-2**固定）: 録画基盤・API・
@@ -10,28 +10,15 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**3スタック
   ため、2026-08-03時点確認）だけを持つ小さな付帯スタック。`SattoriStack`は
   `crossRegionReferences`経由でこの証明書ARNを受け取り、Lambda側は`SES_REGION`
   環境変数でこのリージョンのSESを明示して呼ぶ（`apps/api/src/ses.ts`）。
-- **`SattoriGpuFallbackStack`**（`lib/sattori-gpu-fallback-stack.ts`、**eu-north-1**固定）:
-  GPUワーカーをeu-south-2の容量不足時だけ起動する先（Issue #296）。VPC（g6f.2xlargeを
-  提供する1a/1bのパブリックサブネットのみ・NATなし、サブネットにタグ
-  `sattori:gpuWorkerSubnet=true`）・送信のみのSG・固定名のGPU Launch Template
-  （`sattori-gpu-worker`）・ECRレプリカの受け皿（`sattori-worker-gpu`、`maxImageCount: 2`）に加え、
-  そこで動くワーカー用の出力バケット・タイトル資産のレプリカ・S3 Gateway Endpointを持つ
-  （Issue #313）。DynamoDB・Step Functions・ログ・リプレイは持たない。
 
 > リージョン移設の経緯・SESとACMだけをus-east-1に残す判断・受け入れたトレードオフは
 > [`docs/decisions/0001`](../docs/decisions/0001-region-eu-south-2-ses-us-east-1.md)。
-> GPUだけeu-north-1へ逃がす例外は[`docs/decisions/0061`](../docs/decisions/0061-gpu-capacity-fallback-to-eu-north-1.md)、
-> 出力とタイトル資産もそちらに置く判断は[`0062`](../docs/decisions/0062-gpu-fallback-region-local-output-and-title-assets.md)。
+> 以前あったGPUのフォールバック先スタック（eu-north-1）は撤去した
+> （[`docs/decisions/0093`](../docs/decisions/0093-remove-gpu-fallback-region.md)）。
 
 全スタックは`bin/sattori.ts`から起こし、`pnpm run deploy`（＝`cdk deploy --all`）で
-まとめてデプロイする。順序は`SattoriEdgeStack`・`SattoriGpuFallbackStack`→`SattoriStack`。
+まとめてデプロイする。順序は`SattoriEdgeStack`→`SattoriStack`。
 単体でデプロイしたい場合は `cdk deploy SattoriStack` のようにスタックIDを指定する。
-
-**`SattoriStack`と`SattoriGpuFallbackStack`の間にはCloudFormationの参照を張っていない**
-（参照を張ると循環するため）。Launch Template・インスタンスプロファイル・ECRリポジトリ・
-S3バケットを固定名（`lib/gpu-fallback.ts`）で受け渡す。**フォールバックを本体より先に
-デプロイすること**（`bin/sattori.ts`で`addDependency`済み）。固定名の一覧と順序の理由は
-[`docs/gpu-fallback-stack.md`](docs/gpu-fallback-stack.md)。
 
 ## リソース一覧
 
@@ -119,7 +106,7 @@ S3バケットを固定名（`lib/gpu-fallback.ts`）で受け渡す。**フォ�
   [`docs/decisions/0048`](../docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md)）。
   実験ジョブ（Issue #397）の検証用イメージ置き場として`sattori-worker-experimental`・
   `sattori-worker-experimental-gpu`も持つ（4世代保持・タグ無しは1日で削除。ワーカーのEC2ロールにだけpull権限、
-  自宅ワーカーのロールには付けない。フォールバック先へは複製しない。
+  自宅ワーカーのロールには付けない。
   [`docs/decisions/0075`](../docs/decisions/0075-experiment-jobs-and-experimental-ecr.md)）。本番のリポジトリは
   2世代しか保持しないので、検証用タグを押さないこと。
 - **VPC**: NATなし公開サブネット×最大6AZ（`maxAzs: 6`。実際に作られる数は
@@ -140,20 +127,10 @@ S3バケットを固定名（`lib/gpu-fallback.ts`）で受け渡す。**フォ�
   [`docs/decisions/0002`](../docs/decisions/0002-ec2-launch-at-runtime-not-iac.md)。
   GPU必須のジョブ（th06nc・th15と倍速録画）専用にもう1本`GpuWorkerLaunchTemplate`を持つ
   （`g6f.2xlarge`固定——Issue #288で起動候補を`g6f.2xlarge`だけにした、AMIはSSM動的解決ではなく事前構築したカスタムAMIをコンテキスト値
-  `gpuWorkerAmiIds`（リージョン→AMI IDの対応表。フォールバック先のeu-north-1には
-  `copy-image`した別IDが要る）で固定参照する。**どちらかのリージョンが未設定のままsynthすると
-  例外で失敗する**——`cdk.json`の`context`に設定するか、一時的には
-  `-c 'gpuWorkerAmiIds={"eu-south-2":"ami-…","eu-north-1":"ami-…"}'`で指定すること、
+  `gpuWorkerAmiIds`（リージョン→AMI IDの対応表）で固定参照する。**未設定のままsynthすると例外で失敗する**——`cdk.json`の`context`に設定するか、一時的には
+  `-c 'gpuWorkerAmiIds={"eu-south-2":"ami-…"}'`で指定すること、
   AMI構築手順は`build-gpu-worker-ami` skill、
   [`docs/decisions/0046`](../docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md)）。
-- **GPUのフォールバック先向け**（Issue #296）: 既存の`WorkerRole`に固定名のインスタンス
-  プロファイル`sattori-gpu-worker-remote`を追加で持ち、`WorkerRole`にeu-north-1のECR
-  レプリカのpull権限を足す。ECRはレジストリ単位の複製設定（`WorkerGpuReplication`）で
-  `sattori-worker-gpu`だけをeu-north-1へ複製する。Lambdaには`GPU_FALLBACK_*`の環境変数で
-  固定名を渡す（`apps/api/docs/environment-variables.md`）。
-  `WorkerRole`はフォールバック先の出力バケット・タイトル資産レプリカも読み書きできる（Issue #313）。
-  TitleAssetsBucketの`titles/`はレプリカへS3レプリケーションで複製し、MediaCdnの`eu-north-1/*`は
-  `MediaStripRegionPrefixFn`でプレフィックスを外してフォールバック先の出力バケットから配信する。
 - **Step Functions**: `RecordingStateMachine`（Standard）。開始状態は`AcquireGpuSlot`
   （GPU vCPU容量リース、Issue #270。非GPUジョブは即通過し空きが無ければ
   `WaitForGpuSlot`→自分自身へ戻るループ、待機はリトライ回数を消費しない）→
@@ -243,25 +220,20 @@ COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm run deploy                # ルートの 
 0. （初回のみ）管理画面用トークンをSSMへ手動で作成する（[`docs/admin.md`](docs/admin.md)参照。
    CDKでは作成できないSecureStringのため、忘れると`/admin/*`が403になり続ける。
    `--region eu-south-2`を指定すること）
-0.5. （初回のみ）GPU描画必須タイトル（th06nc等）用カスタムAMIを構築してeu-north-1へ
-   `copy-image`し、`infra/cdk.json`の`context.gpuWorkerAmiIds`へ両リージョンのAMI IDを
-   設定する（`build-gpu-worker-ami` skill）。**未設定のままsynth/deployすると例外で
+0.5. （初回のみ）GPU描画必須タイトル（th06nc等）用カスタムAMIを構築し、
+   `infra/cdk.json`の`context.gpuWorkerAmiIds`へAMI IDを設定する（`build-gpu-worker-ami` skill）。**未設定のままsynth/deployすると例外で
    失敗する**（誤ってCPU系AMIのままGPU系を起動する事故を防ぐための意図的な設計）。
 1. `pnpm build`（`apps/web/dist`が無いと`BucketDeployment`はスキップされる）
-2. `cdk bootstrap`（初回のみ。`SattoriEdgeStack`用にus-east-1、`SattoriGpuFallbackStack`用に
-   eu-north-1でも必要。
-   `cdk bootstrap aws://<account>/us-east-1 aws://<account>/eu-south-2 aws://<account>/eu-north-1`）→
+2. `cdk bootstrap`（初回のみ。`SattoriEdgeStack`用にus-east-1でも必要。
+   `cdk bootstrap aws://<account>/us-east-1 aws://<account>/eu-south-2`）→
    `pnpm run deploy`（`infra`の`deploy`スクリプト＝`cdk deploy --all`を呼び、
-   `SattoriEdgeStack`・`SattoriGpuFallbackStack`→`SattoriStack`の順にデプロイする）
+   `SattoriEdgeStack`→`SattoriStack`の順にデプロイする）
 3. ワーカーイメージをECRへ push（`docker build worker/` → `docker push`。
    ECRリポジトリはeu-south-2側）。**`Launch`のハートビートタイムアウト（Issue #49）を
    追加・変更するデプロイでは、この手順を`cdk deploy`より先に行うこと**
    ——ハートビートを送らない古いイメージが残っていると全ジョブが15分で
    タイムアウトする。th06nc等を変更した場合は`worker/Dockerfile.gpu`から
-   `sattori-worker-gpu`イメージも同様にpushする（`deploy-sattori` skill）。GPUイメージは
-   pushするとECRがeu-north-1へ自動で複製する。**複製は複製設定より後のpushにしか効かない**ため、
-   複製設定を初めて有効にした直後は一度pushし直し、eu-north-1のレプリカのダイジェストが
-   原本と一致するのを確かめること
+   `sattori-worker-gpu`イメージも同様にpushする（`deploy-sattori` skill）。
 4. ACM証明書のDNS検証用CNAME・SESのDKIM用CNAME・MAIL FROM用MX/TXT
    （`SesMailFromMxRecord`・`SesMailFromSpfRecord`）を、`cdk deploy`完了後の
    `SattoriEdgeStack`のCfnOutputを確認して外部DNSへ手動追加する

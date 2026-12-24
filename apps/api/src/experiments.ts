@@ -56,11 +56,11 @@ function fail(message: string): ParsedExperimentRequest {
  *   ただし**実在しない形・シェルに埋め込めない値・起動できない組み合わせ**は弾く。
  * - GPUの段のインスタンスタイプは`GPU_INSTANCE_TYPE_VCPUS`（GPU vCPUリースの会計）に載っているものだけ。
  *   新しいGPUタイプを試すときは、先にそこへ足す。
- * - 検証用イメージ（`workerImageTag`）は、一次リージョンのEC2の段でだけ使える（`docs/decisions/0075`）。
+ * - 検証用イメージ（`workerImageTag`）は、EC2の段でだけ使える（`docs/decisions/0075`）。
  */
 export function parseExperimentRequest(
   body: unknown,
-  regions: { primary: string; gpuFallback: string | null },
+  primaryRegion: string,
 ): ParsedExperimentRequest {
   if (typeof body !== "object" || body === null) {
     return fail("リクエストボディが不正です");
@@ -125,17 +125,8 @@ export function parseExperimentRequest(
     if (stepReq.platform !== "cpu" && stepReq.platform !== "gpu") {
       return fail("step.platform は cpu か gpu です");
     }
-    const allowedRegions =
-      stepReq.platform === "gpu"
-        ? [regions.primary, ...(regions.gpuFallback ? [regions.gpuFallback] : [])]
-        : [regions.primary];
-    if (typeof stepReq.region !== "string" || !allowedRegions.includes(stepReq.region)) {
-      return fail(`step.region は ${allowedRegions.join("・")} のいずれかです（${stepReq.platform}）`);
-    }
-    if (workerImageTag !== undefined && stepReq.region !== regions.primary) {
-      return fail(
-        `検証用イメージは一次リージョン（${regions.primary}）でしか使えません（フォールバック先へは複製しません）`,
-      );
+    if (stepReq.region !== primaryRegion) {
+      return fail(`step.region は ${primaryRegion} だけです`);
     }
     const types = stepReq.instanceTypes;
     if (

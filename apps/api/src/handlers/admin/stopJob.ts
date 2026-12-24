@@ -174,8 +174,8 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   // ことがある）。既に終了済みのインスタンスへの`TerminateInstances`は冪等な
   // 空振りで済むので、対象を広めに取ることのコストは無い。
   const instancesAfterStop = await lookupLiveInstances();
-  // インスタンスID→リージョン（Issue #296。GPUジョブはフォールバック先リージョンで
-  // 動いていることがあり、リージョンを取り違えるとterminateが空振りする）。
+  // インスタンスID→リージョン。リージョンを取り違えるとterminateが空振りするので、
+  // 記録がある場合はそのリージョンを使う。
   const instanceIds = new Map<string, string | undefined>();
   if (job.instanceId) {
     instanceIds.set(job.instanceId, job.workerRegion);

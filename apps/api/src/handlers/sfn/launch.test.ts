@@ -4,7 +4,6 @@ import {
   type CreateFleetCommandInput,
   CreateLaunchTemplateVersionCommand,
   DescribeSpotPriceHistoryCommand,
-  DescribeSubnetsCommand,
   EC2Client,
 } from "@aws-sdk/client-ec2";
 import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client-dynamodb";
@@ -59,7 +58,7 @@ afterAll(() => {
 });
 
 /** th07のGPUの段（Issue #317）。CPU経路のテストではこれを使い切った状態から始める。 */
-const GPU_STEPS = ["gpu:eu-south-2", "gpu:eu-north-1"];
+const GPU_STEPS = ["gpu:eu-south-2"];
 
 /** GPUの段を使い切ったth07のジョブ（次は自宅ワーカー→CPUの段）。 */
 const job: JobRecord = createJobRecord({
@@ -459,51 +458,6 @@ describe("sfn/launch handler（GPU vCPU容量リース、Issue #270）", () => {
     expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
-  it("管理設定forceGpuFallbackRegionならフォールバック先で起動しworkerRegionを記録する（Issue #296）", async () => {
-    vi.stubEnv("GPU_FALLBACK_REGION", "eu-north-1");
-    vi.stubEnv("GPU_FALLBACK_LAUNCH_TEMPLATE_NAME", "sattori-gpu-worker");
-    vi.stubEnv("GPU_FALLBACK_SUBNET_TAG_KEY", "sattori:gpuWorkerSubnet");
-    vi.stubEnv(
-      "GPU_FALLBACK_WORKER_GPU_IMAGE",
-      "123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-    );
-    vi.stubEnv("GPU_FALLBACK_OUTPUT_BUCKET", "sattori-output-123456789012-eu-north-1");
-    vi.stubEnv("GPU_FALLBACK_TITLE_ASSETS_BUCKET", "sattori-title-assets-123456789012-eu-north-1");
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: gpuJob });
-    ddbMock
-      .on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE })
-      .resolves({ Item: gpuLeaseItem(8) });
-    ddbMock
-      .on(GetCommand, { TableName: REQUIRED_ENV.SETTINGS_TABLE })
-      .resolves({ Item: { settingKey: "global", forceGpuFallbackRegion: true } });
-    ddbMock.on(UpdateCommand).resolves({});
-    ec2Mock
-      .on(CreateLaunchTemplateVersionCommand)
-      .resolves({ LaunchTemplateVersion: { VersionNumber: 2 } });
-    ec2Mock.on(DescribeSubnetsCommand).resolves({ Subnets: [{ SubnetId: "subnet-north-b" }] });
-    const fleetRegions: string[] = [];
-    ec2Mock.on(CreateFleetCommand).callsFake(async (_input, getClient) => {
-      fleetRegions.push(await getClient().config.region());
-      return {
-        Instances: [
-          { InstanceIds: ["i-gpu"], InstanceType: "g6f.2xlarge", AvailabilityZone: "eu-north-1b" },
-        ],
-      };
-    });
-    ec2Mock.on(DescribeSpotPriceHistoryCommand).resolves({ SpotPriceHistory: [] });
-
-    const { handler } = await import("./launch.js");
-    await handler({ jobId: "job-1", attempt: 1, taskToken: "token-xyz" });
-
-    expect(fleetRegions).toEqual(["eu-north-1"]);
-    const instanceUpdate = ddbMock
-      .commandCalls(UpdateCommand)
-      .find((call) => call.args[0].input.UpdateExpression?.includes("workerRegion"));
-    expect(instanceUpdate?.args[0].input.ExpressionAttributeValues?.[":r"]).toBe("eu-north-1");
-    logSpy.mockRestore();
-  });
-
   it("GPUジョブなのにリースが見つからなければ例外を投げる(Launchのcatchへ委ねる)", async () => {
     ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: gpuJob });
     ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
@@ -647,8 +601,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317）", () => {
     await handler({ jobId: "job-1", attempt: 1, taskToken: "token-xyz" });
 
     const fleets = ec2Mock.commandCalls(CreateFleetCommand);
-    // フォールバック先リージョンが未設定の環境なので`gpu:eu-north-1`は解決できず飛ばす。
-    // 自宅ワーカーも動いていないので、GPU→CPUの2回。
+    // 自宅ワーカーは動いていないので、GPU→CPUの2回。
     expect(fleets).toHaveLength(2);
     expect(fleets[1]?.args[0].input.LaunchTemplateConfigs?.[0]?.LaunchTemplateSpecification?.LaunchTemplateId).toBe(
       "lt-xxxx",
@@ -712,7 +665,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317）", () => {
   });
 
   it("全段が前の試行で記録済みなら1回もCreateFleetせずに失敗させる", async () => {
-    mockJobStore(freshJob({ game: "th08", capacityExhaustedTargets: ["gpu:eu-south-2", "gpu:eu-north-1", "home", "cpu:eu-south-2"] }));
+    mockJobStore(freshJob({ game: "th08", capacityExhaustedTargets: ["gpu:eu-south-2", "home", "cpu:eu-south-2"] }));
 
     const { handler } = await import("./launch.js");
     await expect(handler({ jobId: "job-1", attempt: 3, taskToken: "token-xyz" })).rejects.toThrow(/使い切りました/);

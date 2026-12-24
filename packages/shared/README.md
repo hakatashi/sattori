@@ -105,7 +105,7 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
   任意で`maxEstimatedDurationSeconds`（推定尺がこれを超えるジョブはその段を飛ばす）・`estimatedRealtimeFactor`
   （フロントのETA用）。[`0073`](../../docs/decisions/0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)。
 - 配列の制約: 段の`id`は一意（既存の`capacityExhaustedTargets`と互換に保つ）、
-  リージョンは一次リージョンかGPUのフォールバック先（GPUのみ）。`recordingPlan.test.ts`が守る。
+  リージョンは一次リージョンのみ。`recordingPlan.test.ts`が守る。
   GPUの段は先頭にも最後にも置ける。
 - `currentRecordingStep(job, excluded?)`: 使い切った段（`capacityExhaustedTargets`）・除外条件の段・推定尺が
   上限を超える段を除いた最初の段。`nextEc2Step()`: そこから自宅の段を飛ばした次のEC2の段（GPUリースの判定に使う）。

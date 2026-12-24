@@ -219,10 +219,9 @@ export interface JobRecord {
    */
   spotPricePerHour: number | null;
   /**
-   * EC2ワーカーを起動したAWSリージョン（例: `eu-south-2`、Issue #296）。GPUジョブは
-   * 一次リージョンで容量不足になったときだけ`eu-north-1`へフォールバック起動する
-   * （`apps/api/src/ec2.ts`、`docs/decisions/0061`）ため、`instanceId`だけでは
-   * どのリージョンのインスタンスか判別できない。terminate・コンソール出力の取得・
+   * EC2ワーカーを起動したAWSリージョン（Issue #296）。今は常に`eu-south-2`だが、2026-10〜11月の
+   * GPUジョブには一次リージョンの容量不足で`eu-north-1`へフォールバック起動したものがある
+   * （撤去済み、`docs/decisions/0093`）。terminate・管理画面の表示・
    * リージョン間転送料のコスト推定（`cost.ts`）が使う。`instanceId`と同じく
    * 試行ごとに上書きする（＝最後の試行のリージョン）。
    *
@@ -257,8 +256,8 @@ export interface JobRecord {
   titleAssetsBytes?: number;
   /**
    * `titleAssetsBytes`をダウンロードしたタイトル資産バケットのリージョン（Issue #313）。
-   * GPUの容量不足フォールバック先で動いたワーカーは、そのリージョンのレプリカから読む
-   * （`docs/decisions/0062`）。ワーカーが`titleAssetsBytes`と同じ更新で書く。
+   * 今は常に一次リージョン。撤去したeu-north-1のフォールバック先（`docs/decisions/0093`）で動いた
+   * 過去のジョブだけ別の値を持ちうる。ワーカーが`titleAssetsBytes`と同じ更新で書く。
    * リージョン間転送料の推定（`cost.ts`）にだけ使い、属性が無ければ一次リージョン扱い。
    */
   titleAssetsRegion?: string;
@@ -270,13 +269,10 @@ export interface JobRecord {
   rawCheckpointBytes?: number;
   /**
    * `outputPath`・`outputPath720p`・`posterImagePath`・`previewImagePath`が指すオブジェクトを
-   * 置いた出力バケットのリージョン（Issue #313、`docs/decisions/0062`）。ワーカーは自分が
-   * 動くリージョンの出力バケットへ書くため、GPUの容量不足フォールバック（eu-north-1）で
-   * 動いたジョブの出力はeu-north-1のバケットにある。ワーカーがパスを書く更新と**同じ
-   * UpdateItem**で書く（`worker/status.py`）ので、パスとリージョンが食い違う瞬間は無い。
-   *
-   * 配信URL（`apps/api/src/downloads.ts`がCloudFrontのパスへ`/<region>/`を前置する）と、
-   * リトライ時のチェックポイントの在りか（`workerEnv.ts`の`CHECKPOINT_BUCKET`）の判断に使う。
+   * 置いた出力バケットのリージョン（Issue #313）。ワーカーがパスを書く更新と**同じUpdateItem**で
+   * 書く（`worker/status.py`）。今は常に一次リージョンで、配信URLの組み立てには使わない（撤去した
+   * eu-north-1の出力バケットにあったものは保持期間を過ぎて消えている、`docs/decisions/0093`）。
+   * 過去のジョブのリージョン間転送料の推定（`cost.ts`）にだけ使う。
    * 属性が無い（旧ジョブ・まだパスを書いていないジョブ）なら一次リージョン扱い。
    */
   outputRegion?: string;

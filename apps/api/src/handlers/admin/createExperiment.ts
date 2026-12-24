@@ -26,10 +26,7 @@ const sfn = new SFNClient({});
  */
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const config = loadConfig();
-  const parsed = parseExperimentRequest(parseBody<unknown>(event), {
-    primary: config.ec2.region,
-    gpuFallback: config.ec2.gpuFallback?.region ?? null,
-  });
+  const parsed = parseExperimentRequest(parseBody<unknown>(event), config.ec2.region);
   if (!parsed.ok) {
     return error(400, "invalid_request", parsed.message);
   }

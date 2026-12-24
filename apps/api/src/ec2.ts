@@ -7,22 +7,20 @@ import {
   DescribeInstancesCommand,
   type DescribeInstancesCommandOutput,
   DescribeSpotPriceHistoryCommand,
-  DescribeSubnetsCommand,
   EC2Client,
   type _InstanceType as InstanceType,
   TerminateInstancesCommand,
 } from "@aws-sdk/client-ec2";
 import type { Ec2RecordingStep, ExperimentSpec, JobRecord } from "@sattori/shared";
 import { vcpusForInstanceType } from "@sattori/shared";
-import type { ApiConfig, GpuFallbackConfig } from "./config.js";
-import { workerRegions } from "./config.js";
+import type { ApiConfig } from "./config.js";
+import { workerRegion } from "./config.js";
 import { buildWorkerEnv } from "./workerEnv.js";
 
 /**
- * リージョン別のEC2クライアント（Issue #296）。GPUジョブは容量不足時に
- * フォールバック先リージョン（`eu-north-1`）で起動するため、EC2のAPIは常に
- * 「どのリージョンに対して呼ぶか」を明示する。`region`省略時はLambda自身の
- * リージョン（一次リージョン）。
+ * リージョン別のEC2クライアント。起動は一次リージョンだけだが、ジョブレコードには起動した
+ * リージョン（`JobRecord.workerRegion`）が残っており、terminateはそのリージョンへ送る。
+ * `region`省略時はLambda自身のリージョン（一次リージョン）。
  */
 const ec2Clients = new Map<string, EC2Client>();
 
@@ -39,8 +37,8 @@ function ec2ClientFor(region?: string): EC2Client {
 /**
  * Spot在庫そのものの枯渇を表す`CreateFleet`のエラーコード（Issue #296）。段の容量不足の判定と、
  * 次の段へ進むかの判定に使う。`VcpuLimitExceeded`/`MaxSpotInstanceCountExceeded`
- * （クォータ超過）は一次リージョンの台帳（`gpuSlots.ts`）とAWS側の実使用量のずれが原因で、
- * 他のリージョンへ逃がしても解消しないため含めない。
+ * （クォータ超過）は台帳（`gpuSlots.ts`）とAWS側の実使用量のずれが原因で、在庫の枯渇ではないため
+ * 含めない。
  */
 export const SPOT_CAPACITY_ERROR_CODES = [
   "InsufficientInstanceCapacity",
@@ -145,20 +143,16 @@ export function buildUserData(
   config: ApiConfig,
   job: JobRecord,
   taskToken: string,
-  options: { workerImage?: string; region?: string; gpu?: boolean } = {},
+  options: { workerImage?: string; gpu?: boolean } = {},
 ): string {
   // GPUの段（`recordingPlan.ts`）は別ECRイメージ（`worker-gpu`）・GPU用カスタムAMI
   // （Launch Templateはこの関数の外、`launchTierFor()`側で分岐する）を使う。AMIにNVIDIA
   // GRIDドライバ・nvidia-container-toolkitを事前導入済みのため、`docker run`にGPUを渡す
   // `--gpus all`を追加するだけでよい（`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`）。
   const isGpuJob = options.gpu ?? false;
-  // フォールバック先リージョン（Issue #296）で起動する場合は、そのリージョンのECR
-  // レプリカのイメージを呼び出し側が渡す。ECRのログイン先はイメージのレジストリから
-  // 導く——**`AWS_DEFAULT_REGION`・awslogs・Step Functions通知は一次リージョンの
-  // ままにする**（データ面はすべて一次リージョンにあり、taskTokenもリージョン固有）。
+  // 実験ジョブの検証用イメージは呼び出し側が渡す。
   const workerImage = options.workerImage ?? (isGpuJob ? config.workerGpuImage : config.workerImage);
   const registry = workerImage.split("/")[0] ?? "";
-  const ecrRegion = ecrRegionOf(registry) ?? config.ec2.region;
 
   // 環境変数の中身は自宅ワーカー（Issue #49）と共有する（`workerEnv.ts`）。
   // taskToken だけはスクリプト冒頭で $TASK_TOKEN に格納済み（bootstrap 失敗時の
@@ -169,8 +163,6 @@ export function buildUserData(
   const envFlags = Object.entries(
     buildWorkerEnv(config, job, taskToken, {
       spotInterruptionWatch: true,
-      // 出力・タイトル資産はワーカーと同じリージョンのバケットを使う（Issue #313）。
-      dataRegion: options.region ?? config.ec2.region,
       gpuWorker: isGpuJob,
     }),
   ).map(([key, value]) =>
@@ -277,7 +269,7 @@ command -v aws >/dev/null 2>&1 || dnf install -y awscli >/dev/null 2>&1 || dnf i
 
 login_ok=0
 for attempt in 1 2 3; do
-  if aws ecr get-login-password --region ${ecrRegion} | docker login --username AWS --password-stdin ${registry}; then
+  if aws ecr get-login-password --region ${config.ec2.region} | docker login --username AWS --password-stdin ${registry}; then
     login_ok=1
     break
   fi
@@ -314,19 +306,10 @@ docker run ${dockerRunFlags} \\
   return Buffer.from(script, "utf-8").toString("base64");
 }
 
-/**
- * ECRのレジストリホスト名（`<account>.dkr.ecr.<region>.amazonaws.com`）からリージョンを
- * 取り出す。形式が違えば null（呼び出し側が一次リージョンへ縮退する）。
- */
-export function ecrRegionOf(registry: string): string | null {
-  const match = /^\d+\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com$/.exec(registry);
-  return match?.[1] ?? null;
-}
-
 /** `launchRecordingInstance` が実際に確保できたインスタンスの情報。 */
 export interface LaunchedInstance {
   instanceId: string;
-  /** インスタンスを起動したリージョン（Issue #296）。 */
+  /** インスタンスを起動したリージョン。 */
   region: string;
   /** `CreateFleet` レスポンスに含まれなかった場合は null。 */
   instanceType: string | null;
@@ -397,9 +380,8 @@ export interface LaunchTier {
   id: string;
   region: string;
   gpu: boolean;
-  launchTemplate: { LaunchTemplateId: string } | { LaunchTemplateName: string };
-  /** 前の段で確保できれば要らない問い合わせなので、試す直前に解決する。 */
-  resolveSubnetIds: () => Promise<string[]>;
+  launchTemplateId: string;
+  subnetIds: string[];
   /** 省略時は`buildUserData()`の既定（一次リージョンのECR）。 */
   workerImage: string | undefined;
   candidateInstanceTypes: InstanceType[];
@@ -411,9 +393,9 @@ export function experimentalWorkerImage(config: ApiConfig, gpu: boolean, tag: st
 }
 
 /**
- * 段をLaunch Template・サブネット・ワーカーイメージへ解決する。一次リージョンならCPU/GPUの
- * Launch Template、GPUのフォールバック先リージョンならそちらのGPU Launch Template（Issue #296）。
- * それ以外（フォールバック先が未設定の環境を含む）は起動できないので null。
+ * 段をLaunch Template・サブネット・ワーカーイメージへ解決する。Launch Template・AMIは一次
+ * リージョンにしか無いので、それ以外のリージョンの段（撤去したeu-north-1を指定した過去の実験ジョブの
+ * 再実行など、`docs/decisions/0093`）は起動できず null。
  */
 export function launchTierFor(
   config: ApiConfig,
@@ -425,64 +407,18 @@ export function launchTierFor(
   const experimentalImage = experiment?.workerImageTag
     ? experimentalWorkerImage(config, gpu, experiment.workerImageTag)
     : undefined;
-  const candidateInstanceTypes = getCandidateInstanceTypes(step, constraints);
-  if (step.region === config.ec2.region) {
-    return {
-      id: step.id,
-      region: step.region,
-      gpu,
-      launchTemplate: {
-        LaunchTemplateId: gpu ? config.ec2.gpuLaunchTemplateId : config.ec2.launchTemplateId,
-      },
-      resolveSubnetIds: async () => config.ec2.subnetIds,
-      workerImage: experimentalImage,
-      candidateInstanceTypes,
-    };
+  if (step.region !== config.ec2.region) {
+    return null;
   }
-  const fallback = config.ec2.gpuFallback;
-  // 検証用イメージは一次リージョンにしか無い（フォールバック先へは複製しない、`docs/decisions/0075`）。
-  if (gpu && fallback !== null && step.region === fallback.region && experimentalImage === undefined) {
-    return {
-      id: step.id,
-      region: step.region,
-      gpu,
-      launchTemplate: { LaunchTemplateName: fallback.launchTemplateName },
-      resolveSubnetIds: () => resolveFallbackSubnetIds(fallback),
-      workerImage: fallback.workerGpuImage,
-      candidateInstanceTypes,
-    };
-  }
-  return null;
-}
-
-/**
- * フォールバック先のサブネットID（Lambdaのコンテナ内でキャッシュする）。
- * 本体スタックとフォールバックスタックの間でクロスリージョン参照を張らない
- * （`infra/README.md`）ため、CDKの出力ではなくタグで実行時に引く。
- */
-const fallbackSubnetCache = new Map<string, string[]>();
-
-async function resolveFallbackSubnetIds(fallback: GpuFallbackConfig): Promise<string[]> {
-  const cached = fallbackSubnetCache.get(fallback.region);
-  if (cached) {
-    return cached;
-  }
-  const result = await ec2ClientFor(fallback.region).send(
-    new DescribeSubnetsCommand({
-      Filters: [{ Name: `tag:${fallback.subnetTagKey}`, Values: ["true"] }],
-    }),
-  );
-  const subnetIds = (result.Subnets ?? [])
-    .map((subnet) => subnet.SubnetId)
-    .filter((subnetId): subnetId is string => subnetId !== undefined)
-    .sort();
-  if (subnetIds.length === 0) {
-    throw new Error(
-      `フォールバック先(${fallback.region})にタグ ${fallback.subnetTagKey} の付いたサブネットがありません`,
-    );
-  }
-  fallbackSubnetCache.set(fallback.region, subnetIds);
-  return subnetIds;
+  return {
+    id: step.id,
+    region: step.region,
+    gpu,
+    launchTemplateId: gpu ? config.ec2.gpuLaunchTemplateId : config.ec2.launchTemplateId,
+    subnetIds: config.ec2.subnetIds,
+    workerImage: experimentalImage,
+    candidateInstanceTypes: getCandidateInstanceTypes(step, constraints),
+  };
 }
 
 /**
@@ -530,8 +466,7 @@ export function isTierCapacityExhausted(
  *
  * 1台も確保できなければ`FleetLaunchError`を投げる。段の全サブネット・全候補がSpot在庫の枯渇で
  * 失敗したら`capacityExhausted`が立ち、呼び出し側（`handlers/sfn/launch.ts`）がその段を
- * 使い切ったものとして次の段へ進む（Issue #315、`docs/decisions/0063`）。価格では振り分けない
- * （`docs/decisions/0061`）。
+ * 使い切ったものとして次の段へ進む（Issue #315、`docs/decisions/0063`）。
  *
  * 作ったLaunch Templateバージョンは結果によらず
  * 消す。UserDataの中身は`CreateFleet`の時点でインスタンスへ渡っており、1テンプレートあたり
@@ -543,19 +478,17 @@ export async function launchRecordingInstance(
   taskToken: string,
   target: LaunchTier,
 ): Promise<LaunchedInstance> {
-  const { candidateInstanceTypes } = target;
-  const subnetIds = await target.resolveSubnetIds();
+  const { candidateInstanceTypes, subnetIds } = target;
   const ec2 = ec2ClientFor(target.region);
   const userData = buildUserData(config, job, taskToken, {
     workerImage: target.workerImage,
-    region: target.region,
     gpu: target.gpu,
   });
   const isGpuJob = target.gpu;
 
   const version = await ec2.send(
     new CreateLaunchTemplateVersionCommand({
-      ...target.launchTemplate,
+      LaunchTemplateId: target.launchTemplateId,
       // "$Default"ではなく"$Latest"を使う。CDKの`CfnLaunchTemplate`はAMI・SG等の
       // プロパティ変更のたびに新しいバージョンを作るが、そのバージョンを
       // `DefaultVersionNumber`へ自動的には昇格しない(`ModifyLaunchTemplate`の
@@ -582,7 +515,7 @@ export async function launchRecordingInstance(
         LaunchTemplateConfigs: [
           {
             LaunchTemplateSpecification: {
-              ...target.launchTemplate,
+              LaunchTemplateId: target.launchTemplateId,
               Version: String(versionNumber),
             },
             Overrides: subnetIds.flatMap((subnetId) =>
@@ -669,7 +602,7 @@ async function deleteLaunchTemplateVersion(
   try {
     const result = await ec2ClientFor(target.region).send(
       new DeleteLaunchTemplateVersionsCommand({
-        ...target.launchTemplate,
+        LaunchTemplateId: target.launchTemplateId,
         Versions: [String(versionNumber)],
       }),
     );
@@ -698,7 +631,7 @@ async function deleteLaunchTemplateVersion(
  * terminate する。既に終了済み・存在しない場合も冪等に成功扱いとする
  * （リトライの度に毎回呼ばれるため）。
  *
- * `region`はインスタンスのあるリージョン（Issue #296）。省略時は一次リージョン。
+ * `region`はインスタンスのあるリージョン。省略時は一次リージョン。
  * 別リージョンのインスタンスIDを渡すと`InvalidInstanceID.NotFound`で空振りする
  * （＝終了できないまま成功扱いになる）ため、`JobRecord.workerRegion`や
  * `findJobInstances()`の結果のリージョンを必ず渡すこと。
@@ -725,33 +658,26 @@ export async function terminateInstance(instanceId: string, region?: string): Pr
  * Lambda呼び出しをキャンセルしないため、`StopExecution`後も`CreateFleet`は完了しうる）。
  * タグはインスタンス作成時に`TagSpecifications`で付くのでDynamoDBへの書き込みを
  * 待たずに発見でき、Step Functionsのリトライで複数台が孤児化した場合もまとめて拾える。
- *
- * GPUジョブはフォールバック先リージョンでも起動しうる（Issue #296）ため、
- * **ワーカーを起動しうる全リージョン**（`workerRegions()`）を探す。
  */
 export async function findJobInstances(jobId: string): Promise<RegionalInstance[]> {
-  const perRegion = await Promise.all(
-    workerRegions().map(async (region) => {
-      const result = await ec2ClientFor(region).send(
-        new DescribeInstancesCommand({
-          Filters: [
-            { Name: `tag:${JOB_ID_TAG_KEY}`, Values: [jobId] },
-            { Name: "instance-state-name", Values: LIVE_INSTANCE_STATES },
-          ],
-        }),
-      );
-      return (result.Reservations ?? []).flatMap((reservation) =>
-        (reservation.Instances ?? [])
-          .map((instance) => instance.InstanceId)
-          .filter((instanceId): instanceId is string => instanceId !== undefined)
-          .map((instanceId) => ({ instanceId, region })),
-      );
+  const region = workerRegion();
+  const result = await ec2ClientFor(region).send(
+    new DescribeInstancesCommand({
+      Filters: [
+        { Name: `tag:${JOB_ID_TAG_KEY}`, Values: [jobId] },
+        { Name: "instance-state-name", Values: LIVE_INSTANCE_STATES },
+      ],
     }),
   );
-  return perRegion.flat();
+  return (result.Reservations ?? []).flatMap((reservation) =>
+    (reservation.Instances ?? [])
+      .map((instance) => instance.InstanceId)
+      .filter((instanceId): instanceId is string => instanceId !== undefined)
+      .map((instanceId) => ({ instanceId, region })),
+  );
 }
 
-/** リージョン付きのインスタンスID（Issue #296）。 */
+/** リージョン付きのインスタンスID。 */
 export interface RegionalInstance {
   instanceId: string;
   region: string;
@@ -760,7 +686,7 @@ export interface RegionalInstance {
 /** タグ(`sattori:jobId`)から見つけた、まだ生きている録画インスタンス1台ぶんの情報。 */
 export interface TaggedInstance {
   instanceId: string;
-  /** インスタンスのあるリージョン（Issue #296）。 */
+  /** インスタンスのあるリージョン。 */
   region: string;
   /** タグに書かれたジョブID。 */
   jobId: string;
@@ -789,13 +715,7 @@ export interface TaggedInstance {
  * 向きを逆にすることが要点。
  */
 export async function listTaggedInstances(): Promise<TaggedInstance[]> {
-  // GPUのフォールバック先リージョン（Issue #296）も走査する。1リージョンの列挙失敗は
-  // 例外のまま上げる（掃除役が「何も見えていないのに正常終了」しないように）。
-  const perRegion = await Promise.all(workerRegions().map(listTaggedInstancesIn));
-  return perRegion.flat();
-}
-
-async function listTaggedInstancesIn(region: string): Promise<TaggedInstance[]> {
+  const region = workerRegion();
   const instances: TaggedInstance[] = [];
   let nextToken: string | undefined;
   do {

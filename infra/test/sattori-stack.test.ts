@@ -187,68 +187,15 @@ describe("SattoriStack", () => {
     });
   });
 
-  it("MediaCdnは/eu-north-1/*をフォールバック先の出力バケットから配信する(Issue #313)", () => {
-    template.hasResourceProperties("AWS::CloudFront::Distribution", {
-      DistributionConfig: Match.objectLike({
-        Comment: "Sattori 録画動画配信",
-        Origins: Match.arrayWith([
-          Match.objectLike({
-            DomainName: "sattori-output-123456789012-eu-north-1.s3.eu-north-1.amazonaws.com",
-          }),
-        ]),
-        CacheBehaviors: [
-          Match.objectLike({
-            PathPattern: "eu-north-1/*",
-            FunctionAssociations: [Match.objectLike({ EventType: "viewer-request" })],
-          }),
-        ],
-      }),
-    });
-    const codes = Object.values(template.findResources("AWS::CloudFront::Function")).map(
-      (fn) => (fn.Properties as { FunctionCode: string }).FunctionCode,
-    );
-    const strip = codes.find((code) => code.includes("/eu-north-1/"));
-    expect(strip).toBeDefined();
-    // 関数本体を実際に評価して、プレフィックスだけが外れることを確かめる。
-    const handler = new Function(`${strip}; return handler;`)() as (event: {
-      request: { uri: string };
-    }) => { uri: string };
-    expect(handler({ request: { uri: "/eu-north-1/videos/job-1_720p.mp4" } }).uri).toBe(
-      "/videos/job-1_720p.mp4",
-    );
-    expect(handler({ request: { uri: "/videos/job-1.mp4" } }).uri).toBe("/videos/job-1.mp4");
-  });
-
-  it("タイトル資産をフォールバック先のレプリカへS3レプリケーションで複製する(Issue #313)", () => {
-    template.hasResourceProperties("AWS::S3::Bucket", {
-      VersioningConfiguration: { Status: "Enabled" },
-      ReplicationConfiguration: Match.objectLike({
-        Rules: [
-          Match.objectLike({
-            Status: "Enabled",
-            Filter: { Prefix: "titles/" },
-            Destination: {
-              Bucket: Match.objectLike({
-                "Fn::Join": Match.arrayWith([
-                  Match.arrayWith([":s3:::sattori-title-assets-123456789012-eu-north-1"]),
-                ]),
-              }),
-            },
-          }),
-        ],
-      }),
-    });
-  });
-
-  it("Lambdaにフォールバック先の出力バケット・タイトル資産レプリカの名前を渡す(Issue #313)", () => {
-    template.hasResourceProperties("AWS::Lambda::Function", {
-      Environment: {
-        Variables: Match.objectLike({
-          GPU_FALLBACK_OUTPUT_BUCKET: "sattori-output-123456789012-eu-north-1",
-          GPU_FALLBACK_TITLE_ASSETS_BUCKET: "sattori-title-assets-123456789012-eu-north-1",
-        }),
-      },
-    });
+  it("eu-north-1のフォールバック先へのリソース・参照を持たない(Issue #472)", () => {
+    template.resourceCountIs("AWS::ECR::ReplicationConfiguration", 0);
+    template.resourceCountIs("AWS::IAM::InstanceProfile", 1);
+    for (const bucket of Object.values(template.findResources("AWS::S3::Bucket"))) {
+      expect(bucket.Properties?.ReplicationConfiguration).toBeUndefined();
+    }
+    const json = JSON.stringify(template.toJSON());
+    expect(json).not.toContain("eu-north-1");
+    expect(json).not.toContain("GPU_FALLBACK_");
   });
 
   it("HTTP API が定義されている", () => {
@@ -419,54 +366,6 @@ describe("SattoriStack", () => {
           opsAlertEmail: "ops@example.com",
         }),
     ).toThrow(/gpuWorkerAmiIds/);
-  });
-
-  it("GPUフォールバック先(Issue #296)向けに固定名のインスタンスプロファイルを追加で作る", () => {
-    template.hasResourceProperties("AWS::IAM::InstanceProfile", {
-      InstanceProfileName: "sattori-gpu-worker-remote",
-    });
-    // 既存のプロファイル(名前なし)も残る＝置き換えではなく追加。
-    expect(Object.keys(template.findResources("AWS::IAM::InstanceProfile"))).toHaveLength(2);
-  });
-
-  it("GPUイメージだけをフォールバック先リージョンへ複製する(Issue #296)", () => {
-    template.hasResourceProperties("AWS::ECR::ReplicationConfiguration", {
-      ReplicationConfiguration: {
-        Rules: [
-          {
-            Destinations: [{ Region: "eu-north-1", RegistryId: "123456789012" }],
-            RepositoryFilters: [{ Filter: "sattori-worker-gpu", FilterType: "PREFIX_MATCH" }],
-          },
-        ],
-      },
-    });
-  });
-
-  it("ワーカーロールはフォールバック先のECRレプリカからpullできる(Issue #296)", () => {
-    template.hasResourceProperties("AWS::IAM::Policy", {
-      PolicyDocument: {
-        Statement: Match.arrayWith([
-          Match.objectLike({
-            Action: Match.arrayWith(["ecr:BatchGetImage"]),
-            Resource: "arn:aws:ecr:eu-north-1:123456789012:repository/sattori-worker-gpu",
-          }),
-        ]),
-      },
-    });
-  });
-
-  it("Lambdaへフォールバック先の固定名を環境変数で渡す(Issue #296)", () => {
-    template.hasResourceProperties("AWS::Lambda::Function", {
-      Environment: {
-        Variables: Match.objectLike({
-          GPU_FALLBACK_REGION: "eu-north-1",
-          GPU_FALLBACK_LAUNCH_TEMPLATE_NAME: "sattori-gpu-worker",
-          GPU_FALLBACK_SUBNET_TAG_KEY: "sattori:gpuWorkerSubnet",
-          GPU_FALLBACK_WORKER_GPU_IMAGE:
-            "123456789012.dkr.ecr.eu-north-1.amazonaws.com/sattori-worker-gpu:latest",
-        }),
-      },
-    });
   });
 
   it("StartJob Lambda に Step Functions 実行開始権限が付与されている", () => {

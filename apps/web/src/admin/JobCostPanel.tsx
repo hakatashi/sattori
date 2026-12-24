@@ -94,7 +94,7 @@ export function JobCostPanel({ job }: Props) {
           )}
         </dd>
         {estimate.interRegionTransferBytes > 0 && (
-          // GPUの容量不足フォールバック(Issue #296)で一次リージョン外に起動したジョブだけ。
+          // 撤去したフォールバック先(eu-north-1、Issue #472)で動いた過去のジョブだけ。
           <>
             <dt>リージョン間転送量</dt>
             <dd>
