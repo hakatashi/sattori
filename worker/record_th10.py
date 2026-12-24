@@ -10,6 +10,7 @@ import os
 
 from recording import cli
 from recording.config import GameConfig
+from recording.replay_fixup import fix_th10_resaved_frame_counts
 
 
 def build_config(pulse_sink):
@@ -30,6 +31,9 @@ def build_config(pulse_sink):
         end_template_rect=(0, 0, 244, 76),
         end_template_mad_threshold=25.0,
         vpatch_ini_overrides=(("Option", "BugFixTh10Power3", "1" if bugfix_marisa_b else "0"),),
+        # 複数回保存されたリプレイは、フレーム数を直さないと面の切り替わりでずれる
+        # (Issue #487、docs/titles/th10.md)。
+        replay_fixup=fix_th10_resaved_frame_counts,
     )
 
 

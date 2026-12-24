@@ -57,7 +57,7 @@
 | `entrypoint.py` | ジョブ全体の制御。チェックポイント確認 → (再開でなければ)S3 DL → 録画 →
   生動画をS3へチェックポイントUP → 配信用変換 → (status: uploading、Issue #202) → S3 UP →
   DynamoDB/taskToken 通知。`GAME` 環境変数で `record_thNN.py` を呼び分ける |
-| `recording/` | 全タイトル共通の録画パイプライン本体。責務ごとに11モジュールへ分割してあり、
+| `recording/` | 全タイトル共通の録画パイプライン本体。責務ごとに12モジュールへ分割してあり、
   Xvfb起動・クロップ座標の確定・録画・終了検知・自動リトライ・映像と音声の
   別プロセス録画・音声のジョブ専用sinkへの分離を担う。**モジュール一覧と、どの挙動がどの決定
   記録に基づくかは [`docs/recording-package.md`](docs/recording-package.md)**(分割の経緯は

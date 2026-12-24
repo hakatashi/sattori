@@ -5,6 +5,7 @@
 """
 import dataclasses
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .timing import (
@@ -179,6 +180,10 @@ class GameConfig:
     # 上書きする必要がある場合に使う(touhou-recorder reports/78 §11.2)。
     # 空タプルが既定で、既存9タイトルは触れない。
     extra_instance_files: tuple[tuple[str, str], ...] = ()
+    # リプレイをinstanceへ配置する前に内容を補正する関数(`fn(data, log) -> data`)。
+    # 補正が要らないリプレイは受け取ったバイト列をそのまま返すこと。th10の複数回保存された
+    # リプレイ(`replay_fixup.py`、Issue #487)で使う。Noneなら補正しない。
+    replay_fixup: Callable[..., bytes] | None = None
     # GPU描画時(`gpu_display`)に、x11grabを座標ではなくウィンドウID(`-window_id`)で
     # 取り込むか。GPU描画面(Xorg+nvidia)のth08は、録画開始前にウィンドウを(0,0)へ
     # 移しても、その後ゲーム自身がウィンドウ位置を(Win32のタイトルバー分下がった)
