@@ -64,6 +64,13 @@ GRAZE_GARBAGE_MAX = 1_000_000
 # 偽陽性7本からの当てはめで母集団の分布は不明なので、広げる前に報告書の§6を読むこと。
 DESYNC_SHORTFALL_TOLERANCE = 0.003
 
+# 最終ステージのステージ記録のスコアが、ステージの**終了時**の値であるタイトル。この値との一致を
+# 「最後まで記録どおりに再生された」証拠に使えるのはこれらだけ(docs/decisions/0094)。
+# th10以降の値は**開始時**のスコアで、再生時は面の開始にこの値で上書きされるため、最終面に
+# 入るだけで(1面だけのリプレイなら開始直後の0点で)必ず一致してしまう。
+# タイトルを足すときは、値の意味を実際のリプレイで確かめてから加えること。
+FINAL_STAGE_SCORE_AT_STAGE_END_GAMES = frozenset({"th06", "th06c", "th06nc", "th07", "th08"})
+
 
 def wait_for_log_marker(log_path, marker, timeout, poll_interval=0.1, log_all=False, seen_lines=None, log=print):
     if seen_lines is None:
@@ -307,7 +314,8 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
 
     次のどちらかでも一致とみなす(偽陽性の対策、同報告書 §5)。
     - P2: 最終ステージのステージ記録のスコア(`final_stage_score`)と完全一致するサンプルがある
-      (th06系はヘッダのスコアと最終ステージの記録が食い違うリプレイがある)。
+      (th06系はヘッダのスコアと最終ステージの記録が食い違うリプレイがある)。この値が面の終了時の
+      スコアであるタイトル(`FINAL_STAGE_SCORE_AT_STAGE_END_GAMES`)だけに適用する。
     - P3: 最大値が記録スコアを下回り、その差が記録スコアの`DESYNC_SHORTFALL_TOLERANCE`以内。
 
     戻り値: True=不一致(リプレイずれの疑い)、False=一致、None=検証できなかった
@@ -327,7 +335,8 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
     if expected_score in scores:
         log(f"リプレイずれ検証: 記録スコア({expected_score})と一致するサンプルを確認しました")
         return False
-    if final_stage_score is not None and final_stage_score in scores:
+    if (config.game_id in FINAL_STAGE_SCORE_AT_STAGE_END_GAMES
+            and final_stage_score is not None and final_stage_score in scores):
         log(f"リプレイずれ検証: 最終ステージの記録スコア({final_stage_score})と一致するサンプルを確認しました")
         return False
     shortfall = expected_score - max(scores)

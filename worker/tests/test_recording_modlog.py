@@ -1,5 +1,7 @@
 """MOD が書き出すログの読み取り(マーカー待ち・スコア照合)。"""
 
+import pytest
+
 from recording import modlog
 from recording_helpers import make_config
 
@@ -157,6 +159,29 @@ def test_check_replay_desync_accepts_final_stage_record_score(tmp_path):
         config, 45621640, final_stage_score=45621660, log=lambda msg: None) is False
     assert modlog.check_replay_desync(
         config, 45621640, final_stage_score=45621670, log=lambda msg: None) is True
+
+
+@pytest.mark.parametrize("game_id", ["th06", "th06c", "th06nc", "th07", "th08"])
+def test_check_replay_desync_uses_final_stage_score_when_recorded_at_stage_end(game_id):
+    config = make_config(game_id=game_id)
+
+    assert modlog.check_replay_desync(
+        config, 45621640, scores=[45621660], final_stage_score=45621660, log=lambda msg: None) is False
+
+
+@pytest.mark.parametrize(
+    "game_id", sorted(set(modlog.GAME_SCORE_MULTIPLIERS) - {"th06", "th06c", "th06nc", "th07", "th08"}))
+def test_check_replay_desync_ignores_final_stage_score_recorded_at_stage_start(game_id):
+    # Issue #485: th10以降の最終ステージの記録は開始時のスコアで、最終面に入るだけで一致する。
+    # 値はth14 e33810b3(6面ボス戦の約3.83億点で終わったのに「ずれ無し」と判定された)。
+    config = make_config(game_id=game_id)
+
+    assert modlog.check_replay_desync(
+        config, 509417180, scores=[0, 338945310, 383000000], final_stage_score=338945310,
+        log=lambda msg: None) is True
+    # 1面だけのリプレイでは記録が0なので、開始直後の0点と一致してしまっていた。
+    assert modlog.check_replay_desync(
+        config, 509417180, scores=[0, 100], final_stage_score=0, log=lambda msg: None) is True
 
 
 def test_check_replay_desync_tolerates_slight_shortfall(tmp_path):
