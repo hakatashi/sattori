@@ -188,6 +188,10 @@ export function formatReplayText(
     ["Duration", formatDuration(replay.frameCount)],
   ];
 
+  if (replay.saveCount !== null && replay.saveCount > 1) {
+    fields.push(["Re-saved", `Yes (saved ${replay.saveCount} times)`]);
+  }
+
   if (replay.thprac !== null) {
     fields.push(["thprac", formatThprac(replay.thprac)]);
   }

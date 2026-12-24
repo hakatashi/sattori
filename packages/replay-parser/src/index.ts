@@ -66,7 +66,7 @@ export function parseReplay(data: Uint8Array): ReplayParseResult {
 
   try {
     const decoded = decode(data);
-    return { ok: true, replay: { ...decoded, thprac: readThpracData(data) } };
+    return { ok: true, replay: { ...decoded, saveCount: decoded.saveCount ?? null, thprac: readThpracData(data) } };
   } catch (error) {
     if (error instanceof ReplayUnknownVersionError) {
       return {
