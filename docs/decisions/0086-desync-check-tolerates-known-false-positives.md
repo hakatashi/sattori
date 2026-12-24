@@ -1,6 +1,6 @@
 # 0086. リプレイずれ検知は、原因が分かった偽陽性だけを狭く許容する
 
-- **状態**: 有効
+- **状態**: 有効。ただし P2 の対象タイトルは [`0094`](0094-desync-final-stage-score-only-for-stage-end-titles.md) によって置き換え済み（th06系・th07・th08 だけ。「根拠」の「真陽性17本はすべて true のまま」も、実装では5本だった）
 - **決定日**: 2026-11-24
 - **対象**: worker / apps/api / packages/shared
 - **関連**: [`docs/reports/2026-11-24-desync-false-positive-investigation.md`](../reports/2026-11-24-desync-false-positive-investigation.md)（§5 の P1〜P3）
