@@ -17,6 +17,12 @@ export interface ChangelogEntry {
 export const changelogEntries: ChangelogEntry[] = [
   {
     date: "2026-12-25",
+    ja: "東方風神録 (th10) で同じプレイを2回以上保存したリプレイについて、プレイ時間が実際の2倍以上と表示される問題を修正",
+    en: "Fixed Mountain of Faith (th10) replays saved more than once from the same play being shown as two or more times their actual length",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/pull/492",
+  },
+  {
+    date: "2026-12-25",
     ja: "リプレイファイルパーサーが返すステージごとのスコアを、全作品でゲーム内の表示と同じ「ステージ終了時のスコア」に統一",
     en: "The replay file parser now reports every per-stage score as the score at the end of the stage, matching what the games show, for all titles",
     issueUrl: "https://github.com/hakatashi/sattori-dev/issues/490",
