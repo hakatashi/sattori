@@ -46,6 +46,7 @@
     }
   ],
   "frameCount": 3460,
+  "saveCount": null,
   "thprac": {
     "text": "{\"version\":\"2.3.1.1\",\"game\":\"th06\",\"mode\":1,\"stage\":5,\"section\":49,\"score\":0,\"life\":4,\"bomb\":2,\"power\":128,\"graze\":0,\"point\":0,\"rank\":32,\"rankLock\":false,\"fakeType\":0}",
     "raw": {

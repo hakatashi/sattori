@@ -388,7 +388,27 @@ The decoded replay metadata object (`result.replay`):
 | `loadout` | [`ReplayLoadoutSlot[]`](#replayloadoutslot) \| `null` | Pre-run equipment/loadout customization (e.g. th20's 4-slot 石 choice), as an ordered list of named slots. `null` for games with no such concept, or where this package does not yet know how to read it (currently populated only for th20). |
 | `splits` | [`ReplayStageSplit[]`](#replaystagesplit) | Per-stage/segment records (empty array if unavailable or unsupported). |
 | `frameCount` | `number \| null` | Total in-game playback frames. Divide by 60 for duration in seconds. See below. |
+| `saveCount` | `number \| null` | How many times this play had been saved as a replay when the file was written (`1` normal, `2` or more re-saved). Only th10 can tell; `null` otherwise. See below. |
 | `thprac` | [`ThpracReplayData`](#thpracreplaydata) \| `null` | The settings JSON that [thprac](https://github.com/touhouworldcup/thprac) wrote into the replay, or `null` if there is none. Read from the raw file for every title. See below. |
+
+#### `saveCount` (th10 re-saved replays)
+
+Added in 2.1.0. When the same play is saved to a replay more than once, th10
+adds every stage's frame count to itself again without resetting it: the second
+file stores twice the real count, the third three times, and so on. The input
+data is unaffected, so this package derives the real count from the length of
+each stage's data (6 bytes of input per frame plus one fps byte per 30 frames),
+returns that in `frameCount` / `splits[].frameCount`, and reports the multiple
+as `saveCount`. A replay is re-saved when `saveCount !== null && saveCount > 1`.
+
+The game itself plays such a file back using the inflated count, reading past
+the input data at stage transitions, which can fire a bomb that was never
+pressed and desync the run. `saveCount` only describes the file; nothing is
+rewritten. Checked against `test-fixtures/th10/th10_{04,05,06}.rpy` and
+`th10_{15,16,17}.rpy` (two plays, each with multiples 1, 2 and 4).
+
+If the stored count is not a whole multiple of the data, or the stages disagree,
+the counts are returned as stored and `saveCount` is `null`.
 
 #### `ThpracReplayData`
 

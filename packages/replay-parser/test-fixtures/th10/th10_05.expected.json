@@ -1,0 +1,45 @@
+{
+  "game": "th10",
+  "gameTitle": "東方風神録 ～ Mountain of Faith.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/25 18:25",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 25,
+    "hours": 18,
+    "minutes": 25,
+    "seconds": null
+  },
+  "recordedAt": 1798190704,
+  "character": "ReimuA",
+  "characterNameJa": "霊夢A",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Extra",
+  "stage": "Extra Stage Clear",
+  "score": 471498770,
+  "cleared": true,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 7,
+      "score": 471498770,
+      "power": "4.00",
+      "piv": 5000,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 46691
+    }
+  ],
+  "frameCount": 46691,
+  "saveCount": 2,
+  "thprac": null
+}

@@ -47,6 +47,7 @@
     }
   ],
   "frameCount": 10048,
+  "saveCount": null,
   "thprac": {
     "text": "{\"version\":\"2.3.1.1\",\"game\":\"th07\",\"mode\":1,\"stage\":5,\"section\":58,\"score\":0,\"life\":8,\"bomb\":8,\"power\":128,\"graze\":0,\"point_total\":0,\"point_stage\":0,\"cherry\":0,\"cherryMax\":200000,\"cherryPlus\":0,\"spellBonus\":0,\"rank\":32,\"rankLock\":false}",
     "raw": {

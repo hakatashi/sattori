@@ -171,13 +171,24 @@ export interface ParsedReplay {
    * Total number of in-game frames the replay plays back (all recorded
    * stages/segments summed). The main-series games run gameplay logic at a
    * fixed 60 frames/sec, so dividing by 60 gives the playback duration in
-   * seconds. This is the number of frames the game itself will replay, and
-   * does not include any recording-pipeline overhead (menu automation,
+   * seconds. This is the number of frames recorded in the input log (for a
+   * re-saved th10 replay, not the inflated count in the file; see
+   * `saveCount`), and does not include any recording-pipeline overhead (menu automation,
    * end-of-replay detection lag, etc.) on top of that.
    * Null for games/replay types where this package does not (yet) know how
    * to locate the per-frame input log.
    */
   frameCount: number | null;
+  /**
+   * How many times this play had been saved as a replay when the file was
+   * written: 1 for a normal replay, 2 or more for a re-save. Only th10 records
+   * it (indirectly): its re-saves multiply the stored per-stage frame counts, a
+   * game bug that can also desync playback. `frameCount` and
+   * `splits[].frameCount` are already corrected. Null for every other title,
+   * and for a th10 file whose counts are not the same whole multiple of the
+   * stage data in every stage (those counts are reported as stored).
+   */
+  saveCount: number | null;
   /**
    * The settings JSON that [thprac](https://github.com/touhouworldcup/thprac)
    * (a third-party practice tool) wrote into this replay, or `null` when the
@@ -189,9 +200,10 @@ export interface ParsedReplay {
 /**
  * What a per-title decoder (`games/*.ts`) returns: everything in
  * `ParsedReplay` except the title-independent fields that `parseReplay()`
- * fills in afterwards from the raw file bytes. Internal to this package.
+ * fills in afterwards from the raw file bytes. `saveCount` may be left out by
+ * decoders of titles that cannot tell. Internal to this package.
  */
-export type DecodedReplay = Omit<ParsedReplay, "thprac">;
+export type DecodedReplay = Omit<ParsedReplay, "thprac" | "saveCount"> & Partial<Pick<ParsedReplay, "saveCount">>;
 
 /**
  * The thprac "PRAC" chunk of a replay, exposed as raw values. thprac writes

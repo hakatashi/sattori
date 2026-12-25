@@ -28,6 +28,7 @@ describe("cli-format", () => {
     cleared: true,
     loadout: null,
     frameCount: 51120,
+    saveCount: null,
     thprac: null,
     splits: [
       {
@@ -120,6 +121,13 @@ describe("cli-format", () => {
     expect(table).toContain("Score");
     expect(table).toContain("2 (1)");
     expect(table).toContain("2m 05s");
+  });
+
+  it("formatReplayText notes a re-saved replay only", () => {
+    const resaved = (saveCount: number | null) => formatReplayText("th10_01.rpy", { ...sampleReplay, saveCount });
+    expect(resaved(2)).toContain("Re-saved:    Yes (saved 2 times)");
+    expect(resaved(1)).not.toContain("Re-saved");
+    expect(resaved(null)).not.toContain("Re-saved");
   });
 
   it("formatReplayText formats summary text", () => {

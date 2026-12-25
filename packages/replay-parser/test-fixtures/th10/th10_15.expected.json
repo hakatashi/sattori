@@ -1,0 +1,120 @@
+{
+  "game": "th10",
+  "gameTitle": "東方風神録 ～ Mountain of Faith.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/25 18:51",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 25,
+    "hours": 18,
+    "minutes": 51,
+    "seconds": null
+  },
+  "recordedAt": 1798192281,
+  "character": "ReimuA",
+  "characterNameJa": "霊夢A",
+  "characterNameEn": "Reimu A",
+  "difficulty": "Hard",
+  "stage": "Stage All Clear",
+  "score": 410914930,
+  "cleared": true,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 14947190,
+      "power": "0.00",
+      "piv": 5000,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 8638
+    },
+    {
+      "stage": 2,
+      "score": 39598390,
+      "power": "5.00",
+      "piv": 15348,
+      "lives": {
+        "count": 2,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 10900
+    },
+    {
+      "stage": 3,
+      "score": 76621040,
+      "power": "5.00",
+      "piv": 22359,
+      "lives": {
+        "count": 3,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 12787
+    },
+    {
+      "stage": 4,
+      "score": 122465490,
+      "power": "3.30",
+      "piv": 39925,
+      "lives": {
+        "count": 5,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 16057
+    },
+    {
+      "stage": 5,
+      "score": 200637510,
+      "power": "2.25",
+      "piv": 21219,
+      "lives": {
+        "count": 4,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 16599
+    },
+    {
+      "stage": 6,
+      "score": 410914930,
+      "power": "3.45",
+      "piv": 53815,
+      "lives": {
+        "count": 6,
+        "pieces": null,
+        "maxPieces": null
+      },
+      "bombs": null,
+      "graze": 0,
+      "additional": null,
+      "frameCount": 20836
+    }
+  ],
+  "frameCount": 85817,
+  "saveCount": 1,
+  "thprac": null
+}

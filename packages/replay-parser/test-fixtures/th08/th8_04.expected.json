@@ -48,6 +48,7 @@
     }
   ],
   "frameCount": 3463,
+  "saveCount": null,
   "thprac": {
     "text": "{\"version\":\"2.3.1.1\",\"game\":\"th08\",\"mode\":1,\"stage\":4,\"section\":42,\"life\":2,\"bomb\":8,\"power\":128,\"gauge\":10000,\"score\":0,\"graze\":0,\"point_total\":0,\"point_stage\":0,\"time\":0,\"value\":60000,\"night\":0,\"familiar\":0,\"rank\":12,\"rankLock\":false}",
     "raw": {

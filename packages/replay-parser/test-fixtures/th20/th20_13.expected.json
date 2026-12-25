@@ -214,6 +214,7 @@
     }
   ],
   "frameCount": 107885,
+  "saveCount": null,
   "thprac": {
     "text": "{\"version\":\"2.3.1.1\",\"game\":\"th20\",\"mode\":0,\"reimuR2Timer\":[0,12865,27779,46050,64707,85049,0],\"passiveMeterTimer\":[0,4627,10424,17533,24942,35051,0],\"resolutionSpriteHeight\":0.0,\"rogueDmgSrcs\":[[],[],[],[],[],[],[]],\"nextDmgID\":[1,20377,47097,15012,50707,24177,0],\"expStoneColors\":[[],[],[],[],[],[],[[999999]]]}",
     "raw": {
