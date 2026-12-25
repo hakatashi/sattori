@@ -111,8 +111,27 @@ describe("JobDetailPage", () => {
     expect(screen.getByText("c7i.2xlarge")).toBeTruthy();
     expect(screen.getByText("us-east-1a")).toBeTruthy();
     expect(screen.getByText("user@example.com")).toBeTruthy();
-    expect(screen.getByText("120")).toBeTruthy();
+    expect(screen.getByText("120 秒")).toBeTruthy();
   });
+
+  it.each([
+    { status: "recording", uploadTotalBytes: 2000000, expected: "1,048,576 秒" },
+    { status: "uploading", uploadTotalBytes: 2000000, expected: "1,048,576 バイト" },
+    { status: "done", uploadTotalBytes: 2000000, expected: "1,048,576 バイト" },
+    { status: "failed", uploadTotalBytes: null, expected: "1,048,576 秒" },
+    { status: "failed", uploadTotalBytes: 2000000, expected: "1,048,576（秒またはバイト）" },
+  ] as const)(
+    "progressに単位を付ける（$status、uploadTotalBytes=$uploadTotalBytes、Issue #495）",
+    async ({ status, uploadTotalBytes, expected }) => {
+      mocked.fetchAdminJobDetail.mockResolvedValue({
+        ...detailResponse,
+        job: { ...job, status, uploadTotalBytes, progress: 1048576 },
+      });
+      renderJobDetailPage();
+
+      await waitFor(() => expect(screen.getByText(expected)).toBeTruthy());
+    },
+  );
 
   it("recordingStepIdとcapacityExhaustedTargetsを描画する", async () => {
     mocked.fetchAdminJobDetail.mockResolvedValue(detailResponse);

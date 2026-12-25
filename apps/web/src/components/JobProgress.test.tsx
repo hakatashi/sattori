@@ -76,7 +76,7 @@ describe("JobProgressView のダウンロード", () => {
   });
 
   it("出力が1本のジョブは downloadUrl へフォールバックし、副次リンクを出さない", () => {
-    // th20のジョブは、解像度が変わらないため出力を1本に集約する(`worker/convert.py` の needs_separate_raw_output())。
+    // Issue #494より前に完了したth06nc・倍速録画などのジョブは、出力が配信版の1本しか無い。
     // このときAPIは downloadUrl720p を null で返し、downloadUrl が本命になる。
     render(
       <JobProgressView job={buildDoneJob({ downloadUrl720p: null })} loadError={null} />,
@@ -85,6 +85,20 @@ describe("JobProgressView のダウンロード", () => {
     const link = screen.getByText("動画をダウンロード") as HTMLAnchorElement;
     expect(link.href).toBe(buildDoneJob().downloadUrl);
     expect(screen.queryByText("変換前の動画をダウンロード")).toBeNull();
+    expect(screen.queryByText(/録画したままのデータです/)).toBeNull();
+  });
+
+  it("変換前の動画には前後に余分な場面が入ることを説明する(Issue #494)", () => {
+    render(<JobProgressView job={buildDoneJob()} loadError={null} />);
+
+    expect(screen.getByText(/録画したままのデータです/)).toBeTruthy();
+    expect(screen.queryByText(/倍速の早送りになっています/)).toBeNull();
+  });
+
+  it("倍速録画のジョブでは、変換前の動画が早送りであることも説明する(Issue #494)", () => {
+    render(<JobProgressView job={buildDoneJob({ recordingSpeed: 3 })} loadError={null} />);
+
+    expect(screen.getByText(/3倍速の早送りになっています/)).toBeTruthy();
   });
 
   it("downloadExpiresAtがあればダウンロード期限が表示される", () => {

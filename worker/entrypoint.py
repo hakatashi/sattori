@@ -14,21 +14,21 @@ EC2 Fleet インスタンスの UserData から `docker run` で起動される�
      取得する) → S3からリプレイをダウンロード → recording状態 → GAMEに応じた
      record_{game}.py(recording/パッケージの共通録画パイプラインを使う、Issue #13)
      で録画(ProgressReporterが録画中のスクリーンショット/進捗をS3・DynamoDBへ反映する)
-  3. 録画完了直後、生動画をS3へアップロードしoutputPathを保存(=チェックポイント。
-     配信版のカット範囲もオブジェクトメタデータとして添える、Issue #266) →
-     status を converting に更新(併せてリプレイずれの事後検証結果 desyncDetected、
-     タイムアウト打ち切りの有無 timedOut も書き込む。Issue #103・#161。
-     recording.modlog.check_replay_desync() / recording.pipeline.attempt_recording() 参照)
-  4. 配信用変換(リプレイ再生区間外のカット・等倍への戻し・解像度合わせ・ウォーターマーク
-     合成を1パスで。進捗%を10秒間隔程度で報告)
+  3. 録画完了直後に status を converting に更新し(併せてリプレイずれの事後検証結果
+     desyncDetected、タイムアウト打ち切りの有無 timedOut も書き込む。Issue #103・#161。
+     recording.modlog.check_replay_desync() / recording.pipeline.attempt_recording() 参照)、
+     生動画のS3へのアップロードを**裏で始める**(raw_upload.py、Issue #263)。生動画は変換から
+     再開するためのチェックポイントと、「変換前の動画」の配信(Issue #494)を兼ねる。終わったら
+     outputPathを書く。配信版のカット範囲もオブジェクトメタデータとして添える(Issue #266)
+  4. 3.のアップロードと並列に配信用変換(リプレイ再生区間外のカット・等倍への戻し・解像度合わせ・
+     ウォーターマーク合成を1パスで。進捗%を10秒間隔程度で報告)
   5. status を uploading に更新(アップロード予定バイト数 uploadTotalBytes を同時に
-     記録、Issue #202) → 変換後動画をS3へアップロード(転送済みバイト数を progress
-     として10秒間隔程度で報告、フロント側の実進捗バー・残り時間推定に使う) →
-     配信版動画の90%地点のフレームをposter画像として切り出しS3へアップロード
-     (Issue #171、`convert.extract_poster_frame()`。失敗してもジョブは失敗させず、
-     プレビュープレイヤーのposterは従来どおり進捗中スクリーンショットへフォール
-     バックする) → status を done に更新 → 生動画のチェックポイントを削除。出力が1本か
-     2本かは録画の内容で決まる(`convert.needs_separate_raw_output()`、下記 convert_and_upload)
+     記録、Issue #202。生動画の残りがあればそれも含む) → 生動画のアップロードの残りを待つ →
+     変換後動画をS3へアップロード(転送済みバイト数を progress として10秒間隔程度で報告、
+     フロント側の実進捗バー・残り時間推定に使う) → 配信版動画の90%地点のフレームを
+     poster画像として切り出しS3へアップロード(Issue #171、`convert.extract_poster_frame()`。
+     失敗してもジョブは失敗させず、プレビュープレイヤーのposterは従来どおり進捗中
+     スクリーンショットへフォールバックする) → status を done に更新
 
 バックグラウンドでは2つのスレッドが動く。TaskHeartbeat は Step Functions へ60秒間隔で
 `SendTaskHeartbeat` を送り、ワーカーが生きていることを知らせる(Issue #49。自宅ワーカーの
@@ -58,16 +58,12 @@ import time
 import boto3
 
 import pulse
-from convert import (
-    convert_for_delivery,
-    extract_poster_frame,
-    needs_separate_raw_output,
-    probe_resolution,
-)
+from convert import convert_for_delivery, extract_poster_frame
 from interruption_watcher import InterruptionWatcher
 from progress_reporter import ProgressReporter
+from raw_upload import RawVideoUpload
 from recording import gpu_worker, recording_time_scale
-from status import get_job, update_progress, update_status
+from status import get_job, record_raw_video, update_progress, update_status
 from task_heartbeat import TaskHeartbeat
 from title_assets import ensure_title_assets
 
@@ -85,8 +81,8 @@ OUTPUT_BUCKET_REGION = os.environ.get("OUTPUT_BUCKET_REGION") or None
 TITLE_ASSETS_BUCKET_REGION = os.environ.get("TITLE_ASSETS_BUCKET_REGION") or None
 # 変換から再開するときに読む生データのチェックポイントの置き場。前回の試行が別リージョンで
 # 動いていれば、そのリージョンの出力バケットを指す(リトライでリージョンは固定しない、
-# `docs/decisions/0061`)。読み戻したあとの出力は自分のリージョン(`OUTPUT_BUCKET`)へ書き、
-# チェックポイントはこちらから消す。
+# `docs/decisions/0061`)。ただし今は常に`OUTPUT_BUCKET`と同じで、再開した試行は生データが
+# `OUTPUT_BUCKET`に在るものとして配信する(`docs/decisions/0097`)。
 CHECKPOINT_BUCKET = os.environ.get("CHECKPOINT_BUCKET") or OUTPUT_BUCKET
 CHECKPOINT_BUCKET_REGION = os.environ.get("CHECKPOINT_BUCKET_REGION") or OUTPUT_BUCKET_REGION
 WATERMARK = os.environ.get("WATERMARK", "1") == "1"
@@ -124,19 +120,14 @@ DESYNC_RESULT_PATH = f"{WORK_DIR}/desync_result.json"
 TIMEOUT_RESULT_PATH = f"{WORK_DIR}/timeout_result.json"
 # 配信版でカットする範囲(Issue #266、recording/cut.py)。recording.artifacts.write_cut_result()が書く。
 CUT_RESULT_PATH = f"{WORK_DIR}/cut_result.json"
-# 元の解像度版(解像度が変わる等倍録画でのみ作る、convert.needs_separate_raw_output())。
-OUTPUT_VIDEO_RAW = f"{WORK_DIR}/video_raw.mp4"
 # 出力オブジェクトキー。CloudFront はこのキーをパスとして配信する。
-# `OUTPUT_KEY` は録画直後の生データ(チェックポイント)の置き場でもある。
+# `OUTPUT_KEY` は録画の生データ。変換から再開するためのチェックポイントと、
+# 「変換前の動画」としての配信(Issue #494)を兼ねるので、`done` の後も消さない。
 # `_720p` という接尾辞は歴史的なもので、実際の解像度は録画によって変わる
 # (720p・1080pに満たない録画をそのすぐ上へ引き上げる。`convert.py`参照)。
 OUTPUT_KEY = f"videos/{JOB_ID}.mp4"
 OUTPUT_KEY_DELIVERY = f"videos/{JOB_ID}_720p.mp4"
 OUTPUT_KEY_POSTER = f"videos/{JOB_ID}_poster.jpg"
-# 元の解像度版。カット済みなので生データのチェックポイント(`OUTPUT_KEY`)とは別物で、
-# 別キーに置く(同じキーへ上書きすると、上書き後・done前に落ちたリトライが
-# カット済みの動画をもう一度カットしてしまう)。
-OUTPUT_KEY_RAW = f"videos/{JOB_ID}_raw.mp4"
 # 生データのチェックポイントに添えるS3オブジェクトメタデータのキー。倍速録画
 # (Issue #288)の生データは実時間が `time_scale` 倍に伸縮しており、等倍へ戻すにはその倍率が
 # 要る。**環境変数から取り直してはいけない**: リトライ先に`FPS_LIMIT_TARGET_HZ`が渡らない
@@ -329,12 +320,12 @@ def upload_poster_if_extracted(s3):
 def raw_checkpoint_exists(s3):
     """変換から再開できる生データのチェックポイントがS3に在るか。
 
-    **ジョブレコードの `outputPath` では判定できない**。完了時に `outputPath` は変換結果
-    (配信版か元の解像度版)を指し、生データは削除される。完了済みのジョブが
-    Step Functions にリトライされた場合(ハートビート途切れなどで、コンテナ自体は
-    完走していたケース)に「`outputPath` があるから再開できる」と誤認すると、存在
-    しない生データを取りに行って落ち、`done` を `failed` へ書き換えてしまう。
-    実体の有無をS3へ直接聞くこと。
+    **ジョブレコードの `outputPath` ではなく、実体の有無をS3へ直接聞くこと**
+    (`docs/decisions/0015`)。S3へのアップロードとレコードの更新は別々に起こるので、
+    レコードを見ると食い違う瞬間がある。
+
+    `done` の後も生データは残るので、完了済みジョブの重複実行でもここは True になる。
+    やり直さないのは、`main()` が先に `status` を見ているからである。
 
     取得に失敗した場合は「無い」とみなす。録画からやり直す分だけ実時間を捨てるが、
     出来上がるものは正しい。
@@ -420,7 +411,9 @@ def upload_ffmpeg_upscale_log_if_present(s3):
 
 
 def record(s3, *, title_assets_s3=None, replay_s3=None):
-    """録画を実行し、完了直後に生動画をS3へチェックポイントとしてアップロードする。
+    """録画を実行し、完了直後に生動画のS3へのアップロードを裏で始める(Issue #263)。
+
+    (実時間スケール, カット範囲, 始めたアップロード) を返す。
 
     `s3`は出力バケット用のクライアント。タイトル資産・リプレイは別リージョンのバケットに
     ありうるため、それぞれのクライアントを渡す(省略時は`s3`)。
@@ -475,21 +468,10 @@ def record(s3, *, title_assets_s3=None, replay_s3=None):
     if result.returncode != 0 or not os.path.exists(OUTPUT_VIDEO):
         raise RuntimeError(f"録画に失敗しました (exit_code={result.returncode})")
 
-    # 変換前に生動画をチェックポイントとしてアップロードする。以降Spot中断で
-    # リトライになっても、次の試行はここから(変換のみ)再開できる。
-    # 倍速録画ならこの生データは実時間が伸縮した状態なので、等倍へ戻すのに
-    # 要る倍率をオブジェクトメタデータとして添える(`TIME_SCALE_METADATA_KEY`参照)。
-    time_scale = recording_time_scale()
-    cut = read_cut_result()
-    output_bytes = upload_video(
-        s3, OUTPUT_VIDEO, OUTPUT_KEY,
-        metadata={TIME_SCALE_METADATA_KEY: str(time_scale), **cut_to_metadata(cut)},
-    )
+    # 変換と並列にするので、アップロードを待たずに次のフェーズへ進める。待つあいだ「録画中」の
+    # まま止まって見えていた問題(Issue #263)も、先に status を進めることで無くなる。
     update_status(
-        JOB_ID, "converting", output_path=OUTPUT_KEY, output_bytes=output_bytes,
-        # `output_bytes` は done で配信用動画のサイズに上書きされるため、生動画
-        # チェックポイントのサイズは別に残す(リージョン間転送料の推定用、Issue #296)。
-        raw_checkpoint_bytes=output_bytes,
+        JOB_ID, "converting",
         # 録画フェーズ末尾の進捗(=リプレイ全長)を持ち越さない。status だけ先に
         # 書き換えると、変換フェーズの進捗が届くまでの数秒間「変換中 100%」に
         # 見えてしまう(Issue #108)。
@@ -497,7 +479,29 @@ def record(s3, *, title_assets_s3=None, replay_s3=None):
         desync_detected=read_desync_result(),
         timed_out=read_timeout_result(),
     )
-    return time_scale, cut
+    time_scale = recording_time_scale()
+    cut = read_cut_result()
+    return time_scale, cut, start_raw_video_upload(s3, time_scale, cut)
+
+
+def start_raw_video_upload(s3, time_scale, cut):
+    """生データのアップロードを裏で始める。以降Spot中断でリトライになっても、これが
+    終わっていれば次の試行は変換だけから再開できる。
+
+    倍速録画ならこの生データは実時間が伸縮した状態なので、等倍へ戻すのに
+    要る倍率をオブジェクトメタデータとして添える(`TIME_SCALE_METADATA_KEY`参照)。
+    """
+    metadata = {TIME_SCALE_METADATA_KEY: str(time_scale), **cut_to_metadata(cut)}
+
+    def upload(on_progress):
+        size = upload_video(s3, OUTPUT_VIDEO, OUTPUT_KEY, metadata=metadata, on_progress=on_progress)
+        log("生データのアップロードが完了しました")
+        try:
+            record_raw_video(JOB_ID, OUTPUT_KEY, size)
+        except Exception as err:  # noqa: BLE001 - パスは done の更新でもう一度書く
+            log(f"生データのパスの記録に失敗しました(継続): {err}")
+
+    return RawVideoUpload(upload, log=log).start()
 
 
 NO_CUT = {"startSec": None, "endSec": None}
@@ -569,22 +573,28 @@ def read_timeout_result():
         return None
 
 
-def convert_and_upload(s3, time_scale, cut=NO_CUT, *, checkpoint_s3=None):
+def convert_and_upload(s3, time_scale, cut=NO_CUT, raw_upload=None):
     """録画結果を配信用に変換し、S3とDynamoDBへ反映する。
 
     **録画後の再エンコードはこの1パスだけ**で、リプレイ区間外のカット(`cut`、Issue #266)・
     等倍への戻し(倍速録画)・解像度合わせ・ウォーターマーク合成をまとめて行う(`convert.py`)。
 
-    出力が1本になるか2本になるかは録画の内容で決まる(`needs_separate_raw_output()`):
-
-    - **2本**(解像度が変わる等倍録画。640x480のタイトルとth15/th20): 配信版と、同じ変換で作る
-      元の解像度版(`OUTPUT_KEY_RAW`)。生データはカットされていないので、そのままは出さない。
-    - **1本**(th06nc・倍速録画): 元の解像度版を別に出す意味が無い(解像度が同じでウォーター
-      マークの有無しか違わない)か、等倍の速度でなくそのままでは配信できない。
-
-    どちらも、**役目を終えた生データのチェックポイントはS3から消す**(消さないとジョブ
-    あたりの保管量が増えたまま残り、CloudFrontの無料枠を圧迫する。AGENTS.md §6)。
+    配信するのは、どの録画でも配信版(`outputPath720p`)と録画の生データ(`outputPath`)の2つ
+    (Issue #494)。`raw_upload` は `record()` が始めた生データのアップロードで、変換から
+    再開した試行では既にS3に在るので None になる。
     """
+    try:
+        _convert_and_upload(s3, time_scale, cut, raw_upload)
+    except Exception:
+        # 失敗を通知するとこのワーカーは終了させられうる。生データを置き終えてからにしないと、
+        # 次の試行が変換から再開できず録画からやり直しになる(Issue #263)。
+        if raw_upload is not None:
+            log("生データのアップロードが終わるのを待ってから失敗を通知します")
+            raw_upload.settle()
+        raise
+
+
+def _convert_and_upload(s3, time_scale, cut, raw_upload):
     # 変換フェーズの進捗をここから数え直す。上の record() から来た場合は
     # 「converting へ遷移した書き込み」が既に 0 へ戻しているが、生動画チェックポイント
     # からの再開(record() を丸ごと飛ばす経路)ではその書き込み自体が無く、前の試行の
@@ -595,15 +605,14 @@ def convert_and_upload(s3, time_scale, cut=NO_CUT, *, checkpoint_s3=None):
     def on_convert_progress(seconds):
         update_progress(JOB_ID, round(seconds))
 
-    width, height = probe_resolution(OUTPUT_VIDEO)
-    separate_raw = needs_separate_raw_output(width, height, time_scale)
+    def on_upload_progress(transferred):
+        update_progress(JOB_ID, transferred, unit="バイト")
 
     try:
         convert_for_delivery(
             OUTPUT_VIDEO, OUTPUT_VIDEO_DELIVERY,
             time_scale=time_scale,
             cut_start=cut.get("startSec"), cut_end=cut.get("endSec"),
-            raw_output_path=OUTPUT_VIDEO_RAW if separate_raw else None,
             watermark_path=WATERMARK_ASSET if WATERMARK else None,
             on_progress=on_convert_progress, log=log,
             ffmpeg_log_path=FFMPEG_UPSCALE_LOG,
@@ -614,7 +623,7 @@ def convert_and_upload(s3, time_scale, cut=NO_CUT, *, checkpoint_s3=None):
         # 変換の成否にかかわらずアップロードする(失敗時こそ診断に必要なため)。
         upload_ffmpeg_upscale_log_if_present(s3)
 
-    # 変換済み動画のアップロードだけを独立したフェーズとして可視化する(Issue #202)。
+    # アップロードを独立したフェーズとして可視化する(Issue #202)。
     # EC2は同リージョンのS3へ一瞬でアップロードできるため実質素通りするだけだが、
     # 自宅ワーカーは動画サイズ・回線次第で数分かかり、その間ジョブページの進捗が
     # 「変換ほぼ完了」のまま止まって見えてしまう問題があった。ワーカー側で自宅/EC2を
@@ -623,52 +632,32 @@ def convert_and_upload(s3, time_scale, cut=NO_CUT, *, checkpoint_s3=None):
     # バイト単位進捗(update_progress経由)が届く前からフロント側で残り時間を見積もれる
     # (`apps/web/src/hooks/jobProgressBudget.ts`、実測した自宅回線の速度は
     # docs/reports/2026-09-05-home-worker-upload-bandwidth.md)。
-    upload_total_bytes = os.path.getsize(OUTPUT_VIDEO_DELIVERY)
-    if separate_raw:
-        upload_total_bytes += os.path.getsize(OUTPUT_VIDEO_RAW)
-    update_status(JOB_ID, "uploading", reset_progress=True, upload_total_bytes=upload_total_bytes)
+    #
+    # 生データがまだ残っていれば、その残りもこのフェーズの転送量に数える。数えないと、
+    # 残りを待つあいだ進捗が0のまま止まって見える(Issue #263)。
+    raw_bytes = os.path.getsize(OUTPUT_VIDEO)
+    raw_done_before = raw_upload.transferred if raw_upload is not None else raw_bytes
+    raw_remaining = raw_bytes - raw_done_before
+    update_status(
+        JOB_ID, "uploading", reset_progress=True,
+        upload_total_bytes=raw_remaining + os.path.getsize(OUTPUT_VIDEO_DELIVERY),
+    )
+    if raw_upload is not None:
+        # 配信版と同時に送らず先に終わらせる。回線の速さが上限なら合計時間は変わらず、
+        # チェックポイントが早く揃うぶん、ここから先で落ちたときに失うものが減る。
+        raw_upload.wait(on_progress=lambda transferred: on_upload_progress(transferred - raw_done_before))
     delivery_bytes = upload_video(
         s3, OUTPUT_VIDEO_DELIVERY, OUTPUT_KEY_DELIVERY,
-        on_progress=lambda transferred: update_progress(JOB_ID, transferred),
+        on_progress=lambda transferred: on_upload_progress(raw_remaining + transferred),
     )
-    if separate_raw:
-        raw_bytes = upload_video(
-            s3, OUTPUT_VIDEO_RAW, OUTPUT_KEY_RAW,
-            on_progress=lambda transferred: update_progress(JOB_ID, delivery_bytes + transferred),
-        )
     poster_key = upload_poster_if_extracted(s3)
-    if separate_raw:
-        update_status(
-            JOB_ID, "done",
-            output_path=OUTPUT_KEY_RAW, output_path_720p=OUTPUT_KEY_DELIVERY,
-            output_bytes=raw_bytes,
-            output_bytes_720p=delivery_bytes,
-            poster_image_path=poster_key,
-        )
-    else:
-        # 1本に集約する場合。`outputPath` を変換結果へ差し替え、`outputPath720p` は
-        # null のままにする(ページBのダウンロードボタンは `downloadUrl720p ?? downloadUrl`
-        # のフォールバックでそのまま1本になる)。
-        update_status(
-            JOB_ID, "done",
-            output_path=OUTPUT_KEY_DELIVERY,
-            output_bytes=delivery_bytes,
-            poster_image_path=poster_key,
-        )
-    # **`done` を確定させてから**生データを消す。順序を逆にすると、削除後・status更新前に
-    # 落ちた場合に「outputPathの指すオブジェクトが無い」ジョブが残り、変換からの再開も
-    # できなくなる。ここまで来ていれば再開はもう起こらないので、削除は純粋な後始末。
-    delete_raw_checkpoint(checkpoint_s3 or s3)
-
-
-def delete_raw_checkpoint(s3):
-    """役目を終えた生データのチェックポイントをS3から削除する(失敗しても続行)。"""
-    try:
-        s3.delete_object(Bucket=CHECKPOINT_BUCKET, Key=OUTPUT_KEY)
-        log(f"生データのチェックポイントを削除しました: s3://{CHECKPOINT_BUCKET}/{OUTPUT_KEY}")
-    except Exception as err:  # noqa: BLE001 - 完了済みジョブを削除失敗で失敗扱いにしない
-        # 残ってもライフサイクルルール(OUTPUT_RETENTION_DAYS日)でいずれ消える。
-        log(f"生データのチェックポイント削除に失敗しました(継続): {err}")
+    update_status(
+        JOB_ID, "done",
+        output_path=OUTPUT_KEY, output_path_720p=OUTPUT_KEY_DELIVERY,
+        # 変換から再開した試行でも、読み戻した生データのサイズがここで入る。
+        output_bytes=raw_bytes, output_bytes_720p=delivery_bytes,
+        poster_image_path=poster_key,
+    )
 
 
 def main():
@@ -699,6 +688,8 @@ def main():
             # (`home-worker/README.md` §3)。動画は既にS3にあり status も `done` な
             # ので、録画をやり直しても同じものが出来るだけ——実時間を数十分捨て、
             # 完了メールをもう一度飛ばす分だけ悪い。何もせず成功として通知する。
+            # **生データの有無より先に判定すること**。`done` の後も生データはS3に残る
+            # (Issue #494)ので、順序を逆にすると変換をやり直してしまう。
             log("ジョブは既に完了しています。録画をやり直さず成功として通知します")
         else:
             if raw_checkpoint_exists(checkpoint_s3):
@@ -708,10 +699,13 @@ def main():
                 # 取り直すと、リトライ先で環境変数が違うと
                 # 速度の違う動画のまま配信してしまう(`TIME_SCALE_METADATA_KEY`参照)。
                 time_scale, cut = read_checkpoint_metadata(checkpoint_s3)
+                raw_upload = None
             else:
-                time_scale, cut = record(s3, title_assets_s3=title_assets_s3, replay_s3=replay_s3)
+                time_scale, cut, raw_upload = record(
+                    s3, title_assets_s3=title_assets_s3, replay_s3=replay_s3,
+                )
 
-            convert_and_upload(s3, time_scale, cut, checkpoint_s3=checkpoint_s3)
+            convert_and_upload(s3, time_scale, cut, raw_upload)
 
         log("ジョブ完了")
         if watcher:

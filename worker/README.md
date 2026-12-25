@@ -55,7 +55,7 @@
 | ファイル | 役割 |
 | --- | --- |
 | `entrypoint.py` | ジョブ全体の制御。チェックポイント確認 → (再開でなければ)S3 DL → 録画 →
-  生動画をS3へチェックポイントUP → 配信用変換 → (status: uploading、Issue #202) → S3 UP →
+  生動画のS3へのUPと配信用変換を並列に実行 → (status: uploading、Issue #202) → 残りのS3 UP →
   DynamoDB/taskToken 通知。`GAME` 環境変数で `record_thNN.py` を呼び分ける |
 | `recording/` | 全タイトル共通の録画パイプライン本体。責務ごとに12モジュールへ分割してあり、
   Xvfb起動・クロップ座標の確定・録画・終了検知・自動リトライ・映像と音声の
@@ -67,6 +67,7 @@
 | `convert.py` | 録画結果を配信用に変換する後処理。**録画後の再エンコードはどのタイトル・
   どの録画速度でもこの1パスだけ**で、リプレイ再生区間外のカット・等倍への戻し(§5)・解像度合わせ・
   ウォーターマーク合成を1つのfilter_complexにまとめてある(§4) |
+| `raw_upload.py` | 録画の生データを変換と並列にS3へ上げるバックグラウンドスレッド(Issue #263、§4) |
 | `status.py` | DynamoDB へのジョブ状態・進捗反映、チェックポイント確認用のジョブ取得(§7) |
 | `interruption_watcher.py` / `progress_reporter.py` | バックグラウンドスレッド。Spot中断通知
   /リバランス推奨のIMDS経由の監視(§6)／進捗スクリーンショットのS3アップロード |
@@ -118,9 +119,10 @@
 ## 4. 出力ファイル
 録画完了後に `convert.py` が**1回の ffmpeg 呼び出し**で配信用に変換する(リプレイ再生区間外の
 カット・等倍への戻し・解像度の引き上げ・ウォーターマーク合成・0秒始まりへの整列)。
-アップロードする動画が1本か2本かは録画の内容で決まる(`convert.needs_separate_raw_output()`、
-タイトル固有の分岐は無い)。**変換の中身・1本/2本の対応表・S3キーごとの中身と保持は
-[`docs/output-files.md`](docs/output-files.md)。**
+並行して録画の生データをそのままS3へ上げ、「変換前の動画」としても配信する。**変換の中身・
+並列化の約束事・S3キーごとの中身と保持は[`docs/output-files.md`](docs/output-files.md)、
+なぜ生データをそのまま配信し、変換と並列に上げるのかは
+[`decisions/0097`](../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)。**
 
 ## 5. 録画速度(倍速録画 Issue #288)
 ゲームを2〜4倍速で走らせて録画し、後処理(`convert.py`)で等倍へ戻す(GPUワーカー専用)。
@@ -149,8 +151,9 @@ S3オブジェクトメタデータ(`sattori-time-scale`)として、配信版�
 > **再開の判定材料を変える前に
 > [`decisions/0015`](../docs/decisions/0015-resume-from-raw-video-checkpoint.md) を読むこと。**
 > ジョブレコードの `outputPath` で判定する・再開側で `FPS_LIMIT_TARGET_HZ` を読み直す、は
-> いずれも実害のある間違いで、前者は `done` だったジョブを `failed` へ書き換え、後者は
-> 速度の違う動画をそのまま等倍として配信する。
+> いずれも避けること。前者はS3の実体と食い違う瞬間があり、後者は速度の違う動画をそのまま
+> 等倍として配信する。また、`done` の後も生データはS3に残るので、**`done` の判定を生データの
+> 確認より先に行う順序を崩さないこと**(崩すと完了済みのジョブで変換をやり直す)。
 
 ## 7. ジョブレコードへの書き込み規約
 
@@ -173,7 +176,8 @@ S3オブジェクトメタデータ(`sattori-time-scale`)として、配信版�
 `progress` の単位はフェーズごとに異なる(呼び出し側が単位を決める、`status.py`は関知しない):
 録画・変換フェーズは前述のとおり秒数だが、**アップロードフェーズ(Issue #202フォローアップ)
 だけは転送済みバイト数**を渡す。分母は同じ更新で書く `uploadTotalBytes`(`update_status()`の
-`upload_total_bytes`引数、アップロード開始前=転送前に`os.path.getsize()`で分かる値)。
+`upload_total_bytes`引数、転送前に分かる「生データの残り + 配信版」のサイズ)。ログの単位は
+`update_progress()`の`unit`で渡す(Issue #495)。
 フロント側の実進捗バー・残り時間推定はこの2値の比で計算する
 (`apps/web/src/hooks/jobProgressBudget.ts`。自宅ワーカーの実測アップロード速度は
 [`docs/reports/2026-09-05-home-worker-upload-bandwidth.md`](../docs/reports/2026-09-05-home-worker-upload-bandwidth.md))。

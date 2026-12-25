@@ -33,17 +33,10 @@ th20(1280x960)のように段の間にある録画は**下の段(720p)へ縮小�
 1280x720(16:9)へ固定すると4:3コンテンツが横方向だけ引き伸ばされて歪む」(reports/21)
 という制約も変わらない。
 
-## 出力が1本になる場合と2本になる場合
+## 出力は配信版の1本だけ
 
-呼び出し側(`entrypoint.py`)は `needs_separate_raw_output()` で判断する:
-
-- **2本**(解像度が変わる等倍録画。640x480のタイトルとth15/th20): 配信版に加えて、元の解像度・
-  ウォーターマーク無しの版も出す。カットした結果でなければならないので、録画の生データを
-  そのまま出すのではなく、**同じ ffmpeg 呼び出しの2つ目の出力**として作る(デコードと
-  フィルタは1回で済む)。
-- **1本**(th06nc、および倍速録画): 元の解像度版を別に出す意味が無い(解像度が同じで
-  ウォーターマークの有無しか違わない)か、そもそも生データが等倍の速度でないため
-  通用しない。配信版だけを出す。
+「変換前の動画」としてユーザーへ渡すのは**録画の生データそのもの**で、ここでは作らない
+(Issue #494、`docs/decisions/0097`)。
 
 ## GPUワーカーではNVENCでエンコードする
 
@@ -160,24 +153,6 @@ def delivery_resolution(width, height):
     return width, height
 
 
-def needs_separate_raw_output(width, height, time_scale=1.0):
-    """録画された生データを「元解像度版」として別途配信する価値があるか。
-
-    価値があるのは**解像度が実際に変わる等倍録画のときだけ**である。
-
-    - 倍速録画(`time_scale != 1.0`)は1本のまま。生データが等倍の速度でないため元から
-      「録画そのままの版」を出せず、2本目は等倍化した上でのエンコードがもう1本要る
-      (倍速録画の導入時からの判断。カット導入で等倍録画も2本目を作り直すようになったが、
-      倍速録画まで2本にするかは別途判断する)。
-    - 解像度が変わらない録画(th06nc)も同様に、2本目はウォーターマークの有無しか
-      違わない。S3保管料とCloudFront転送量が倍になるだけで、ウォーターマークが
-      不要なユーザーはページAの詳細設定でオフにできる。
-    """
-    if time_scale != 1.0:
-        return False
-    return delivery_resolution(width, height) != (width, height)
-
-
 def _delivery_video_encoder_args(gpu_encode):
     if gpu_encode:
         return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr",
@@ -196,12 +171,11 @@ def _trim_args(cut_start, cut_end):
 
 def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
                       watermark_path=None, watermark_width=428, audio_sample_rate=None,
-                      gpu_encode=False, cut_start=None, cut_end=None, raw_output_path=None):
+                      gpu_encode=False, cut_start=None, cut_end=None):
     """変換1回ぶんの ffmpeg コマンドを組み立てる(実行はしない。テストしやすくするため)。
 
     `cut_start`/`cut_end`は残す範囲(入力の時間軸の秒、Noneならその側はカットしない、
-    `recording/cut.py`)。`raw_output_path`を指定すると、元の解像度・ウォーターマーク無しの
-    版を2つ目の出力として同時に書き出す(モジュール docstring)。"""
+    `recording/cut.py`)。"""
     target_width, target_height = delivery_resolution(width, height)
     trim = _trim_args(cut_start, cut_end)
     origin = cut_start or 0.0
@@ -229,8 +203,6 @@ def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
     speedup = time_scale < 1.0
     if not speedup:
         video_filters.append(f"fps={NATIVE_FRAME_RATE_HZ:g}:start_time=0")
-    if raw_output_path:
-        video_filters.append("split=2[vsrc][vraw];[vsrc]null")
     if (target_width, target_height) != (width, height):
         video_filters.append(f"scale={target_width}:{target_height}:flags=lanczos")
 
@@ -276,45 +248,33 @@ def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
             # の警告とも食い違う)。無音の方が被害が小さい。
             has_audio = False
     if has_audio:
-        if raw_output_path:
-            audio_filters.append("asplit=2[a][araw]")
-            graph.append(f"[0:a]{','.join(audio_filters)}")
-        else:
-            graph.append(f"[0:a]{','.join(audio_filters)}[a]")
-
-    def output_args(video_label, audio_label, path):
-        args = ["-map", video_label]
-        args += _delivery_video_encoder_args(gpu_encode)
-        if speedup:
-            # フレームの順序を保って60fpsの枠へ詰める。先頭の埋め(Issue #301)のためcfrを明示する。
-            args += ["-r", f"{NATIVE_FRAME_RATE_HZ:g}", "-fps_mode", "cfr"]
-        if has_audio:
-            # カット・無音埋めのため音声も必ず再エンコードする(等倍録画も`-c:a copy`できない)。
-            args += ["-map", audio_label, "-c:a", "aac", "-b:a", "192k"]
-        else:
-            args += ["-an"]
-        # moov atomを先頭に移す(faststart)。無指定だと末尾に置かれ、ブラウザでの
-        # ストリーミング再生時に末尾へのRangeリクエストが追加で発生してしまう(Issue #90)。
-        args += ["-movflags", "+faststart", path]
-        return args
+        graph.append(f"[0:a]{','.join(audio_filters)}[a]")
 
     cmd = ["ffmpeg", "-y", "-nostdin", "-i", input_path]
     if watermark_path:
         # ウォーターマーク webm の VP9 アルファは libvpx 経由デコーダでないと
         # 不透明扱いになる(reports/18)。-c:v libvpx-vp9 を明示する。
         cmd += ["-c:v", "libvpx-vp9", "-i", watermark_path]
-    cmd += ["-filter_complex", ";".join(graph)]
-    cmd += output_args("[v]", "[a]", output_path)
-    if raw_output_path:
-        cmd += output_args("[vraw]", "[araw]", raw_output_path)
+    cmd += ["-filter_complex", ";".join(graph), "-map", "[v]"]
+    cmd += _delivery_video_encoder_args(gpu_encode)
+    if speedup:
+        # フレームの順序を保って60fpsの枠へ詰める。先頭の埋め(Issue #301)のためcfrを明示する。
+        cmd += ["-r", f"{NATIVE_FRAME_RATE_HZ:g}", "-fps_mode", "cfr"]
+    if has_audio:
+        # カット・無音埋めのため音声も必ず再エンコードする(等倍録画も`-c:a copy`できない)。
+        cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+    else:
+        cmd += ["-an"]
+    # moov atomを先頭に移す(faststart)。無指定だと末尾に置かれ、ブラウザでの
+    # ストリーミング再生時に末尾へのRangeリクエストが追加で発生してしまう(Issue #90)。
+    cmd += ["-movflags", "+faststart", output_path]
     return cmd
 
 
 def convert_for_delivery(input_path, output_path, *, time_scale=1.0, watermark_path=None,
                          watermark_width=428, on_progress=None, log=print, ffmpeg_log_path=None,
-                         gpu_encode=False, cut_start=None, cut_end=None, raw_output_path=None):
-    """録画結果を配信用の1本(`raw_output_path`指定時は元の解像度版との2本)へ変換する
-    (モジュール docstring 参照)。
+                         gpu_encode=False, cut_start=None, cut_end=None):
+    """録画結果を配信用の1本へ変換する(モジュール docstring 参照)。
 
     on_progress が指定されていれば、実際に変換処理が完了した**出力側の**動画時間
     (秒、float)をおよそ PROGRESS_REPORT_INTERVAL_SEC 秒間隔で呼び出す。倍速録画でも
@@ -341,14 +301,13 @@ def convert_for_delivery(input_path, output_path, *, time_scale=1.0, watermark_p
         width=width, height=height, time_scale=time_scale,
         watermark_path=watermark_path, watermark_width=watermark_width,
         audio_sample_rate=audio_sample_rate, gpu_encode=gpu_encode,
-        cut_start=cut_start, cut_end=cut_end, raw_output_path=raw_output_path,
+        cut_start=cut_start, cut_end=cut_end,
     )
     target_width, target_height = delivery_resolution(width, height)
     log(
         f"配信用に変換します: {width}x{height} -> {target_width}x{target_height} "
         f"(time_scale={time_scale} watermark={'あり' if watermark_path else 'なし'} "
-        f"encoder={'NVENC' if gpu_encode else 'libx264'} cut={cut_start}〜{cut_end} "
-        f"元の解像度版={'あり' if raw_output_path else 'なし'})"
+        f"encoder={'NVENC' if gpu_encode else 'libx264'} cut={cut_start}〜{cut_end})"
     )
 
     if on_progress is None:
@@ -357,7 +316,6 @@ def convert_for_delivery(input_path, output_path, *, time_scale=1.0, watermark_p
 
     # stderr を stdout にマージしてログへ流す(進捗追跡のため stdout をパイプで
     # 読む必要があるが、変換失敗時の診断情報(ffmpegのエラー出力)を捨てないため)。
-    # `-progress`はグローバルオプションなので、出力が2つある場合も先頭に置く。
     proc = subprocess.Popen(
         [cmd[0], "-progress", "pipe:1", "-nostats", *cmd[1:]],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

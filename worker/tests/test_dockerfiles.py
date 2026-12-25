@@ -18,6 +18,17 @@ def test_dockerfile_copies_the_recording_package(name):
     assert (WORKER / "recording" / "framesync.py").exists()
 
 
+@pytest.mark.parametrize("name", ["Dockerfile", "Dockerfile.gpu"])
+def test_dockerfile_copies_every_top_level_module(name):
+    """COPYはファイルを列挙しているので、モジュールを足して書き忘れるとimportで全ジョブが落ちる。"""
+    copied = {
+        word for line in (WORKER / name).read_text().splitlines()
+        if line.startswith("COPY ") and line.endswith(" /app/") for word in line.split()
+    }
+    modules = {path.name for path in WORKER.glob("*.py")}
+    assert modules - copied == set()
+
+
 def test_dockerignore_does_not_exclude_the_recording_package():
     path = WORKER / ".dockerignore"
     if not path.exists():

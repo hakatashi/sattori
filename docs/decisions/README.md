@@ -26,7 +26,7 @@
 | [0012](0012-crop-geometry-after-window-stabilizes.md) | 2026-08 | worker | x11grab のクロップ座標はウィンドウ発見時ではなく座標が安定してから確定する | 有効 |
 | [0013](0013-per-job-pulseaudio-sink.md) | 2026-08 | worker | 並列録画の音声混成をジョブ専用の PulseAudio sink で防ぐ | 有効 |
 | [0014](0014-slow-motion-scaling-across-pipeline.md) | 2026-08 | worker / apps/web | 低速録画の倍率をフック・監視・変換・品質チェックのすべてへ一貫して適用する | 有効 |
-| [0015](0015-resume-from-raw-video-checkpoint.md) | 2026-08 | worker / apps/api | リトライ時の再開可否は S3 の生動画の実体で判定し、録画時の倍率はそのオブジェクトに添えて運ぶ | 有効 |
+| [0015](0015-resume-from-raw-video-checkpoint.md) | 2026-08 | worker / apps/api | リトライ時の再開可否は S3 の生動画の実体で判定し、録画時の倍率はそのオブジェクトに添えて運ぶ | 有効（生データは0097により`done`の後も残る） |
 | [0016](0016-ec2-fleet-instance-type-diversification.md) | 2026-08 | apps/api | EC2 Fleet の候補インスタンスタイプはタイトルごとに実機検証で決める | 有効 |
 | [0017](0017-orphan-sweep-from-aws-instances.md) | 2026-08 | apps/api | 孤児インスタンスの掃除はジョブレコードではなく AWS 上の実インスタンスを起点に走査する | 有効 |
 | [0018](0018-home-worker-pull-assignment.md) | 2026-08 | apps/api / home-worker | 自宅ワーカーへの割り当ては Pull 型にし、競合はすべて条件付き更新で決着させる | 有効 |
@@ -70,7 +70,7 @@
 | [0056](0056-gpu-vcpu-lease-and-queue.md) | 2026-09-19 | apps/api / infra | GPU録画ジョブのvCPU容量をDynamoDBでリースし、`Launch`の手前で待たせる(eu-south-2のG系スポットクオータ8vCPU下でのキューイング、Issue #270) | 有効（リースを取る判定は[0073](0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)で「次のEC2の段がGPUか」へ改訂） |
 | [0057](0057-revert-eu-south-2a-gpu-exclusion.md) | 2026-09-22 | apps/api / infra | [0055](0055-exclude-eu-south-2a-from-gpu-fleet.md)の`eu-south-2a`除外を撤回する(起動失敗の増加が実害化し、除外後もクラッシュが根絶されていないため) | 有効 |
 | [0058](0058-speedup-recording-on-gpu-instances.md) | 2026-09-30 | packages/shared / apps/api / infra / worker | 倍速録画(2〜4倍速)を導入し、2倍速以上はGPUインスタンス(g6f.2xlargeのみ)で録画する。GPU要否はタイトルではなくジョブ(タイトル+録画速度)で決まる(Issue #288) | 「低速録画の廃止」は[0064](0064-cpu-slow-motion-and-g6-fallback-on-gpu-shortage.md)、「ユーザーが速度を選ぶ」「GPU要否はジョブで決まる」は[0066](0066-recording-fallback-plan-as-config.md)によって置き換え済み |
-| [0059](0059-cut-range-decided-by-recorder.md) | 2026-10-04 | worker | 配信版のカット範囲は録画スクリプトがMODログと終了検知の時刻から決め、元の解像度版も同じ変換で作り直す。同期マーカーは音声の録音をゲーム起動直後に始めてカット区間へ追い出す(Issue #266) | 有効 |
+| [0059](0059-cut-range-decided-by-recorder.md) | 2026-10-04 | worker | 配信版のカット範囲は録画スクリプトがMODログと終了検知の時刻から決め、元の解像度版も同じ変換で作り直す。同期マーカーは音声の録音をゲーム起動直後に始めてカット区間へ追い出す(Issue #266) | 有効（元の解像度版は0097が置き換え） |
 | [0060](0060-speedup-fallback-to-native-speed.md) | 2026-10-09 | packages/shared / apps/api / apps/web | GPUを確保できない倍速録画ジョブ(GPU必須タイトルを除く)は、待ち行列30分超か3回目以降の容量不足で`options.recordingSpeed`を1へ書き換えて等倍(CPU)へ落とす(Issue #289) | [0066](0066-recording-fallback-plan-as-config.md) によって置き換え済み（契機の30分・3回目は段を飛ばす契機として残る） |
 | [0061](0061-gpu-capacity-fallback-to-eu-north-1.md) | 2026-10-11 | apps/api / infra / packages/shared / worker / apps/web | GPUジョブはeu-south-2のSpot在庫枯渇時だけeu-north-1で起動する。データ面は移さず、価格では振り分けない。0001の単一リージョン原則の例外(Issue #296) | [0093](0093-remove-gpu-fallback-region.md) によって置き換え済み |
 | [0062](0062-gpu-fallback-region-local-output-and-title-assets.md) | 2026-10-11 | apps/api / infra / packages/shared / worker | GPUフォールバック先(eu-north-1)に出力バケットとタイトル資産のレプリカを置き、リージョン間転送料を消す。出力のリージョンは`JobRecord.outputRegion`、配信は MediaCdn の`/eu-north-1/*`(Issue #313) | [0093](0093-remove-gpu-fallback-region.md) によって置き換え済み |
@@ -108,6 +108,7 @@
 | [0094](0094-desync-final-stage-score-only-for-stage-end-titles.md) | 2026-12-25 | worker / packages/shared | リプレイずれ検知で最終ステージの記録スコアとの一致を認めるのは、値が面の終了時のスコアであるth06系・th07・th08だけにする（th10以降は開始時の値で、最終面に入るだけで一致する） | 有効 |
 | 0095 | 2026-12-25 | replay-parser | 有効 | [`splits[].score`は全作品で面の終了時のスコアにする](0095-parser-split-score-is-stage-end.md) |
 | 0096 | 2026-12-25 | worker | 有効 | [th10の複数回保存リプレイは、録画前にファイルを作り直してフレーム数を直す](0096-th10-resave-frame-count-rewrite-file.md) |
+| [0097](0097-raw-recording-served-as-is-and-uploaded-in-parallel.md) | 2026-12-25 | worker / apps/web / apps/api | 「変換前の動画」は録画の生データをそのまま配信し、そのアップロードは変換と並列に行う（`done` の後も生データを消さない） | 有効 |
 
 ## 書き方
 

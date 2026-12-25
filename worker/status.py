@@ -4,6 +4,7 @@ status の値は packages/shared の JobStatus と一致させること。
 """
 import datetime
 import os
+import threading
 
 import boto3
 from botocore.exceptions import ClientError
@@ -13,13 +14,17 @@ from botocore.exceptions import ClientError
 # entrypoint 全体が import 段階でクラッシュしてしまうため（コンテナ実行時は
 # UserData から AWS_DEFAULT_REGION を渡すが、防御的に遅延化しておく）。
 _dynamodb = None
+# 変換の進捗と生データのアップロード(Issue #263)が別スレッドから同時に書く。boto3のリソースは
+# スレッドセーフでないので、Tableを作るところだけ直列にする(更新自体はスレッドセーフなclientが行う)。
+_dynamodb_lock = threading.Lock()
 
 
 def _table(name):
     global _dynamodb
-    if _dynamodb is None:
-        _dynamodb = boto3.resource("dynamodb")
-    return _dynamodb.Table(name)
+    with _dynamodb_lock:
+        if _dynamodb is None:
+            _dynamodb = boto3.resource("dynamodb")
+        return _dynamodb.Table(name)
 
 
 def _env_region(name):
@@ -53,7 +58,7 @@ def update_status(
     poster_image_path=None, upload_total_bytes=None,
     error=None, error_code=None, reset_progress=False,
     desync_detected=None, timed_out=None,
-    title_assets_bytes=None, raw_checkpoint_bytes=None,
+    title_assets_bytes=None,
 ):
     """ジョブの status(と任意で outputPath / outputPath720p / 出力サイズ / error)を更新する。
 
@@ -79,8 +84,7 @@ def update_status(
 
     output_bytes / output_bytes_720p は管理画面のコスト推定(Issue #60)の入力。
 
-    title_assets_bytes / raw_checkpoint_bytes はS3からダウンロードしたタイトル資産と、
-    S3へアップロードした生動画チェックポイントのバイト数(Issue #296)。管理画面の
+    title_assets_bytes はS3からダウンロードしたタイトル資産のバイト数(Issue #296)。管理画面の
     リージョン間転送料の推定にだけ使う。ワーカーは自分がどのリージョンで動いているかを
     知らないまま常に記録し、計上するかどうかはコスト推定側(`cost.ts`)が
     `workerRegion` を見て決める(ワーカー内にリージョンの分岐を作らない、AGENTS.md §3)。
@@ -183,9 +187,6 @@ def update_status(
         if title_assets_region is not None:
             expr += ", titleAssetsRegion = :tar"
             values[":tar"] = title_assets_region
-    if raw_checkpoint_bytes is not None:
-        expr += ", rawCheckpointBytes = :rcb"
-        values[":rcb"] = int(raw_checkpoint_bytes)
     remove_clauses = []
     if status == "done":
         # ダウンロード期限表示(ジョブ画面・完了メール)の起点。"done"への遷移は
@@ -219,7 +220,37 @@ def update_status(
     print(f"[status] {job_id} -> {status}", flush=True)
 
 
-def update_progress(job_id, progress, preview_image_path=None):
+def record_raw_video(job_id, output_path, output_bytes):
+    """S3へ置き終わった録画の生データのパスとサイズを書く(Issue #263)。
+
+    生データのアップロードは変換と並列に進むので、終わった時点のフェーズは決まっていない。
+    そのため `status` と `progress` には触れない。`update_status()` と同じく、緊急停止された
+    ジョブには書き込まない。
+    """
+    table_name = os.environ.get("JOBS_TABLE")
+    if not table_name:
+        return
+    expr = "SET outputPath = :o, outputBytes = :ob, rawCheckpointBytes = :ob, updatedAt = :u"
+    values = {":o": output_path, ":ob": int(output_bytes), ":u": _now()}
+    # パスと同じ更新でリージョンも書く(Issue #313、update_status()参照)。
+    output_region = _env_region("OUTPUT_BUCKET_REGION")
+    if output_region is not None:
+        expr += ", outputRegion = :or"
+        values[":or"] = output_region
+    try:
+        _table(table_name).update_item(
+            Key={"jobId": job_id},
+            UpdateExpression=expr,
+            ExpressionAttributeValues=values,
+            ConditionExpression="attribute_not_exists(stopRequestedAt)",
+        )
+    except ClientError as err:
+        if err.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        print(f"[status] {job_id} は緊急停止済みのため生データのパスを書き込みませんでした", flush=True)
+
+
+def update_progress(job_id, progress, preview_image_path=None, *, unit="秒"):
     """status/outputPath 等には触れず、進捗(・プレビュー画像パス)だけを更新する
     軽量な更新関数。録画・変換・アップロードの各フェーズ中に10秒間隔程度の高頻度で
     呼ばれるため、毎回 update_status の全項目を触らないよう分けている。
@@ -227,7 +258,8 @@ def update_progress(job_id, progress, preview_image_path=None):
     対する割合ではなく、現在のフェーズ内で実際に処理が完了した時間(秒)。
     アップロードフェーズ(Issue #202フォローアップ)では転送済みバイト数
     (`JobRecord.uploadTotalBytes`が分母)。呼び出し側(`worker/entrypoint.py`)が
-    フェーズに応じた単位で渡す。
+    フェーズに応じた単位で渡す。`unit` はその単位の名前で、**ログの表記にだけ使う**
+    (Issue #495。DynamoDBには書かない)。
     """
     table_name = os.environ.get("JOBS_TABLE")
     if not table_name:
@@ -250,4 +282,4 @@ def update_progress(job_id, progress, preview_image_path=None):
         UpdateExpression=expr,
         ExpressionAttributeValues=values,
     )
-    print(f"[status] {job_id} progress -> {progress}秒", flush=True)
+    print(f"[status] {job_id} progress -> {progress}{unit}", flush=True)

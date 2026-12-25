@@ -91,7 +91,8 @@
 配信用変換後のS3アップロードは`uploading`という独立したstatusで可視化する
 （Issue #202）。自宅ワーカーは動画サイズ・回線次第でここに数分かかるため、実バイト数
 ベースの進捗を報告する（Issue #202フォローアップ）: `status`が`uploading`へ遷移する
-際、転送予定バイト数（`GetJobResponse.uploadTotalBytes`、転送開始前に判明済み）を
+際、転送予定バイト数（`GetJobResponse.uploadTotalBytes`、転送開始前に判明済み。変換と並列に
+進む生データのアップロードが残っていれば、その残りも含む。Issue #263）を
 同時に記録し、以降`progress`（このフェーズでは転送済みバイト数、単位がrecording/
 convertingの秒数と違う点に注意）が10秒間隔程度で届く。`jobProgressBudget.ts`は
 `uploadTotalBytes`が判明した時点でuploading自体の悲観バジェット（`MIN_UPLOAD_BYTES_PER_SECOND`、
@@ -134,11 +135,13 @@ convertingの秒数と違う点に注意）が10秒間隔程度で届く。`jobP
 ブラウザ標準のダウンロード機構（進捗表示・タブを離れても継続）を使うため、
 fetch+Blob化やCORS許可は不要（`apps/api/README.md`参照）。
 
-**出力が1本のジョブでは`downloadUrl720p`が null になる**（th20。解像度が
-変わらないため、変換結果1本に集約する。
-`worker/convert.py`の`needs_separate_raw_output()`）。主要ボタンは
-`downloadUrl720p ?? downloadUrl`のフォールバックでそのまま本命を指し、副次リンク
-（「変換前の動画をダウンロード」）は両方揃っているときだけ出す。
+主要ボタンは配信版（`downloadUrl720p`）、副次リンク（「変換前の動画をダウンロード」）は録画の
+生データ（`downloadUrl`）を指す。生データはカット前で、倍速録画なら早送りのままなので、その旨を
+ボタンの下に短く添える（Issue #494、[`docs/decisions/0097`](../../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)）。
+
+**Issue #494より前に完了したジョブには、`downloadUrl720p`が null のものがある**（th06nc・倍速録画など
+出力が配信版1本だったもの）。主要ボタンは`downloadUrl720p ?? downloadUrl`のフォールバックで
+そのまま配信版を指し、副次リンクは両方揃っているときだけ出す。
 
 ## 5. 完了後のプレビュー再生（`components/JobProgress.tsx`、Issue #71）
 

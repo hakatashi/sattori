@@ -1,6 +1,6 @@
 # 0015. リトライ時の再開可否は S3 の生動画の実体で判定し、録画時の倍率はそのオブジェクトに添えて運ぶ
 
-- **状態**: 有効
+- **状態**: 有効（生データは [`0097`](0097-raw-recording-served-as-is-and-uploaded-in-parallel.md) により `done` の後も残る）
 - **決定日**: 2026-08
 - **対象**: worker / apps/api
 - **関連**: Issue #11、Issue #49、Issue #68、

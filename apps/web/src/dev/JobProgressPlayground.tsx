@@ -122,6 +122,22 @@ const SAMPLE_JOBS: { title: string; job: GetJobResponse | null; loadError?: stri
     }),
   },
   {
+    title: "status: done（倍速録画、変換前の動画が早送りである旨の説明あり、Issue #494）",
+    job: buildJob({
+      status: "done",
+      recordingSpeed: 3,
+      downloadUrl: "https://example.com/sample.mp4",
+      downloadUrl720p: "https://example.com/sample-720p.mp4",
+      downloadExpiresAt: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+      // 実在しないURLだが、preload="none"のため再生ボタンを押すまで取得は走らず、
+      // posterだけが表示される（レイアウト確認にはこれで十分）。posterImageUrlが
+      // あればpreviewImageUrl(録画中スクリーンショット)より優先される。
+      previewVideoUrl: "https://example.com/sample-720p.mp4",
+      previewImageUrl: "https://placehold.co/640x480/222/fff?text=Recording+Screenshot",
+      posterImageUrl: "https://placehold.co/640x480/222/fff?text=Poster+90%25",
+    }),
+  },
+  {
     title: "status: done（poster抽出に失敗・録画中スクリーンショットへフォールバック）",
     job: buildJob({
       status: "done",
