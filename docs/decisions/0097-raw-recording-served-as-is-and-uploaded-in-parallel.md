@@ -36,6 +36,8 @@
 - 失敗を通知すると `HandleFailure` がインスタンスを終了させる。生データが途中だと次の試行は録画から
   やり直しになるので、数分待つ方が安い。
 - 残りを待つ間の転送量を進捗に含めないと、「止まって見える」区間が `uploading` の先頭へ移るだけになる。
+- EC2での検証と、転送量・保管量の試算は
+  [`2026-12-25-raw-upload-parallel-convert-ec2-verification`](../reports/2026-12-25-raw-upload-parallel-convert-ec2-verification.md)。
 
 ## 採らなかった選択肢
 
