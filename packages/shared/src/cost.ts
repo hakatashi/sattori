@@ -463,7 +463,8 @@ function resolveBilledSeconds(
  * - タイトル資産のダウンロード（`titleAssetsBytes`、未記録なら`FALLBACK_TITLE_ASSETS_BYTES`）
  * - 生動画チェックポイントのアップロード（`rawCheckpointBytes`、未記録なら元解像度版の
  *   出力サイズで代用）
- * - 出力動画（元解像度版・720p版）のアップロード
+ * - 出力動画（元解像度版・720p版）のアップロード。Issue #494以降は`outputPath`がチェックポイント
+ *   そのものなので二重に数えることになるが、リージョンを跨ぐジョブはそれより前にしか無い
  *
  * Issue #313（`docs/decisions/0062`）からフォールバックの撤去（`docs/decisions/0093`）までの
  * フォールバック先のワーカーは、そのリージョンのタイトル資産レプリカから読み、そのリージョンの

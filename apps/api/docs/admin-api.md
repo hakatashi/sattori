@@ -66,7 +66,8 @@ status遷移に起因するページを跨いだ重複・欠落は管理画面�
 （`downloads.ts`）動画URLの組み立て（`buildVideoDownloadUrl`）は
 `getJob.ts`から移設して共有。ユーザー向け`GET /jobs/{jobId}`と異なり、statusが
 `done`でなくても`outputPath`/`outputPath720p`があればURLを返す（`converting`中の
-生動画チェックポイントを取得したい運用ニーズのため）。**倍速録画（Issue #288）の
+生動画チェックポイントを取得したい運用ニーズのため。`outputPath`は生動画のアップロードが
+終わった時点で入るので、変換中でもまだ無いことがある。Issue #263）。**倍速録画（Issue #288）の
 ジョブでは、`converting`中の`outputPath`が指すのは倍速のままの生データである**
 （等倍へ戻すのは変換工程。`worker/README.md` §5）。ユーザー向けの
 `GET /jobs/{jobId}`は`done`のときしかURLを返さないのでこれが漏れることはないが、

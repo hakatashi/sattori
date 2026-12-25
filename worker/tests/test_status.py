@@ -475,14 +475,12 @@ def test_update_status_includes_transfer_bytes(monkeypatch):
     mock_table = mock_resource.Table.return_value
 
     status.update_status(
-        "job-1", "converting", title_assets_bytes=700, raw_checkpoint_bytes=900,
+        "job-1", "converting", title_assets_bytes=700,
     )
 
     _, kwargs = mock_table.update_item.call_args
     assert kwargs["ExpressionAttributeValues"][":tab"] == 700
-    assert kwargs["ExpressionAttributeValues"][":rcb"] == 900
     assert "titleAssetsBytes = :tab" in kwargs["UpdateExpression"]
-    assert "rawCheckpointBytes = :rcb" in kwargs["UpdateExpression"]
 
 
 def test_update_status_omits_transfer_bytes_by_default(monkeypatch):
@@ -494,7 +492,6 @@ def test_update_status_omits_transfer_bytes_by_default(monkeypatch):
 
     _, kwargs = mock_table.update_item.call_args
     assert "titleAssetsBytes" not in kwargs["UpdateExpression"]
-    assert "rawCheckpointBytes" not in kwargs["UpdateExpression"]
 
 
 def test_update_progress_logs_the_unit_given_by_the_caller(monkeypatch, capsys):
@@ -508,3 +505,20 @@ def test_update_progress_logs_the_unit_given_by_the_caller(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "progress -> 120秒" in out
     assert "progress -> 1048576バイト" in out
+
+
+def test_record_raw_video_does_not_touch_status_or_progress(monkeypatch):
+    """変換と並列に書かれるので、フェーズを巻き戻してはいけない(Issue #263)。"""
+    monkeypatch.setenv("JOBS_TABLE", "jobs")
+    monkeypatch.setenv("OUTPUT_BUCKET_REGION", "eu-south-2")
+    table = mock_dynamodb_resource(monkeypatch).Table.return_value
+
+    status.record_raw_video("job-1", "videos/job-1.mp4", 900)
+
+    _, kwargs = table.update_item.call_args
+    assert "status" not in kwargs["UpdateExpression"]
+    assert "progress" not in kwargs["UpdateExpression"]
+    assert "rawCheckpointBytes = :ob" in kwargs["UpdateExpression"]
+    values = kwargs["ExpressionAttributeValues"]
+    assert (values[":o"], values[":ob"], values[":or"]) == ("videos/job-1.mp4", 900, "eu-south-2")
+    assert kwargs["ConditionExpression"] == "attribute_not_exists(stopRequestedAt)"

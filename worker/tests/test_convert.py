@@ -52,28 +52,6 @@ def test_delivery_resolution_keeps_a_recording_above_1080p():
     assert convert.delivery_resolution(2560, 1440) == (2560, 1440)
 
 
-# --- 生データを別途配信するかの判断 ----------------------------------------
-
-
-def test_separate_raw_output_is_worth_it_only_when_the_resolution_changes():
-    # 640x480のタイトルとth20(1280x960、Issue #284で1080pへ引き上げるようになった)の等倍録画。
-    assert convert.needs_separate_raw_output(640, 480) is True
-    assert convert.needs_separate_raw_output(1280, 960) is True
-
-
-def test_no_separate_raw_output_when_the_resolution_does_not_change():
-    # th06ncの等倍録画: 2本目はウォーターマークの有無しか違わず、S3保管料と
-    # CloudFront転送量が倍になるだけ(ウォーターマーク不要ならページAでオフにできる)。
-    assert convert.needs_separate_raw_output(1280, 720) is False
-
-
-def test_no_separate_raw_output_for_a_time_scaled_recording():
-    # 等倍でない速度の生データはそのままユーザーへ渡せない。別途出すには
-    # 等倍化の再エンコードがもう1回要るのに、得られるのはウォーターマークの
-    # 有無しか違わない動画でしかない。
-    assert convert.needs_separate_raw_output(640, 480, time_scale=2.0) is False
-
-
 # --- 1パスに統合されたフィルタグラフ ---------------------------------------
 
 
@@ -192,8 +170,10 @@ def test_undoes_scale_above_one_and_overlays_the_watermark_in_one_ffmpeg_invocat
     assert "setpts=0.5*PTS" in expr
     assert "overlay=" in expr
     assert "asetrate=96000" in expr
-    # 出力は1つだけ(＝エンコードも1回だけ)。
+    # 出力は配信版1つだけ(＝エンコードも1回だけ)。「変換前の動画」は生データを配信する(Issue #494)。
     assert cmd.count("libx264") == 1
+    assert cmd.count("-map") == 2
+    assert "split=" not in expr
 
 
 # --- リプレイ再生区間外のカット(Issue #266) ---------------------------------
@@ -237,28 +217,6 @@ def test_cuts_only_the_end_when_the_start_is_unknown():
 
     assert "[0:v]trim=end=50.000000,fps=60" in expr
     assert "[0:a]aresample=first_pts=0,atrim=end=50.000000[a]" in expr
-
-
-# --- 元の解像度版を同時に出す(2本出力) --------------------------------------
-
-
-def test_writes_the_raw_output_from_the_same_cut_without_scale_or_watermark():
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=640, height=480, cut_start=1.0, cut_end=9.0,
-        watermark_path="watermark.webm", raw_output_path="raw.mp4",
-    )
-    expr = filter_of(cmd)
-
-    assert cmd.count("ffmpeg") == 1
-    # カット・フレームレート固定の後で分岐し、拡大とウォーターマークは配信版にだけ掛ける。
-    assert "fps=60:start_time=0,split=2[vsrc][vraw];[vsrc]null,scale=960:720" in expr
-    assert "asplit=2[a][araw]" in expr
-    raw_args = cmd[cmd.index("out.mp4") + 1:]
-    assert raw_args[raw_args.index("-map") + 1] == "[vraw]"
-    assert "[araw]" in raw_args
-    assert raw_args[-1] == "raw.mp4"
-    assert cmd.count("libx264") == 2
-    assert cmd.count("+faststart") == 2
 
 
 def test_caps_watermark_width_at_half_the_target_width():
@@ -430,10 +388,6 @@ def test_without_ffmpeg_log_path_does_not_write_a_file(monkeypatch, tmp_path):
 
 
 # --- 倍速録画(Issue #288) ----------------------------------------------------
-
-
-def test_no_separate_raw_output_for_a_speedup_recording():
-    assert convert.needs_separate_raw_output(640, 480, time_scale=0.5) is False
 
 
 def test_stretches_video_pts_and_restores_audio_for_speedup():

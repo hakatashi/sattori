@@ -430,9 +430,9 @@ describe("GET /jobs/{jobId}", () => {
 
 
   /**
-   * 出力が1本のジョブ（th20・低速録画。`worker/convert.py` の
-   * `needs_separate_raw_output()` 参照）。`outputPath` が指すのは録画そのままの
-   * 副次版ではなく**変換結果そのもの**なので、ファイル名に ` #raw` を付けてはいけない。
+   * 出力が1本のジョブ（Issue #494より前に完了したth06nc・倍速録画など）。
+   * `outputPath` が指すのは録画の生データではなく**変換結果そのもの**なので、
+   * ファイル名に ` #raw` を付けてはいけない。
    */
   it("720p版が無いジョブは outputPath を本命として扱い、ファイル名に #raw を付けない", async () => {
     ddbMock.on(GetCommand).resolves({

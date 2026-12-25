@@ -112,18 +112,20 @@ export interface JobRecord {
   status: JobStatus;
   options: RecordingOptions;
   /**
-   * 出力動画（録画そのままの解像度）の CloudFront 配信パス。
-   * 録画完了直後、720p変換の前にチェックポイントとして先行して設定される
-   * （変換中にSpot中断が起きても、次のリトライ時にワーカーがこのパスから
-   * 生動画をダウンロードして録画をやり直さずに変換から再開できるようにするため）。
-   * 未設定（録画未完了）なら null。
+   * 録画の生データ（「変換前の動画」）の CloudFront 配信パス。変換から再開するための
+   * チェックポイントを兼ねる。アップロードは配信用変換と並列に進み（Issue #263）、終わった時点で
+   * 設定されるので、`converting`でもnullのことがある。未設定なら null。
+   *
+   * Issue #494（`docs/decisions/0097`）より前に完了したジョブでは中身が違う: `outputPath720p`が
+   * あればカット済みの元解像度版（`_raw.mp4`）、無ければ配信版そのものを指す。
    */
   outputPath: string | null;
   /**
    * 完了時の720pアップスケール版動画の CloudFront 配信パス（未完了なら null）。
    * th07(640x480)等の低解像度録画はそのままだと YouTube 側で60fpsとして
    * 認識されないため（touhou-recorder reports/21）、アスペクト比を保ったまま
-   * 高さ720pxへ変換した版を別ファイルとして併せて提供する。
+   * 高さ720pxへ変換した版を別ファイルとして併せて提供する。Issue #494より前の
+   * 出力が1本のジョブ（th06nc・倍速録画など）では、完了後も null。
    */
   outputPath720p: string | null;
   /**
@@ -295,7 +297,8 @@ export interface JobRecord {
   progress: number | null;
   /**
    * アップロードフェーズ（Issue #202フォローアップ）で転送予定の配信用動画の
-   * バイト数。`status`が`uploading`へ遷移する際、転送開始前（`os.path.getsize()`で
+   * バイト数。生データのアップロードがまだ終わっていなければ、その残りも含む（Issue #263）。
+   * `status`が`uploading`へ遷移する際、転送開始前（`os.path.getsize()`で
    * 判明済み）に`progress`と同じ更新で書き込む（`worker/entrypoint.py`）。
    * ジョブページの実進捗バー・残り時間推定（`apps/web/src/hooks/jobProgressBudget.ts`）が
    * `progress`（転送済みバイト数）の分母として使う。uploading未到達・このフィールド

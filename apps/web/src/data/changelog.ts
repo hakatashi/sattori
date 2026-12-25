@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 export const changelogEntries: ChangelogEntry[] = [
   {
     date: "2026-12-25",
+    ja: "録画が終わってから動画をダウンロードできるようになるまでの時間を短縮し、その間に進捗の表示が止まって見えることがある問題を修正",
+    en: "Shortened the wait between the end of recording and the video becoming available, and fixed the progress display sometimes appearing stuck during that time",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/263",
+  },
+  {
+    date: "2026-12-25",
+    ja: "「変換前の動画をダウンロード」で、録画したままの加工していない動画をダウンロードできるように変更。東方紅魔郷: New Classic (th06nc) と倍速で録画した動画でも利用できるように改善",
+    en: "\"Download video before conversion\" now gives you the recording exactly as it was captured, and is also available for Embodiment of Scarlet Devil: New Classic (th06nc) and for videos recorded at faster speeds",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/494",
+  },
+  {
+    date: "2026-12-25",
     ja: "東方風神録 (th10) で同じプレイを2回以上保存したリプレイを録画すると、ステージの切り替わりで記録にないボムが発動してリプレイずれが起きることがある問題を修正",
     en: "Fixed Mountain of Faith (th10) replays saved more than once from the same play sometimes desyncing when recorded, because a bomb that was not in the replay went off between stages",
     issueUrl: "https://github.com/hakatashi/sattori-dev/issues/487",

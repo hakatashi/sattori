@@ -339,6 +339,14 @@ export function JobProgressView({ job, loadError }: ViewProps) {
                   </a>
                 )}
               </div>
+              {/* 録画の生データをそのまま渡す（Issue #494）ので、不具合に見えうる点だけ断っておく。 */}
+              {job.downloadUrl720p && job.downloadUrl && (
+                <p className={styles.originalNote}>
+                  {t("jobProgress.originalNote")}
+                  {job.recordingSpeed > 1 &&
+                    t("jobProgress.originalNoteSpeedup", { speed: job.recordingSpeed })}
+                </p>
+              )}
             </div>
           )}
         </div>
