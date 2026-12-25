@@ -629,12 +629,12 @@ def convert_and_upload(s3, time_scale, cut=NO_CUT, *, checkpoint_s3=None):
     update_status(JOB_ID, "uploading", reset_progress=True, upload_total_bytes=upload_total_bytes)
     delivery_bytes = upload_video(
         s3, OUTPUT_VIDEO_DELIVERY, OUTPUT_KEY_DELIVERY,
-        on_progress=lambda transferred: update_progress(JOB_ID, transferred),
+        on_progress=lambda transferred: update_progress(JOB_ID, transferred, unit="バイト"),
     )
     if separate_raw:
         raw_bytes = upload_video(
             s3, OUTPUT_VIDEO_RAW, OUTPUT_KEY_RAW,
-            on_progress=lambda transferred: update_progress(JOB_ID, delivery_bytes + transferred),
+            on_progress=lambda transferred: update_progress(JOB_ID, delivery_bytes + transferred, unit="バイト"),
         )
     poster_key = upload_poster_if_extracted(s3)
     if separate_raw:

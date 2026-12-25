@@ -495,3 +495,16 @@ def test_update_status_omits_transfer_bytes_by_default(monkeypatch):
     _, kwargs = mock_table.update_item.call_args
     assert "titleAssetsBytes" not in kwargs["UpdateExpression"]
     assert "rawCheckpointBytes" not in kwargs["UpdateExpression"]
+
+
+def test_update_progress_logs_the_unit_given_by_the_caller(monkeypatch, capsys):
+    """アップロード中のprogressはバイト数なので、ログに「秒」と出してはいけない(Issue #495)。"""
+    monkeypatch.setenv("JOBS_TABLE", "jobs")
+    mock_dynamodb_resource(monkeypatch)
+
+    status.update_progress("job-1", 120)
+    status.update_progress("job-1", 1048576, unit="バイト")
+
+    out = capsys.readouterr().out
+    assert "progress -> 120秒" in out
+    assert "progress -> 1048576バイト" in out

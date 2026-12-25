@@ -219,7 +219,7 @@ def update_status(
     print(f"[status] {job_id} -> {status}", flush=True)
 
 
-def update_progress(job_id, progress, preview_image_path=None):
+def update_progress(job_id, progress, preview_image_path=None, *, unit="秒"):
     """status/outputPath 等には触れず、進捗(・プレビュー画像パス)だけを更新する
     軽量な更新関数。録画・変換・アップロードの各フェーズ中に10秒間隔程度の高頻度で
     呼ばれるため、毎回 update_status の全項目を触らないよう分けている。
@@ -227,7 +227,8 @@ def update_progress(job_id, progress, preview_image_path=None):
     対する割合ではなく、現在のフェーズ内で実際に処理が完了した時間(秒)。
     アップロードフェーズ(Issue #202フォローアップ)では転送済みバイト数
     (`JobRecord.uploadTotalBytes`が分母)。呼び出し側(`worker/entrypoint.py`)が
-    フェーズに応じた単位で渡す。
+    フェーズに応じた単位で渡す。`unit` はその単位の名前で、**ログの表記にだけ使う**
+    (Issue #495。DynamoDBには書かない)。
     """
     table_name = os.environ.get("JOBS_TABLE")
     if not table_name:
@@ -250,4 +251,4 @@ def update_progress(job_id, progress, preview_image_path=None):
         UpdateExpression=expr,
         ExpressionAttributeValues=values,
     )
-    print(f"[status] {job_id} progress -> {progress}秒", flush=True)
+    print(f"[status] {job_id} progress -> {progress}{unit}", flush=True)

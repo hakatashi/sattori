@@ -215,13 +215,13 @@ def test_reports_delivery_upload_progress_via_update_progress(entrypoint, monkey
     reported = []
     monkeypatch.setattr(
         entrypoint, "update_progress",
-        lambda job_id, progress: reported.append((job_id, progress)),
+        lambda job_id, progress, unit="秒": reported.append((job_id, progress, unit)),
     )
 
     entrypoint.convert_and_upload(FakeS3(), 1.0)
 
     delivery_size = os.path.getsize(entrypoint.OUTPUT_VIDEO_DELIVERY)
-    assert (entrypoint.JOB_ID, delivery_size) in reported
+    assert (entrypoint.JOB_ID, delivery_size, "バイト") in reported
 
 
 def test_restarts_the_progress_counter_before_converting(entrypoint, monkeypatch):

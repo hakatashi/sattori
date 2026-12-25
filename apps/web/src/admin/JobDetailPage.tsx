@@ -5,7 +5,7 @@ import {
   recordingSpeedOf,
   OUTPUT_RETENTION_DAYS,
 } from "@sattori/shared";
-import type { WorkerKind } from "@sattori/shared";
+import type { JobRecord, WorkerKind } from "@sattori/shared";
 import { toLocalizedPath } from "../i18n/paths.ts";
 import { fetchAdminJobDetail } from "./adminApi.ts";
 import { useAdminResource } from "./useAdminResource.ts";
@@ -21,6 +21,29 @@ function formatDateTime(iso: string | null): string {
     return "-";
   }
   return new Date(iso).toLocaleString("ja-JP");
+}
+
+/**
+ * `progress`に単位を付ける（Issue #495）。単位はフェーズで変わり（`JobRecord.progress`）、完了・失敗後も
+ * 最後の値がレコードに残る。`failed`・リトライの起動中などでアップロードまで進んだことがあるジョブは、
+ * どのフェーズの値か決められないので、断定しない。
+ */
+function formatProgress(job: Pick<JobRecord, "status" | "progress" | "uploadTotalBytes">): string {
+  if (job.progress === null) {
+    return "-";
+  }
+  const value = job.progress.toLocaleString("ja-JP");
+  if (job.status === "recording" || job.status === "converting") {
+    return `${value} 秒`;
+  }
+  // uploadTotalBytesは最初にuploadingへ入るときに書かれる。無ければ、バイト数が書かれたことはない。
+  if (job.uploadTotalBytes === null || job.uploadTotalBytes === undefined) {
+    return job.status === "uploading" ? `${value} バイト` : `${value} 秒`;
+  }
+  if (job.status === "uploading" || job.status === "done") {
+    return `${value} バイト`;
+  }
+  return `${value}（秒またはバイト）`;
 }
 
 /** `workerKind`の表示名。未割り当て(null)も含めて1つのRecordで引けるようにする。 */
@@ -152,7 +175,7 @@ export function JobDetailPage() {
                 <dt>th10BugfixMarisaB</dt>
                 <dd>{data.job.options.th10BugfixMarisaB ? "true" : "false"}</dd>
                 <dt>progress</dt>
-                <dd>{data.job.progress ?? "-"}</dd>
+                <dd>{formatProgress(data.job)}</dd>
                 <dt>estimatedDurationSeconds</dt>
                 <dd>{data.job.estimatedDurationSeconds ?? "-"}</dd>
                 {/* リプレイずれ（デシンク）の事後検証結果（Issue #103）。null=未検証。 */}
