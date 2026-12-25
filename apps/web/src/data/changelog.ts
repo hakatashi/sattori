@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-25",
+    ja: "東方風神録 (th10) 以降の作品で、リプレイずれが起きているのに警告が表示されないことがある問題を修正",
+    en: "Fixed an issue where the replay desync warning was sometimes not shown for desynced recordings of Mountain of Faith (th10) and later games",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/485",
+  },
+  {
     date: "2026-12-21",
     ja: "thpracの練習モードで記録されたリプレイを選んだとき、正しく録画できない可能性がある旨の警告を表示するように改善",
     en: "Sattori now warns you when the selected replay was recorded in thprac's practice mode, as it may not be recorded correctly",

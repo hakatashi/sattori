@@ -189,8 +189,9 @@ MODログには、グレイズも同時に壊れるゴミ値と、グレイズ�
 （`worker/mods/th10_replay_autoplay/dllmain.cpp`・`worker/mods/th12_replay_autoplay/dllmain.cpp`、
 touhou-recorder reports/57・62）。
 
-なお、原因が特定できた偽陽性だけは一致とみなす（最終ステージのステージ記録のスコアとの一致、最大値が記録を
-0.3%以内で下回るだけの場合。[`decisions/0086`](decisions/0086-desync-check-tolerates-known-false-positives.md)）。
+なお、原因が特定できた偽陽性だけは一致とみなす（th06系・th07・th08での最終ステージのステージ記録の
+スコアとの一致、最大値が記録を0.3%以内で下回るだけの場合。
+[`decisions/0086`](decisions/0086-desync-check-tolerates-known-false-positives.md)・[`0094`](decisions/0094-desync-final-stage-score-only-for-stage-end-titles.md)）。
 **th20で記録者がthpracの「PIVオーバーフロー抑制」を使っていたリプレイは、まだ偽陽性になる**
 （[報告書](reports/2026-11-24-desync-false-positive-investigation.md) §4.2・§5 P4）。
 

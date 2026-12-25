@@ -44,7 +44,8 @@ def build_parser():
     parser.add_argument(
         "--final-stage-score", type=int, default=None,
         help="リプレイの最終ステージのステージ記録に残るスコア(画面表示値)。ヘッダのスコアとこれの"
-             "どちらかに一致すればずれ無しとみなす(`check_replay_desync()`)。未指定ならヘッダのみ",
+             "どちらかに一致すればずれ無しとみなす(`check_replay_desync()`)。この値が面の開始時の"
+             "スコアであるth10以降では照合に使わない。未指定ならヘッダのみ",
     )
     parser.add_argument(
         "--desync-result-path", default=None,

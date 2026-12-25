@@ -97,7 +97,7 @@
 | [0083](0083-remove-cpu-slow-motion-code.md) | 2026-11-23 | packages/shared / apps / worker / docs | CPU実時間(低速)録画専用のコードを削除する。GPUの倍速・等倍の経路と、旧チェックポイント再開の等倍化は残し、削除したコードは`research/archive/`へ移さず git 履歴で足りるとする(Issue #391、Epic #399) | 有効 |
 | [0084](0084-mod-integration-test-defaults-to-frame-sync.md) | 2026-11-23 | worker / docs | MOD統合テストの既定をフレーム同期にし、決定性を使う検証項目(最終状態の完全一致・被弾のゲーム内時刻・仮想ミキサの整合・出力動画の形式等)を増やす。実時間は`--capture-mode realtime`で残す | 有効 |
 | [0085](0085-th14-frame-sync-plan-without-gpu.md) | 2026-11-23 | packages/shared / worker | th14の録画の段は、GPUの段を持たないフレーム同期の3段（自宅→4xlarge帯→2xlarge帯）にする | 有効 |
-| [0086](0086-desync-check-tolerates-known-false-positives.md) | 2026-11-24 | worker / apps/api / packages/shared | リプレイずれ検知は、原因が分かった偽陽性（th08の表示用スコア・最終ステージ記録・最終値の微小な不足）だけを狭く許容する | 有効 |
+| [0086](0086-desync-check-tolerates-known-false-positives.md) | 2026-11-24 | worker / apps/api / packages/shared | リプレイずれ検知は、原因が分かった偽陽性（th08の表示用スコア・最終ステージ記録・最終値の微小な不足）だけを狭く許容する | 有効（P2の対象タイトルは0094が置き換え） |
 | [0087](0087-spell-practice-timeout-replay-list-detection.md) | 2026-11-24 | worker | スペルプラクティスの耐久時間切れは、リプレイ一覧画面のテンプレート照合を2本目の終了条件にして検知する | 有効 |
 | [0088](0088-title-spec-declarative-mod-definitions.md) | 2026-11-24 | worker | MOD のタイトル定義を `TitleSpec` の宣言にし、DllMain・AutoPlayThread・メニュー操作の流れを共通化する | 有効 |
 | [0089](0089-th06nc-display-language-via-steam-stub.md) | 2026-11-28 | worker / api / web | th06ncの表示言語は、Steamworks APIスタブが返す言語名で切り替え、詳細設定で選ばせる | 有効 |
@@ -105,6 +105,7 @@
 | [0091](0091-th16-frame-sync-plan-and-replay-list-detection.md) | 2026-11-30 | shared / worker | th16の録画の段はGPUの段を持たないフレーム同期の3段にし、スペプラの耐久時間切れは一覧画面の照合でも検知する | 有効 |
 | [0092](0092-game-update-detection.md) | 2026-12-18 | replay-parser / shared / web / api / infra / workflows | ゲームの公式アップデートには Steam の buildid 監視・パースエラーのアラーム・`unknown_version` の3つで気づく（th06系の未知の版番号を原作扱いに戻さない） | 有効 |
 | [0093](0093-remove-gpu-fallback-region.md) | 2026-12-24 | packages/shared / apps/api / apps/web / infra | GPUのフォールバック先(eu-north-1)を撤去し、録画ワーカーをeu-south-2だけで起動する。過去ジョブの`gpu:eu-north-1`・`workerRegion`を読む処理は残す(Issue #472) | 有効 |
+| [0094](0094-desync-final-stage-score-only-for-stage-end-titles.md) | 2026-12-25 | worker / packages/shared | リプレイずれ検知で最終ステージの記録スコアとの一致を認めるのは、値が面の終了時のスコアであるth06系・th07・th08だけにする（th10以降は開始時の値で、最終面に入るだけで一致する） | 有効 |
 
 ## 書き方
 

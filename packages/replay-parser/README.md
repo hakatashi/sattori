@@ -475,7 +475,7 @@ Per-stage breakdown records in `ParsedReplay.splits`:
 | Field | Type | Description |
 | --- | --- | --- |
 | `stage` | `number \| null` | Stage number (1-based index). Snapshot taken at the start of the stage. |
-| `score` | `number \| null` | Accumulated score at the start of this stage/segment, in the same on-screen unit as `ParsedReplay.score` (th07's internal 1/10 unit is already scaled). |
+| `score` | `number \| null` | Accumulated score recorded for this stage/segment. **At the end of the stage for th06 (incl. th06c/th06nc), th07 and th08; at the start of the stage for th09 and later** ([details](#when-splitsscore-is-taken)). In the same on-screen unit as `ParsedReplay.score` (th07's internal 1/10 unit is already scaled). |
 | `power` | `string \| null` | Power value as string (format varies by game, e.g. `"0"`, `"128"`, `"1.00"`, `"4.00"`). |
 | `piv` | `number \| null` | Point of Item Value (PIV) or game-specific score metric (`null` for th06). |
 | `lives` | [`ReplayResourceCount`](#replayresourcecount) \| `null` | Lives count and fragment info. |
@@ -483,6 +483,18 @@ Per-stage breakdown records in `ParsedReplay.splits`:
 | `graze` | `number \| null` | Graze count (`null` for th06). |
 | `additional` | `Record<string, number \| string \| (number \| string)[]> \| null` | Game-specific extra metrics (e.g. `{ rank: 16 }` for th06, `{ pointItems: 24, cherryMax: 250180 }` for th07, `{ trance: 200, tranceMax: 600 }` for th13). |
 | `frameCount` | `number \| null` | Number of in-game frames played during this stage/segment. |
+
+##### When `splits[].score` is taken
+
+- **th06 / th06c / th06nc / th07 / th08**: the score at the *end* of the stage.
+  The last split therefore normally equals `ParsedReplay.score`, though a few
+  th06/th06c replays differ from the header by 10-20 points.
+- **th09 and later**: the score at the *start* of the stage. The first split is
+  always `0` (so a single-stage replay only has `0`), and the final score
+  appears only in `ParsedReplay.score`.
+
+So on th09 and later, the last split's score says nothing about how the replay
+ended: do not use it to check that a playback finished correctly.
 
 #### `ParsedDate`
 

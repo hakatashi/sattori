@@ -82,7 +82,8 @@ export function buildWorkerEnv(
   }
   if (job.replayInfo?.finalStageScore !== undefined && job.replayInfo?.finalStageScore !== null) {
     // 最終ステージのステージ記録のスコア。ヘッダのスコアと食い違うリプレイ（th06系）で、
-    // どちらかに一致すればずれ無しとみなす（`check_replay_desync()`）。
+    // どちらかに一致すればずれ無しとみなす（`check_replay_desync()`）。値の意味がタイトルで違い、
+    // 照合に使ってよいかはワーカーが判断するので、ここではタイトルを見ずに渡す（`docs/decisions/0094`）。
     env.EXPECTED_FINAL_STAGE_SCORE = String(job.replayInfo.finalStageScore);
   }
   const recordingSpeed = recordingSpeedOf(job.options);
