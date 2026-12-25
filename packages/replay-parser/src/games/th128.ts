@@ -4,7 +4,7 @@ import { ReplayCorruptError } from "../errors.js";
 import { decompress, readBufferedUint32LE, xorBlockDecode } from "../lzss.js";
 import { jumpToUser, parseScoreWithTrailingZero } from "../userdata.js";
 import { DATE_TOKENS_YMD_HM, parseDateComponents } from "../date-format.js";
-import { emptySplit, normalizeText, resourceCount, type DecodedReplay, type ReplayStageSplit } from "../types.js";
+import { emptySplit, normalizeText, resourceCount, toStageEndScores, type DecodedReplay, type ReplayStageSplit } from "../types.js";
 import { REPLAY_GAME_TITLES } from "../game-ids.js";
 
 const HEADER_SIZE = 36;
@@ -112,6 +112,7 @@ export function parseTh128(original: Uint8Array): DecodedReplay {
     splits.push(split);
     stageOffset += readBufferedUint32LE(decodedata, stageOffset + 0x8) + 0x90;
   }
+  toStageEndScores(splits, score);
   const cleared = clearField !== lastRawStage;
   const character = "Cirno";
   const { ja: characterNameJa, en: characterNameEn } = localizeCharacterName("th128", character);

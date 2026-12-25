@@ -8,6 +8,7 @@ import {
   emptySplit,
   normalizeText,
   resourceCount,
+  toStageEndScores,
   type DecodedReplay,
   type ReplayLoadoutSlot,
   type ReplayStageSplit,
@@ -129,8 +130,8 @@ const STONE_NAMES = ["Red", "Red2", "Blue", "Blue2", "Yellow", "Yellow2", "Green
  * The decompressed body is `[0x100-byte header][record][input log][record]
  * [input log]...`, one (record, input log) pair per stage, with the record
  * holding the snapshot taken **at the start** of that stage — the same
- * convention as th10-th18 (so `score` on the "Stage N" row is the score
- * carried in from the end of stage N-1). `SIZE` is fixed at 0x2a0 and the
+ * convention as th10-th18 (so the stored score is the one carried in from the
+ * end of stage N-1). `SIZE` is fixed at 0x2a0 and the
  * following input log's length is `INPUT_SIZE`, which is what makes the chain
  * walkable.
  *
@@ -162,7 +163,7 @@ const TH20_STAGE_RECORD = {
    * uses as a structural sanity check.
    */
   INPUT_SIZE: 0x0c,
-  /** Score at the start of the stage, divided by 10, as a 64-bit value. */
+  /** Score at the start of the stage, divided by 10, as a 64-bit value (see `toStageEndScores`). */
   SCORE: 0x70,
   /** 霊力 (power) x100. Always 100 (1.00) at the start of stage 1, capped at 400 (4.00). */
   POWER: 0xa0,
@@ -282,6 +283,7 @@ function readLoadout(body: Uint8Array): ReplayLoadoutSlot[] {
 function readStageRecords(
   body: Uint8Array,
   spellCardNumber: number | null,
+  finalScore: number | null,
 ): { splits: ReplayStageSplit[]; frameCount: number | null } {
   const stageCount = Math.min(readBufferedUint32LE(body, STAGE_COUNT_OFFSET), MAX_STAGE_RECORDS);
   const splits: ReplayStageSplit[] = [];
@@ -317,6 +319,10 @@ function readStageRecords(
 
     offset += TH20_STAGE_RECORD.SIZE + field(TH20_STAGE_RECORD.INPUT_SIZE);
   }
+
+  // A walk cut short by an implausible record leaves a last split that is not
+  // the run's last stage, so the header's total score does not belong to it.
+  toStageEndScores(splits, splits.length === stageCount ? finalScore : null);
 
   return { splits, frameCount: splits.length > 0 ? frameCount : null };
 }
@@ -370,7 +376,7 @@ export function parseTh20(original: Uint8Array): DecodedReplay {
   const { ja: characterNameJa, en: characterNameEn } = localizeCharacterName("th20", character);
   const spellCardNumber = readSpellCardNumber(decodedata);
   const spellCard = spellCardNumber === null ? undefined : TH20_SPELL_CARDS_BY_NUMBER.get(spellCardNumber);
-  const { splits, frameCount } = readStageRecords(decodedata, spellCardNumber);
+  const { splits, frameCount } = readStageRecords(decodedata, spellCardNumber, userdata.score);
 
   return {
     game: "th20",

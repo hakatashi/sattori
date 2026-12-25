@@ -106,6 +106,7 @@
 | [0092](0092-game-update-detection.md) | 2026-12-18 | replay-parser / shared / web / api / infra / workflows | ゲームの公式アップデートには Steam の buildid 監視・パースエラーのアラーム・`unknown_version` の3つで気づく（th06系の未知の版番号を原作扱いに戻さない） | 有効 |
 | [0093](0093-remove-gpu-fallback-region.md) | 2026-12-24 | packages/shared / apps/api / apps/web / infra | GPUのフォールバック先(eu-north-1)を撤去し、録画ワーカーをeu-south-2だけで起動する。過去ジョブの`gpu:eu-north-1`・`workerRegion`を読む処理は残す(Issue #472) | 有効 |
 | [0094](0094-desync-final-stage-score-only-for-stage-end-titles.md) | 2026-12-25 | worker / packages/shared | リプレイずれ検知で最終ステージの記録スコアとの一致を認めるのは、値が面の終了時のスコアであるth06系・th07・th08だけにする（th10以降は開始時の値で、最終面に入るだけで一致する） | 有効 |
+| 0095 | 2026-12-25 | replay-parser | 有効 | [`splits[].score`は全作品で面の終了時のスコアにする](0095-parser-split-score-is-stage-end.md) |
 
 ## 書き方
 

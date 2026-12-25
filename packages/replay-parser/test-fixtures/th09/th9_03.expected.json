@@ -25,7 +25,7 @@
   "splits": [
     {
       "stage": 1,
-      "score": 0,
+      "score": 1586830,
       "power": null,
       "piv": null,
       "lives": {
@@ -43,7 +43,7 @@
     },
     {
       "stage": 2,
-      "score": 1586830,
+      "score": 4109140,
       "power": null,
       "piv": null,
       "lives": {
@@ -61,7 +61,7 @@
     },
     {
       "stage": 3,
-      "score": 4109140,
+      "score": 5792910,
       "power": null,
       "piv": null,
       "lives": {
@@ -79,7 +79,7 @@
     },
     {
       "stage": 4,
-      "score": 5792910,
+      "score": 8268340,
       "power": null,
       "piv": null,
       "lives": {
@@ -97,7 +97,7 @@
     },
     {
       "stage": 5,
-      "score": 8268340,
+      "score": 12102750,
       "power": null,
       "piv": null,
       "lives": {
@@ -115,7 +115,7 @@
     },
     {
       "stage": 6,
-      "score": 12102750,
+      "score": 17919650,
       "power": null,
       "piv": null,
       "lives": {
@@ -133,7 +133,7 @@
     },
     {
       "stage": 7,
-      "score": 17919650,
+      "score": 22622610,
       "power": null,
       "piv": null,
       "lives": {
@@ -151,7 +151,7 @@
     },
     {
       "stage": 8,
-      "score": 22622610,
+      "score": 28408750,
       "power": null,
       "piv": null,
       "lives": {
@@ -169,7 +169,7 @@
     },
     {
       "stage": 9,
-      "score": 28408750,
+      "score": null,
       "power": null,
       "piv": null,
       "lives": {

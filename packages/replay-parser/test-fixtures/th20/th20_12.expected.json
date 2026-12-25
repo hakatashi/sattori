@@ -46,7 +46,7 @@
   "splits": [
     {
       "stage": 7,
-      "score": 0,
+      "score": 7000000,
       "power": "4.00",
       "piv": 0,
       "lives": {

@@ -306,9 +306,8 @@ through), plus real Extra-clear replays fetched from Silent Selene for the
   pristine starting values (`200`/`0`) on every Extra replay checked,
   regardless of clear/game-over outcome or how many bombs/hits actually
   occurred — initially mistaken for a bug, but this is expected: per
-  `ReplayStageSplit.stage`'s doc comment, splits are a snapshot taken *at the
-  start* of the stage (mirrors `score`, which is "the value at the end of the
-  previous stage"), same as every route-mode fixture's first split, which
+  `ReplayStageSplit.stage`'s doc comment, these values are taken *at the
+  start* of the stage, same as every route-mode fixture's first split, which
   likewise always reads `200`/`0`. Extra just never produces a second split to
   show any post-start change, since it's a single uninterrupted stage.
 - `splits[].stage` is the raw in-game stage id, read as-is like every other
@@ -474,8 +473,8 @@ Per-stage breakdown records in `ParsedReplay.splits`:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `stage` | `number \| null` | Stage number (1-based index). Snapshot taken at the start of the stage. |
-| `score` | `number \| null` | Accumulated score recorded for this stage/segment. **At the end of the stage for th06 (incl. th06c/th06nc), th07 and th08; at the start of the stage for th09 and later** ([details](#when-splitsscore-is-taken)). In the same on-screen unit as `ParsedReplay.score` (th07's internal 1/10 unit is already scaled). |
+| `stage` | `number \| null` | Stage number (1-based index). |
+| `score` | `number \| null` | Accumulated score at the **end** of the stage ([details](#when-each-value-is-taken)). In the same on-screen unit as `ParsedReplay.score` (th07's internal 1/10 unit is already scaled). |
 | `power` | `string \| null` | Power value as string (format varies by game, e.g. `"0"`, `"128"`, `"1.00"`, `"4.00"`). |
 | `piv` | `number \| null` | Point of Item Value (PIV) or game-specific score metric (`null` for th06). |
 | `lives` | [`ReplayResourceCount`](#replayresourcecount) \| `null` | Lives count and fragment info. |
@@ -484,17 +483,30 @@ Per-stage breakdown records in `ParsedReplay.splits`:
 | `additional` | `Record<string, number \| string \| (number \| string)[]> \| null` | Game-specific extra metrics (e.g. `{ rank: 16 }` for th06, `{ pointItems: 24, cherryMax: 250180 }` for th07, `{ trance: 200, tranceMax: 600 }` for th13). |
 | `frameCount` | `number \| null` | Number of in-game frames played during this stage/segment. |
 
-##### When `splits[].score` is taken
+##### When each value is taken
 
-- **th06 / th06c / th06nc / th07 / th08**: the score at the *end* of the stage.
-  The last split therefore normally equals `ParsedReplay.score`, though a few
-  th06/th06c replays differ from the header by 10-20 points.
-- **th09 and later**: the score at the *start* of the stage. The first split is
-  always `0` (so a single-stage replay only has `0`), and the final score
-  appears only in `ParsedReplay.score`.
+`score` is the score at the **end** of the stage, for every title — the number
+on the "Stage N" line of the game's replay selection screen. Every other value
+(`power`, `piv`, `lives`, `bombs`, `graze`, `additional`) is the one at the
+**start** of the stage, so a single split mixes the two. `frameCount` covers the
+stage itself. The score a stage starts with is not exposed separately: it is the
+previous split's `score` (`0` for the first stage of a run).
 
-So on th09 and later, the last split's score says nothing about how the replay
-ended: do not use it to check that a playback finished correctly.
+The files of th09 and later store the score at the start of each stage, so there
+`score` is derived: the next split's stored value ("next" by position, as
+th128's stage ids are not consecutive), and `ParsedReplay.score` for the last
+split. It is therefore `null` for:
+
+- the last split of a th09 story or Extra replay (the file holds no total
+  score; the game's replay screen shows no scores for th09 either),
+- th09 VS matches,
+- th20, if the stage records cannot be read up to the last one.
+
+On th09 and later the last split's `score` comes from the file's header, not
+from anything recorded per stage.
+
+> **Changed in 2.0.0**: up to 1.x, th09 and later returned the score at the
+> start of the stage.
 
 #### `ParsedDate`
 
