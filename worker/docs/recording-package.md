@@ -7,7 +7,7 @@
 
 ## 1. 責務
 
-責務ごとに11モジュール(と、フレーム同期の経路の`framesync.py`)へ分割してある(§2。分割の経緯は
+責務ごとに12モジュール(と、フレーム同期の経路の`framesync.py`)へ分割してある(§2。分割の経緯は
 [`0041`](../../docs/decisions/0041-worker-recording-package-split.md))。
 Xvfb起動・クロップ座標の確定([`0012`](../../docs/decisions/0012-crop-geometry-after-window-stabilizes.md))・録画・
 終了検知([`0011`](../../docs/decisions/0011-replay-end-template-matching.md))・
@@ -33,6 +33,7 @@ fps暴走検知(MODのGetDeviceState呼び出し頻度による早期打ち切�
 | `config.py` | `GameConfig` とその既定値の導出(`for_game()`)。パス類は `WORKER_ROOT` 起点 |
 | `timing.py` | 倍速録画(`worker/README.md` §5)の実時間スケーリング |
 | `instance.py` | Xvfb 起動・instance ディレクトリの複製・`vpatch.ini` の上書き・注入コマンド |
+| `replay_fixup.py` | 録画前のリプレイの補正。th10の複数回保存されたリプレイのフレーム数を実値へ直す(`GameConfig.replay_fixup`、[`0096`](../../docs/decisions/0096-th10-resave-frame-count-rewrite-file.md)) |
 | `process.py` | ゲームプロセスの探索・thprac のアタッチ・Wine の後片付け |
 | `window.py` | ウィンドウ検出とクロップ座標の確定 |
 | `modlog.py` | MOD が書き出すログの読み取り(マーカー待ち・スコア照合) |

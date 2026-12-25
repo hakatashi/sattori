@@ -77,7 +77,7 @@ def prepare_instance(config, replay_path, log=print):
     os.makedirs(replay_dir, exist_ok=True)
     for f in os.listdir(replay_dir):
         os.remove(f"{replay_dir}/{f}")
-    subprocess.run(["cp", replay_path, f"{replay_dir}/{config.canonical_slot}"], check=True)
+    place_replay(config, replay_path, f"{replay_dir}/{config.canonical_slot}", log=log)
     subprocess.run(["cp", config.injector_path, config.instance_dir], check=True)
     subprocess.run(["cp", config.hook_dll_path, config.instance_dir], check=True)
     if config.uses_appdata_profile:
@@ -88,9 +88,7 @@ def prepare_instance(config, replay_path, log=print):
         # 今回の対象とは限らなくなる(MODは常に1件目を選ぶ)。必ず空にしてから置く。
         for f in os.listdir(appdata_replay_dir):
             os.remove(f"{appdata_replay_dir}/{f}")
-        subprocess.run(
-            ["cp", replay_path, f"{appdata_replay_dir}/{config.canonical_slot}"], check=True
-        )
+        place_replay(config, replay_path, f"{appdata_replay_dir}/{config.canonical_slot}", log=log)
         cfg_src = f"{config.game_dir_src}/{config.cfg_filename}"
         if os.path.exists(cfg_src):
             subprocess.run(["cp", cfg_src, f"{appdata_dir}/{config.cfg_filename}"], check=True)
@@ -109,6 +107,18 @@ def prepare_instance(config, replay_path, log=print):
     if os.path.exists(config.log_path):
         os.remove(config.log_path)
     log(f"instance 準備完了 (対象リプレイを {config.canonical_slot} として配置)")
+
+
+def place_replay(config, replay_path, dest, log=print):
+    """リプレイをゲームが読む場所へ置く。`replay_fixup`があれば補正した内容を書く
+    (元のファイルは書き換えない)。"""
+    if config.replay_fixup is None:
+        subprocess.run(["cp", replay_path, dest], check=True)
+        return
+    with open(replay_path, "rb") as f:
+        data = f.read()
+    with open(dest, "wb") as f:
+        f.write(config.replay_fixup(data, log=log))
 
 
 def apply_vpatch_ini_overrides(path, overrides, log=print):

@@ -272,3 +272,15 @@ def test_prepare_instance_skips_vpatch_ini_rewrite_when_no_overrides(tmp_path):
     instance.prepare_instance(config, str(replay), log=lambda _m: None)
 
     assert not (tmp_path / "instance" / "vpatch.ini").exists()
+
+
+def test_place_replay_writes_the_fixed_content_without_touching_the_original(tmp_path):
+    replay = tmp_path / "upload.rpy"
+    replay.write_bytes(b"replay")
+    dest = tmp_path / "th10_01.rpy"
+    config = make_config(replay_fixup=lambda data, log: data + b"-fixed")
+
+    instance.place_replay(config, str(replay), str(dest), log=lambda _m: None)
+
+    assert dest.read_bytes() == b"replay-fixed"
+    assert replay.read_bytes() == b"replay"
