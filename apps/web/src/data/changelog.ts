@@ -17,6 +17,12 @@ export interface ChangelogEntry {
 export const changelogEntries: ChangelogEntry[] = [
   {
     date: "2026-12-26",
+    ja: "ダウンロードした動画のファイル名に含まれる作品名や自機名を、録画を依頼したときの表示言語に合わせるように改善",
+    en: "Downloaded video file names now show the game title and shot type in the language you were using when you requested the recording",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/269",
+  },
+  {
+    date: "2026-12-26",
     ja: "録画が終わってから動画をダウンロードできるようになるまでの時間を短縮し、その間に進捗の表示が止まって見えることがある問題を修正",
     en: "Shortened the wait between the end of recording and the video becoming available, and fixed the progress display sometimes appearing stuck during that time",
     issueUrl: "https://github.com/hakatashi/sattori-dev/issues/263",

@@ -36,7 +36,7 @@ describe("downloads", () => {
     const url = buildVideoDownloadUrl(
       CDN,
       "videos/job-1_720p.mp4",
-      { jobId: "job-1", replayInfo: REPLAY_INFO },
+      { jobId: "job-1", replayInfo: REPLAY_INFO, language: "ja" },
       "delivery",
     );
     const parsed = new URL(url);

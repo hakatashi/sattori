@@ -1,6 +1,7 @@
 import { GAME_TITLES } from "./games.js";
 import { OUTPUT_RETENTION_DAYS } from "./job.js";
-import type { ReplayInfo } from "./replay.js";
+import type { SupportedLanguage } from "./language.js";
+import { localizedCharacterName, type ReplayInfo } from "./replay.js";
 
 const HASHTAG = "#TouhouSattori";
 
@@ -18,9 +19,10 @@ function sanitizeFilename(value: string): string {
     .replaceAll("|", "｜");
 }
 
-/** `GAME_TITLES` の副題("～ ...")部分を除いた短いタイトル(例: "東方地霊殿")を取り出す。 */
-function shortGameTitle(replayInfo: ReplayInfo): string {
-  return GAME_TITLES[replayInfo.game].japaneseName;
+/** 副題を除いた、表示言語に応じた作品名(例: "東方地霊殿" / "Subterranean Animism")を取り出す。 */
+function localizedGameTitle(replayInfo: ReplayInfo, language: SupportedLanguage): string {
+  const title = GAME_TITLES[replayInfo.game];
+  return language === "en" ? title.englishName : title.japaneseName;
 }
 
 /**
@@ -36,28 +38,32 @@ export type VideoVariant = "delivery" | "raw";
 
 /**
  * 動画ダウンロード時のファイル名を組み立てる。
- * 例: "東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー koyi) #TouhouSattori.mp4"
+ * 作品名・自機名・「プレイヤー」の語は `language`（ジョブの `JobRecord.language`）に合わせる。
+ * - ja: "東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー koyi) #TouhouSattori.mp4"
+ * - en: "Subterranean Animism Lunatic Reimu A (Yukari) 442,469,780 (Player koyi) #TouhouSattori.mp4"
  * リプレイ解析情報が欠けている項目は省く（`replayInfo`自体が無ければjobIdのみで組み立てる）。
  */
 export function buildDownloadFilename(
   jobId: string,
   replayInfo: ReplayInfo | null,
   variant: VideoVariant,
+  language: SupportedLanguage,
 ): string {
   if (!replayInfo) {
     return `${jobId} ${HASHTAG}.mp4`;
   }
 
   const headline = [
-    shortGameTitle(replayInfo),
+    localizedGameTitle(replayInfo, language),
     replayInfo.difficulty,
-    replayInfo.character,
-    replayInfo.score === null ? null : replayInfo.score.toLocaleString("ja-JP"),
+    localizedCharacterName(replayInfo, language),
+    replayInfo.score === null ? null : replayInfo.score.toLocaleString(language === "en" ? "en-US" : "ja-JP"),
   ]
     .filter((part): part is string => Boolean(part))
     .join(" ");
 
-  const player = replayInfo.player ? ` (プレイヤー ${replayInfo.player})` : "";
+  const playerLabel = language === "en" ? "Player" : "プレイヤー";
+  const player = replayInfo.player ? ` (${playerLabel} ${replayInfo.player})` : "";
   const variantSuffix = variant === "raw" ? " #raw" : "";
 
   return sanitizeFilename(`${headline}${player}${variantSuffix} ${HASHTAG}.mp4`);

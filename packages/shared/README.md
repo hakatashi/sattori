@@ -263,7 +263,9 @@ API側の実装詳細（キャッシュ戦略・反映タイミングの非対�
 
 `buildDownloadFilename()` がリプレイ内容（タイトル・難易度・キャラ・スコア・
 プレイヤー名）から `"東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー koyi)
-#TouhouSattori.mp4"` のようなファイル名を組み立て、`buildContentDispositionValue()`
+#TouhouSattori.mp4"` のようなファイル名を組み立てる。作品名・自機名・「プレイヤー」の語は
+ジョブの表示言語（`JobRecord.language`）に合わせ、英語なら `"Subterranean Animism Lunatic
+Reimu A (Yukari) 442,469,780 (Player koyi) #TouhouSattori.mp4"` になる。`buildContentDispositionValue()`
 が RFC 5987 準拠の `Content-Disposition` ヘッダー値（`filename*=UTF-8''...` +
 ASCIIフォールバックの `filename=...` 併記）に変換する。実際にこの値をCloudFront経由の
 ダウンロードURLへ渡す仕組みは `apps/api/README.md` を参照。

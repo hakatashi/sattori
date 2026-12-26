@@ -102,6 +102,19 @@ describe("GET /jobs/{jobId}", () => {
     expect(urlOriginal.searchParams.get("response-content-disposition")).not.toBe(disposition720p);
   });
 
+  it("英語で依頼されたジョブはダウンロードファイル名も英語にする", async () => {
+    ddbMock.on(GetCommand).resolves({ Item: { ...doneJob, language: "en" } });
+
+    const { handler } = await import("./getJob.js");
+    const res = await handler(makeEvent("job-1"), {} as never, () => {});
+    const body = parseBody(res as APIGatewayProxyStructuredResultV2);
+
+    const url = new URL(body.downloadUrl720p as string);
+    expect(url.searchParams.get("response-content-disposition")).toContain(
+      "filename*=UTF-8''Subterranean%20Animism",
+    );
+  });
+
   it("完了ジョブは doneAt + OUTPUT_RETENTION_DAYS(7日) をダウンロード期限として返す", async () => {
     ddbMock.on(GetCommand).resolves({ Item: doneJob });
 
