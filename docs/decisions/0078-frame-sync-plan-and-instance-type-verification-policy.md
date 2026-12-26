@@ -1,6 +1,6 @@
 # 0078. th12・th15の録画の段をフレーム同期中心にし、フレーム同期のインスタンスタイプは綿密に実機検証しない
 
-- **状態**: 有効
+- **状態**: 有効（ただし最後のGPUの段は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-11-22
 - **対象**: packages/shared / apps/api / apps/web / docs
 - **関連**: Issue #390、Epic #399、[`0066`](0066-recording-fallback-plan-as-config.md)・

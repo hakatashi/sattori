@@ -20,8 +20,8 @@ describe("loadConfig", () => {
   it("既定値は録画の段に自宅ワーカーを持つタイトルと控えめな並列度、能力はすべて宣言する", () => {
     const config = loadConfig(env());
 
-    // 既定は段が決める（`recordingPlan.ts`と対）。フレーム同期の自宅の段を持つタイトルは、GPU描画が望ましくても
-    // 含む（`decisions/0079`・`0081`）。
+    // 既定は段が決める（`recordingPlan.ts`と対）。描画の重いタイトルも、フレーム同期なら遅くなる
+    // だけなので含む（`decisions/0079`・`0081`）。
     expect(config.supportedGames).toEqual(HOME_WORKER_GAME_IDS);
     for (const game of ["th06nc", "th15", "th20"] as const) {
       expect(config.supportedGames).toContain(game);

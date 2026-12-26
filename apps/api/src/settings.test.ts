@@ -19,28 +19,25 @@ describe("settings", () => {
       expect(settings).toEqual({
         acceptingNewJobs: true,
         monthlyCostLimitUsd: DEFAULT_MONTHLY_COST_LIMIT_USD,
-        skipGpuSteps: false,
       });
     });
 
-    it("itemが存在すればその値を返す（撤去したforceGpuFallbackRegionが残っていても無視する、Issue #472）", async () => {
+    it("itemが存在すればその値を返す（撤去した設定が残っていても無視する、Issue #472・#500）", async () => {
       ddbMock.on(GetCommand).resolves({
-        Item: { settingKey: "global", acceptingNewJobs: false, monthlyCostLimitUsd: 30, forceGpuFallbackRegion: true },
+        Item: {
+          settingKey: "global",
+          acceptingNewJobs: false,
+          monthlyCostLimitUsd: 30,
+          forceGpuFallbackRegion: true,
+          skipGpuSteps: true,
+          skipFractionalGpuTiers: true,
+        },
       });
       const settings = await getSettings("settings-table");
       expect(settings).toEqual({
         acceptingNewJobs: false,
         monthlyCostLimitUsd: 30,
-        skipGpuSteps: false,
       });
-    });
-
-    it("旧名skipFractionalGpuTiersで保存された値はskipGpuStepsとして読む", async () => {
-      ddbMock.on(GetCommand).resolves({
-        Item: { settingKey: "global", skipFractionalGpuTiers: true },
-      });
-      const settings = await getSettings("settings-table");
-      expect(settings.skipGpuSteps).toBe(true);
     });
   });
 
@@ -55,7 +52,6 @@ describe("settings", () => {
       expect(updated).toEqual({
         acceptingNewJobs: false,
         monthlyCostLimitUsd: 50,
-        skipGpuSteps: false,
       });
 
       const putCalls = ddbMock.commandCalls(PutCommand);
@@ -64,7 +60,6 @@ describe("settings", () => {
         settingKey: "global",
         acceptingNewJobs: false,
         monthlyCostLimitUsd: 50,
-        skipGpuSteps: false,
       });
     });
 
@@ -76,7 +71,6 @@ describe("settings", () => {
       expect(updated).toEqual({
         acceptingNewJobs: true,
         monthlyCostLimitUsd: 80,
-        skipGpuSteps: false,
       });
     });
   });

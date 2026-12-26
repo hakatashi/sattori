@@ -1,6 +1,6 @@
 # 0081. th20・th06ncの録画の段もフレーム同期中心にする（Issue #390の最後。0047・0064・0067の実時間CPU段を置き換える）
 
-- **状態**: 有効
+- **状態**: 有効（ただし最後のGPUの段は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-11-23
 - **対象**: packages/shared / home-worker / apps/api(テスト) / apps/web / docs
 - **関連**: Issue #390、Epic #399、[`0078`](0078-frame-sync-plan-and-instance-type-verification-policy.md)・

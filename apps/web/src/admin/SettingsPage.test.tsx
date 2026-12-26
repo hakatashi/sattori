@@ -17,7 +17,6 @@ const mocked = vi.mocked(adminApi);
 const baseResponse: AdminSettingsResponse = {
   acceptingNewJobs: true,
   monthlyCostLimitUsd: 50,
-  skipGpuSteps: false,
   currentMonthCostUsd: 12.5,
   costLimitReached: false,
 };
@@ -91,28 +90,6 @@ describe("SettingsPage", () => {
         monthlyCostLimitUsd: 80,
       });
     });
-  });
-
-  it("GPUの段を飛ばす設定を有効にできる（Issue #316・#317）", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    mocked.updateAdminSettings.mockResolvedValue({ ...baseResponse, skipGpuSteps: true });
-    renderPage();
-
-    fireEvent.click(await screen.findByRole("button", { name: "GPUの段を飛ばす" }));
-
-    await waitFor(() => {
-      expect(mocked.updateAdminSettings).toHaveBeenCalledWith("token", {
-        skipGpuSteps: true,
-      });
-    });
-  });
-
-  it("GPUの段を飛ばしている間は状態と解除ボタンを表示する", async () => {
-    mocked.fetchAdminSettings.mockResolvedValue({ ...baseResponse, skipGpuSteps: true });
-    renderPage();
-
-    expect(await screen.findByText("GPUの段を飛ばしている")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "通常の起動に戻す" })).toBeTruthy();
   });
 
   it("上限額が現在値と同じままなら保存ボタンは無効", async () => {

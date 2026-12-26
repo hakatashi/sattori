@@ -32,7 +32,7 @@
 | --- | --- | --- | --- | --- |
 | th06 東方紅魔郷 | `record_th06.py` | [docs/titles/th06.md](docs/titles/th06.md) | テンプレート照合 | 640x480 |
 | th06c 東方紅魔郷: Classic | `record_th06c.py` | [docs/titles/th06c.md](docs/titles/th06c.md) | テンプレート照合(絞り込み領域) | 640x480 |
-| th06nc 東方紅魔郷: New Classic | `record_th06nc.py` | [docs/titles/th06nc.md](docs/titles/th06nc.md) | 画面静止のみ | **1280x720/1920x1080選択可。GPU描画、CPUは1/2倍速のみ(BC7展開)** |
+| th06nc 東方紅魔郷: New Classic | `record_th06nc.py` | [docs/titles/th06nc.md](docs/titles/th06nc.md) | 画面静止のみ | 1280x720(CPU描画、BC7展開) |
 | th07 東方妖々夢 | `record_th07.py` | [docs/titles/th07.md](docs/titles/th07.md) | テンプレート照合 | 640x480 |
 | th08 東方永夜抄 | `record_th08.py` | [docs/titles/th08.md](docs/titles/th08.md) | テンプレート照合 | 640x480 |
 | th09 東方花映塚 | `record_th09.py` | [docs/titles/th09.md](docs/titles/th09.md) | テンプレート照合(絞り込み領域) | 640x480 |
@@ -41,7 +41,7 @@
 | th12 東方星蓮船 | `record_th12.py` | [docs/titles/th12.md](docs/titles/th12.md) | 画面静止のみ | 640x480 |
 | th13 東方神霊廟 | `record_th13.py` | [docs/titles/th13.md](docs/titles/th13.md) | 画面静止のみ | 640x480 |
 | th14 東方輝針城 | `record_th14.py` | [docs/titles/th14.md](docs/titles/th14.md) | 画面静止のみ | 1280x960 |
-| th15 東方紺珠伝 | `record_th15.py` | [docs/titles/th15.md](docs/titles/th15.md) | 画面静止のみ | **1280x960(GPU描画必須)** |
+| th15 東方紺珠伝 | `record_th15.py` | [docs/titles/th15.md](docs/titles/th15.md) | 画面静止のみ | 1280x960 |
 | th16 東方天空璋 | `record_th16.py` | [docs/titles/th16.md](docs/titles/th16.md) | 画面静止＋一覧画面の照合 | 1280x960 |
 | th20 東方錦上京 | `record_th20.py` | [docs/titles/th20.md](docs/titles/th20.md) | 画面静止のみ | 1280x960 |
 | th128 妖精大戦争 | `record_th128.py` | [docs/titles/th128.md](docs/titles/th128.md) | 画面静止のみ | 640x480 |
@@ -101,7 +101,7 @@
 | `EXPECTED_FINAL_STAGE_SCORE` | リプレイの最終ステージのステージ記録のスコア(画面表示値)。ヘッダのスコアと食い違うリプレイ(th06系)で、どちらに一致してもずれ無しとみなす([`decisions/0086`](../docs/decisions/0086-desync-check-tolerates-known-false-positives.md))。値が面の開始時のスコアであるth10以降でも渡されるが、照合には使わない([`0094`](../docs/decisions/0094-desync-final-stage-score-only-for-stage-end-titles.md))。`replayInfo.finalStageScore`が無ければ省略される |
 | `FPS_LIMIT_TARGET_HZ` | 録画速度(§5)の目標fps。**省略時は等倍**(既定60)。倍速録画では`60×倍率`(2倍速なら`120`)。60未満(廃止した低速録画の値)は等倍として扱う。MODへ渡す`SPEED_HACK_MULTIPLIER`(倍率)と`SYNC_MARKER_TRIGGER`(同期マーカー)はワーカーがここから導出するので、起動側は渡さない |
 | `CAPTURE_MODE` | `frame_sync`ならフレーム同期キャプチャ(`recording/framesync.py`、Issue #389)で録画する。**経路の分岐はこの値だけ**(タイトル・自宅/EC2・GPUの有無では分けない)。MODがゲームのPresentごとにバックバッファをFIFOへ書き、音声も仮想ミキサがPCMで書くので、`FPS_LIMIT_TARGET_HZ`・`GPU_WORKER`とは併用しない(渡されても`FPS_LIMIT_TARGET_HZ`は使わず`time_scale`は常に1.0)。未設定・それ以外の値は従来の実時間の経路。起動側が録画の段の`captureMode`から渡す(`apps/api/src/workerEnv.ts`)。**この経路はワーカーの中でリトライせず、重複フレーム率の判定を使わない**([`decisions/0077`](../docs/decisions/0077-worker-frame-sync-recording-path.md)) |
-| `GPU_WORKER` | `1`ならGPU(NVIDIA)搭載ワーカー。GPU描画が必須でないタイトルもGPU描画(Xorg+nvidia)で録画し、録画・変換とも映像をNVENCでエンコードする(§5)。GPU系インスタンスで起動する場合だけ起動側が渡す |
+| `GPU_WORKER` | `1`ならGPU(NVIDIA)搭載ワーカー。GPU描画が必須でないタイトルもGPU描画(Xorg+nvidia)で録画し、録画・変換とも映像をNVENCでエンコードする(§5)。**GPUの段は廃止したので、起動側はもう渡さない**([`0098`](../docs/decisions/0098-remove-gpu-steps.md)。経路の撤去は #501) |
 | `THPRAC_ATTACH_TIMEOUT_SEC` / `_CONFIRM_SEC` / `_ATTEMPTS` | th20 の thprac アタッチの予算([`titles/th20.md`](docs/titles/th20.md)) |
 | `TH10_BUGFIX_MARISA_B` | `1` で th10 の VsyncPatch(`vpatch.ini`の`BugFixTh10Power3`)を有効にして録画する
   (魔理沙Bの「バグマリ」修正、Issue #75)。**リプレイ記録時と同じ設定で録画しないとリプレイずれが
@@ -126,6 +126,7 @@
 
 ## 5. 録画速度(倍速録画 Issue #288)
 ゲームを2〜4倍速で走らせて録画し、後処理(`convert.py`)で等倍へ戻す(GPUワーカー専用)。
+**GPUの段の廃止により、本番では使われていない**([`decisions/0098`](../docs/decisions/0098-remove-gpu-steps.md)。撤去は #501)。
 CPUの実時間低速録画(Issue #316)は廃止した(Issue #391、[`decisions/0083`](../docs/decisions/0083-remove-cpu-slow-motion-code.md))。
 有効・無効は起動側が渡す `FPS_LIMIT_TARGET_HZ` の有無だけで決まる。**倍速時に各段が変える
 こと・同期マーカーによるA/V同期補正は [`docs/recording-speed.md`](docs/recording-speed.md)。**
@@ -242,21 +243,13 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
 コンテキストへ配置すること(§8)。ビルド・pushのコマンドとデプロイ手順全体は
 `deploy-sattori` skill(**push と deploy の順序を守ること**)。
 
-**GPUワーカー(GPU系インスタンスで起動するジョブ。th06nc・th15・th20と倍速録画)は別Dockerfile(`Dockerfile.gpu`)・別ECRリポジトリ
-(`sattori-worker-gpu`)を使う**(Issue #241、
-[`decisions/0048`](../docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md))。
-`recording/`パッケージ・`entrypoint.py`・各`record_thNN.py`は`Dockerfile`と共通の
-ソースをCOPYしているが、依存パッケージ(wine64のみ・Xorg関連・libvulkan1等)が異なる
-ため別イメージにビルドする。ビルド・pushの手順は`deploy-sattori` skillに追記済み。
-GPU用カスタムAMI(`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`)の構築手順は
-`build-gpu-worker-ami` skill。**AMI更新時はworker-gpuイメージの動作確認もセットで
-行うこと**(ドライババージョンの不一致でXorg/DXVKが起動しなくなるリスクがある、
-[`titles/th06nc.md`](docs/titles/th06nc.md))。
+GPU用の`Dockerfile.gpu`は、GPUの段の廃止([`decisions/0098`](../docs/decisions/0098-remove-gpu-steps.md))で使わなくなった。
+push先のECRリポジトリも無い(#501で消す)。
 
 ## 13. 既知の制約
 
 一覧と詳細は [`docs/known-limitations.md`](../docs/known-limitations.md)。録画パイプラインに
-関わるのは次の7点で、**なぜその割り切りなのか・何が未解決かはリンク先にある**。
+関わるのは次の6点で、**なぜその割り切りなのか・何が未解決かはリンク先にある**。
 
 - **デシンク(リプレイずれ)を録画時に予防する手段は無い**。th20 は thprac の導入で大半が
   解消したが([`titles/th20.md`](docs/titles/th20.md))、他タイトルには対処法がない。録画後の
@@ -274,8 +267,7 @@ GPU用カスタムAMI(`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`)�
   行い(`WINE_UNHANDLED_EXCEPTION_MARKER`)、`classification="crashed"`として破棄・リトライする。
   **理論尺比による異常検知は使わない** —— デシンクと原理的に区別できず、回復不能なデシンクに
   無駄なリトライを消費してしまうため([`decisions/0054`](../docs/decisions/0054-detect-wine-crash-via-wine-log-not-duration-ratio.md)、
-  同 §3)。クラッシュがなぜ起きるかは未特定で、GPUジョブは暫定的に`eu-south-2a`を避けている
-  ([`decisions/0055`](../docs/decisions/0055-exclude-eu-south-2a-from-gpu-fleet.md))。
+  同 §3)。クラッシュがなぜ起きるかは未特定。
 - **重複フレーム率の自動チェックは録画開始15〜45秒の30秒スポットしか見ていない**(Issue #93)。
   全編の代表値ではなく、背景が常時アニメーションするタイトルでは処理落ちを過小評価しうるため、
   リプレイのframeCount(60fps基準の理論尺)との比較も必ず併用すること(同 §3)。
@@ -283,11 +275,8 @@ GPU用カスタムAMI(`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`)�
   できない**。利用者の自己申告(`th10BugfixMarisaB`、既定false)に頼っており、誤った申告の
   リプレイはデシンクする([known-limitations §1](../docs/known-limitations.md#1-対応タイトルの拡大)、
   [`titles/th10.md`](docs/titles/th10.md))。
-- **対応タイトルは §1 の10本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
+- **対応タイトルは §1 の15本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
   対応 —— MOD 移植・実機検証。Issue #13 配下。同 §1)。
-- **th06nc(GPU描画必須)は自宅ワーカーでは録画できない**(GPU非搭載が前提。`apps/api/src/
-  workerRouting.ts`で常にEC2へ固定される、Issue #241、[`titles/th06nc.md`](docs/titles/th06nc.md))。
-  倍速録画はGPU経路で対応(`GPU_WORKER=1`)。
 
 **想定尺より大幅に早く終了した/タイムアウトへ近づいたジョブでは、検知ロジック側を疑う前に
 まず録画された映像を目視して**不自然な被弾・ゲームオーバーが無いか確認すること(閾値調整や

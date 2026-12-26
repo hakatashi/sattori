@@ -1,6 +1,6 @@
 # 0053. GPU用コンテナへ32bit版NVIDIAクライアントライブラリを個別マウントする
 
-- **状態**: 有効
+- **状態**: [`0098`](0098-remove-gpu-steps.md) によって置き換え済み（GPUの段ごと廃止した）
 - **決定日**: 2026-09-18
 - **対象**: apps/api
 - **関連**: Issue #82、PR #264、[`0052`](0052-gpu-xorg-driver-file-level-mount-not-directory.md)、

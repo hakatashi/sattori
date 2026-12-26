@@ -6,8 +6,7 @@ Sattori の「まだできていないこと」「できているが条件付き
 
 `AGENTS.md` §6 から分離した（Issue #114）。常時ロードされる `AGENTS.md` に追記型の
 情報を置かないための措置なので、**新しい制約が見つかったらここに足すこと**
-（`docs/documentation-guidelines.md` §7）。GPU録画・倍速録画の詳細は
-[`known-limitations-gpu-recording.md`](known-limitations-gpu-recording.md) に分けてある。
+（`docs/documentation-guidelines.md` §7）。
 
 ## 目次
 
@@ -38,52 +37,49 @@ VsyncPatchで修正するかどうかは、記録リプレイと再生時で設�
 （判断の根拠は [`decisions/0036`](decisions/0036-th10-bugfix-marisab-self-report.md)、
 `worker/docs/titles/th10.md`）。
 
-### 倍速録画（2〜4倍速）の品質と未実装事項（Issue #288）
+### 録画の段はCPUのフレーム同期だけ。使い切ったときの受け皿は無い
 
-録画速度はタイトルごとの録画の段が決め、ユーザーは選べない（Issue #317、[`decisions/0066`](decisions/0066-recording-fallback-plan-as-config.md)）。
-3倍速以上はキャプチャが律速して落ちフレームが増え、実時間で進む区間は等倍へ戻すと伸びる。
-GPUの段は全タイトルで最後の段（フレーム同期のCPUの段を使い切ったときだけ来る、
-[`decisions/0081`](decisions/0081-frame-sync-plan-for-th20-and-th06nc.md)）。実時間のCPU低速録画は廃止した。
-リプレイが始まらなかった録画が`done`になりうる。詳細は
-[`known-limitations-gpu-recording.md`](known-limitations-gpu-recording.md) §1。
+全タイトルが自宅→EC2のCPU2段（いずれもフレーム同期）で録る。GPUの段（実時間の倍速・等倍）は、使われないまま
+在庫切れで検証もできなくなったので廃止した（[`decisions/0098`](decisions/0098-remove-gpu-steps.md)）。すべての段を
+使い切ったジョブは`capacity_exhausted`で失敗する（§5）。ワーカーとMODにはGPU描画・実時間録画のコードがまだ残っているが、
+起動側からは使われない（撤去は #501・#502）。
 
-### th06nc（東方紅魔郷: New Classic）は録画対応済み。フレーム同期（自宅→2xlarge帯→4xlarge帯）を優先し、GPUは最後の段
+### th06nc（東方紅魔郷: New Classic）は録画対応済み。MODがBC7テクスチャを展開してCPU描画で録る
 
-2026-11-23（Issue #390）から、自宅ワーカー→`.2xlarge`帯→`.4xlarge`帯（いずれもフレーム同期、MODがBC7を展開するCPU描画）
-→GPU（実時間2倍速）の順（[`decisions/0081`](decisions/0081-frame-sync-plan-for-th20-and-th06nc.md)）。フレーム同期では、
-実時間のCPU段で出ていたExtraの描画の間引きは起きない（遅くなるだけ）。実時間のGPUの段では、従来どおり
-FpsMonitor・判定重複率に頼れない点に注意。1080p録画は廃止した
-（[`decisions/0067`](decisions/0067-th06nc-cpu-slow-motion-and-drop-1080p.md)）。**th06nc を th06 として受け付けては
-ならない**（マジックバイトが同じ`T6RP`）。本番相当のフル尺E2E検証・RVAの一部が未了。詳細は
-[`known-limitations-gpu-recording.md`](known-limitations-gpu-recording.md) §2。
+計画は自宅→`.2xlarge`帯→`.4xlarge`帯（[`decisions/0081`](decisions/0081-frame-sync-plan-for-th20-and-th06nc.md)）。1080p録画は廃止した
+（[`decisions/0067`](decisions/0067-th06nc-cpu-slow-motion-and-drop-1080p.md)）。
 
-### th15（東方紺珠伝）は録画対応済み。フレーム同期（自宅→4xlarge帯→2xlarge帯）を優先し、GPUは最後の段
+**th06nc を th06 として受け付けてはならない。** マジックバイトは th06 と同じ `T6RP` なので、バージョン語（0x04）を
+見ない実装は誤って th06 として扱ってしまう。Classic系（th06c・th06nc）のリプレイは th06 1.02h では認識されず、録画が
+必ず失敗する（逆に、1.02h のリプレイを 1.03 で再生することはできる）。
 
-2026-11-22（Issue #390）からフレーム同期のCPUの段が先頭になった
-（[`decisions/0078`](decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。以下は
-それ以前の記述で、GPUの段（実時間の1倍速）にだけ当てはまる。GPU描画は原理的には必須でないが、Extraの処理落ちを避けるためGPUを優先していた。入力ポーリングは
-GetDeviceState。このマシンではGPU描画経路を検証できない。詳細は
-[`known-limitations-gpu-recording.md`](known-limitations-gpu-recording.md) §3。
+解析上の未確定事項（クリア判定フラグ、スペルプラクティスの難易度、モード値 2 の意味）は
+`docs/research/th06-classic-replay-format.md` §6にある。メニューカーソル位置・ステージ番号・残機・グレイズのRVAも
+未特定（[`worker/docs/titles/th06nc.md`](../worker/docs/titles/th06nc.md)）。
 
-### th13（東方神霊廟）は録画対応済み。フレーム同期で録り、GPUの倍速は未検証
+### th15（東方紺珠伝）は録画対応済み
+
+計画は自宅→`c7i.4xlarge`→`.2xlarge`帯（[`decisions/0078`](decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
+入力ポーリングは th11・th20 の GetKeyboardState ではなく GetDeviceState で、「TH10以降はGetKeyboardState」という
+経験則は当てはまらない。ステージ番号のRVAは未特定（[`worker/docs/titles/th15.md`](../worker/docs/titles/th15.md)）。
+
+### th13（東方神霊廟）は録画対応済み
 
 ver1.00cの非Steam版で録る（Steam版はDRMで起動しない）。2026-11-22（Issue #390）からフレーム同期
 （自宅→`.2xlarge`帯→`c7i.4xlarge`）で録る。以前の実時間方式でEC2の等倍に出ていた落ち（Extraで4.3%）は
-フレーム同期では起きない（[`decisions/0080`](decisions/0080-frame-sync-plan-for-640x480-titles.md)）。
-GPUの在庫が無くGPU描画・倍速は一度も検証できていない（#374）ので、GPUの段は入れていない
-（旧計画は[`decisions/0070`](decisions/0070-th13-native-on-4xlarge-and-half-speed-on-2xlarge.md)、
+フレーム同期では起きない（[`decisions/0080`](decisions/0080-frame-sync-plan-for-640x480-titles.md)。
+旧計画は[`decisions/0070`](decisions/0070-th13-native-on-4xlarge-and-half-speed-on-2xlarge.md)、
 [`worker/docs/titles/th13.md`](../worker/docs/titles/th13.md)）。
 
-### th14（東方輝針城）は録画対応済み。フレーム同期のみでGPUの段は持たない
+### th14（東方輝針城）は録画対応済み
 
 ver1.00bの非Steam版で録る。th15・th20と同じ1280x960なので、計画は自宅→`c7i.4xlarge`→`.2xlarge`帯（推定尺が長いと飛ばす）。
-GPUインスタンスでの録画（実時間の倍速）は在庫の枯渇で一度も検証できていないので、GPUの段は入れていない
 （[`decisions/0085`](decisions/0085-th14-frame-sync-plan-without-gpu.md)、[`worker/docs/titles/th14.md`](../worker/docs/titles/th14.md)）。
 CPU描画の実時間の等倍は落ち4〜6%で使えない（touhou-recorder reports/103）ので、全段フレーム同期である。
 
-### th16（東方天空璋）は録画対応済み。フレーム同期のみでGPUの段は持たない
+### th16（東方天空璋）は録画対応済み
 
-ver1.00aで録る。th14と同じ1280x960・同じ計画（自宅→`c7i.4xlarge`→`.2xlarge`帯）で、GPUの段は検証できていないので入れていない。
+ver1.00aで録る。th14と同じ1280x960・同じ計画（自宅→`c7i.4xlarge`→`.2xlarge`帯）である。
 段の`estimatedRealtimeFactor`（`TH16_FACTORS`）は実験ジョブでの実測（[`docs/reports/2026-11-30-th16-ec2-verification.md`](reports/2026-11-30-th16-ec2-verification.md)）。自宅の値はローカル実測で、自宅経由の本番録画は未確認。
 スペルプラクティスの耐久時間切れは一覧画面のテンプレート照合で検知する
 （[`decisions/0091`](decisions/0091-th16-frame-sync-plan-and-replay-list-detection.md)、[`worker/docs/titles/th16.md`](../worker/docs/titles/th16.md)）。
@@ -159,7 +155,7 @@ th20（東方錦上京）はタイトル固有の制約が多い。詳細は
 問題にならないが、リプレイが途中で止まる/別の場所で終わるような異常を検出する値である。
 **許容を超えても失敗にはせず、再生区間が3秒以上あれば警告付き(`desyncDetected`)で配信する**
 ([`decisions/0082`](decisions/0082-framesync-duration-mismatch-is-warning-not-failure.md))。
-`CAPTURE_MODE`が無い実時間の経路(GPUの段)には、この節の制約が引き続き当てはまる。
+`CAPTURE_MODE`が無い実時間の経路には、この節の制約が引き続き当てはまるが、今は使う段が無い。
 
 ### デシンクの自動検知は録画後のスコア突き合わせのみ
 
@@ -229,7 +225,7 @@ th09のジョブは`JobRecord.desyncDetected`が常にnull（検証不能）に�
 先頭が正しくカットされない（`modlog.find_replay_start_epoch()`）。タイムアウト・画面固着で
 打ち切った録画は末尾をカットしない（どこまでがリプレイか分からないため）。
 
-### GPUワーカーのWineクラッシュは検知できるが、AZ差の原因は未特定(Issue #267)
+### Wineクラッシュは検知できるが、起きる原因は未特定(Issue #267)
 
 録画中にゲーム本体がWine上でクラッシュすると、フリーズした画面を画面静止検知が誤って
 「リプレイ終了」と判定し、途中で切れた動画が`done`として配信されていた。現在は
@@ -239,21 +235,13 @@ th09のジョブは`JobRecord.desyncDetected`が常にnull（検証不能）に�
 デシンクと原理的に区別できず、回復不能なデシンクに対して無駄なリトライを消費し、
 価値のある途中までの動画をユーザーへ届けられなくなるため。
 
-**ただしクラッシュがなぜ起きるのかは分かっていない**。本番のGPU(`g6f`)ジョブを
-AZ別に層別すると`eu-south-2a`は6件中4件がクラッシュしたのに対し`eu-south-2b`は
-16件中0件で（Fisher正確検定 p=0.0021）、一時`eu-south-2a`をFleet候補から除外していた
-（[`decisions/0055`](decisions/0055-exclude-eu-south-2a-from-gpu-fleet.md)）。しかし
-除外後も`eu-south-2b`単独でクラッシュが発生し続けたのに対し、除外の副作用（`g6f`系の
-Spot枯渇による起動失敗）が実害化したため撤回した
-（[`decisions/0057`](decisions/0057-revert-eu-south-2a-gpu-exclusion.md)）。**AZ差の
-機序は依然未特定**で、Wineクラッシュ自体への対策は`wine.log`検知＋リトライ以外にない。
+**ただしクラッシュがなぜ起きるのかは分かっていない**。GPUインスタンスで録っていた頃はAZによる差も疑ったが、機序は
+特定できなかった（[`decisions/0055`](decisions/0055-exclude-eu-south-2a-from-gpu-fleet.md)・[`0057`](decisions/0057-revert-eu-south-2a-gpu-exclusion.md)）。対策は`wine.log`検知＋リトライ以外にない。
 
 検知手段の比較は
 [`reports/2026-09-19-th15-wine-crash-detection-verification.md`](reports/2026-09-19-th15-wine-crash-detection-verification.md)
 に実測で残してある（プロセス生存監視・プロセスstate監視・`winedbg`出現監視はいずれも
-2つのクラッシュ形態の一方しか検知できない）。なお再現実験はNVIDIA GPUを持たない
-マシンでCPU描画（Xvfb+llvmpipe）により行ったため、**GPU固有のクラッシュ形態が他に
-ある可能性は排除できていない**。
+2つのクラッシュ形態の一方しか検知できない）。
 
 ## 4. 自宅サーバーワーカーの制約
 
@@ -263,8 +251,8 @@ Spot枯渇による起動失敗）が実害化したため撤回した
 
 **自宅ワーカーへオファーされるのは、録画の段に自宅の段（`kind: "home"`）を持つタイトルだけ**
 （`recordingPlan.ts`、[`decisions/0079`](decisions/0079-home-worker-accepts-frame-sync-gpu-titles.md)）。
-全15タイトルがフレーム同期（Epic #399）の自宅の段を持つ。th06nc・th15・th20のようにGPU描画が望ましいタイトルも、
-フレーム同期なら自宅のCPU描画で品質を落とさず録れる（遅いだけ。th20は0.6倍速前後、th06ncは0.9倍速前後）。
+全15タイトルがフレーム同期（Epic #399）の自宅の段を持つ。th06nc・th15・th20のような描画の重いタイトルも、
+フレーム同期なら品質を落とさず録れる（遅いだけ。th20は0.6倍速前後、th06ncは0.9倍速前後）。
 th20の低速録画の2並列ハング（#179）は実時間のCPU低速録画の話で、フレーム同期のth20は#389で2並列を完走した。
 本番の自宅経由の再現確認は未了（[`decisions/0081`](decisions/0081-frame-sync-plan-for-th20-and-th06nc.md)）。
 
@@ -345,16 +333,14 @@ eu-south-2 移設により EC2 Fleet の Spot キャパシティプール数が 
 後退している（詳細は [`decisions/0001`](decisions/0001-region-eu-south-2-ses-us-east-1.md)・
 [`decisions/0016`](decisions/0016-ec2-fleet-instance-type-diversification.md)）。起動失敗率が有意に悪化していないか移設後しばらくは監視すること。
 
-GPU（g6f.2xlarge）は eu-south-2 で長期的に枯渇しており、別リージョンへのフォールバックは持たない
-（[`decisions/0093`](decisions/0093-remove-gpu-fallback-region.md)）。
+録画はeu-south-2のCPUのSpotだけに頼り、別リージョンやGPUへのフォールバックは持たない
+（[`decisions/0093`](decisions/0093-remove-gpu-fallback-region.md)・[`0098`](decisions/0098-remove-gpu-steps.md)）。
 
-- **GPUの段は全タイトルで最後の段なので、GPUが枯渇し、先のCPUの段も使い切っていれば、待たずに
-  `capacity_exhausted`で失敗する**（[`decisions/0063`](decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。
-  GPU在庫の回復までの実績は中央値約13時間で、ユーザーが時間をあけて再投入するしかない。CPU系ジョブも全段の枯渇で
-  同じように失敗するが、2026-09-20〜11-04のログでは発生していない。
+- **全段の在庫が枯渇すると、待たずに`capacity_exhausted`で失敗する**
+  （[`decisions/0063`](decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。ユーザーが時間をあけて再投入するしかない。
+  2026-11-23〜12-26の通常ジョブ178件では、1つの段も使い切っていない。
 - ジョブの中で枯渇した段は、そのジョブでは在庫が回復しても使わない（Spot中断後のリトライを含む）。
-- 2026-11-07〜12-18にGPUの段で動いたジョブは無い（Issue #472の集計）。2026-12-24の実験ジョブも
-  3つのAZすべてで在庫が無く`capacity_exhausted`になった。**GPUの段で今も録画できるかは未確認**。
+- 可用性を補うなら、フレーム同期の段にCPUのインスタンスタイプを足す（[`decisions/0078`](decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
 
 ## 6. 濫用対策・管理画面の現状
 
@@ -378,8 +364,8 @@ IP 単位のレート制限・reCAPTCHA 等の追加 bot ゲートは、**メー
 常に効いてくるため `AGENTS.md` §3 にも要約を置いてある。
 
 - リージョンや候補インスタンスタイプを変える場合は**単価定数も併せて見直すこと**。
-  GPU系（`g6f.2xlarge`、全タイトルの最後の段・倍速録画、Issue #241・#82・#288）はCPU系とは全く異なる価格帯
-  （`gpu`、暫定値$0.08/h。`g6.2xlarge`は`gpuFull`、$0.40/h）を別枠で持つ（`FALLBACK_SPOT_PRICE_USD_PER_HOUR`）。
+  廃止したGPUの段で動いた過去のジョブのために、GPU系の単価（`gpu`、暫定値$0.08/h。`g6.2xlarge`は`gpuFull`、$0.40/h）も
+  別枠で残してある（`FALLBACK_SPOT_PRICE_USD_PER_HOUR`）。
 - 自宅ワーカー（Issue #49）が処理したジョブは EC2/EBS/IPv4 の課金が発生しないため 0 で
   計上する（自宅の電気代・回線費は AWS の請求に現れず按分する意味も無いので一切計上しない）。
 - リトライで試行ごとにワーカー種別が変わったジョブの推定は過少になる（Issue #94）。

@@ -1,6 +1,6 @@
 # 0080. 640x480の残り9タイトルの録画の段をフレーム同期中心にする(th13のGPUの段は持たない)
 
-- **状態**: 有効
+- **状態**: 有効（ただし最後のGPUの段は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-11-22
 - **対象**: packages/shared / apps/web / docs
 - **関連**: Issue #390、Epic #399、[`0078`](0078-frame-sync-plan-and-instance-type-verification-policy.md)・

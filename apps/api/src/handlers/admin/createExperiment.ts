@@ -22,7 +22,7 @@ const sfn = new SFNClient({});
  * 作られるジョブは`experiment`を持つ以外は通常のジョブと同じ（`queued`で作ってStep Functionsを
  * 起動する。孤児掃除・コスト推定・ワーカーログ・進捗プレビューも共通）。完了メールは送らない
  * （`email`がnull）。マジックリンクのレート制限・月間コストガードは通らない（管理者専用のため）。
- * キルスイッチ（`SettingsTable`）は`Launch`側で効く。
+ * キルスイッチ（`SettingsTable`）も見ない（止まるのは一般ユーザーの新規受付だけ）。
  */
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   const config = loadConfig();

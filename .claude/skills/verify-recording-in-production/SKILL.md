@@ -50,13 +50,6 @@ description: 未マージのPR(新タイトル対応等)を、公開フロント
   skill等)を済ませていること。
 - 新タイトルの場合、タイトル資産(ゲーム本体・WINEPREFIX・MODビルド成果物)が
   ローカルに揃っていること(`upload-title-assets` skillの前提と同じ)。
-- GPU系タイトル(g6f系)の場合、**本番のG系スポットクォータ(32vCPU)は共有資源**
-  (`AGENTS.md`のth06nc等の教訓)。検証ジョブも本番ジョブと同じGPU vCPUリース
-  (`GPU_VCPU_QUOTA`、`docs/decisions/0056-gpu-vcpu-lease-and-queue.md`)を消費する。
-  検証中に本番ジョブの枠を圧迫しないか、事前に確認すること(`aws ec2
-  describe-instances`で`g6f.*`の稼働状況を確認)。**同じクォータを共有する複数
-  リプレイを並列で検証する場合は、g6f.2xlarge(8vCPU)換算で合計がクォータの
-  半分(16vCPU)程度に収まる本数に留めること**。
 
 ## 2. タイトル資産のアップロード・ワーカーイメージのビルド/push
 
@@ -69,12 +62,12 @@ source scripts/sattori-env.sh
 tar -czf /tmp/<game>-assets.tar.gz ... # skill参照
 aws s3 cp /tmp/<game>-assets.tar.gz "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/<game>/assets.tar.gz"
 
-# ワーカーイメージ(GPU系タイトルならworker-gpu、CPU系ならworker)
+# ワーカーイメージ
 # → deploy-sattori skill §2 の手順どおり
-docker build -f worker/Dockerfile.gpu -t "${SATTORI_ECR_GPU_REPO}:latest" worker/
+docker build -t "${SATTORI_ECR_REPO}:latest" worker/
 aws ecr get-login-password --region "$SATTORI_REGION" \
   | docker login --username AWS --password-stdin "${SATTORI_AWS_ACCOUNT_ID}.dkr.ecr.${SATTORI_REGION}.amazonaws.com"
-docker push "${SATTORI_ECR_GPU_REPO}:latest"
+docker push "${SATTORI_ECR_REPO}:latest"
 ```
 
 ## 3. フロントエンドを「隠した」状態でビルドする(git worktree)
@@ -130,9 +123,8 @@ curl -s "https://sattori.hakatashi.com<パス>" | grep -c "<新GameId等の文�
 
 ## 5. 直接APIを叩いてジョブを作成する(隠したUIを経由しない)
 
-GPU以外の段(自宅ワーカー・CPU、`packages/shared/src/recordingPlan.ts`)を確かめるには、管理画面の設定
-`skipGpuSteps`を有効にする(GPUの段をすべて飛ばす。Issue #316・#317)。**検証後に必ず戻すこと。** 録画速度はジョブの作成時に指定できない
-(段が決める、`docs/decisions/0066`)。
+どの段(自宅ワーカー・EC2、`packages/shared/src/recordingPlan.ts`)で録るかは、ジョブの作成時に指定できない
+(`docs/decisions/0066`)。特定の段で確かめたいときは実験ジョブを使う(`docs/runbooks/experiment-workflow.md`)。
 
 フロントエンドが機能を見せないため、`apps/web`のUIからは新タイトルのジョブを
 作成できない。**実際のユーザーフローと同じAPI呼び出しをcurlで直接行う**ことで
@@ -205,8 +197,7 @@ curl -s -X POST "$API/jobs/$JOB_ID/start" -w "\nHTTP:%{http_code}\n"
 curl -s "$API/jobs/$JOB_ID" | python3 -m json.tool
 ```
 
-進行中のジョブが使っているEC2インスタンスは以下で確認できる(GPU系クォータの
-衝突確認・録画時間の把握用):
+進行中のジョブが使っているEC2インスタンスは以下で確認できる(録画時間の把握用):
 
 ```bash
 aws ec2 describe-instances --region "$SATTORI_REGION" \

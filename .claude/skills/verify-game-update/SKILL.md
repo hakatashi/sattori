@@ -76,7 +76,7 @@ npx vitest run src/golden.test.ts
 失敗した場合は、**旧ゲームデータ(`<game>.old`)で同条件の対照実験を必ず行う**。
 旧データでも同じように失敗するなら検証環境側の問題であって、アップデートの影響ではない。
 
-### 3.1 CPU系タイトル
+### 3.1 th06nc以外のタイトル
 
 `verify-recording-locally` skill の手順(Docker、`sattori-home-worker`停止確認込み)で、
 §4の資産コピーの代わりに `worker/games/<game>/`(スタブDLL上書き済み)・
@@ -84,66 +84,21 @@ npx vitest run src/golden.test.ts
 複製して使う。MOD統合テスト(`worker/tests/mod_integration/run.py --game <game>`)でも
 旧リプレイ側は確認できる。
 
-### 3.2 GPU描画必須タイトル(th06nc)
+### 3.2 th06nc
 
-**th06ncも現在はCPU描画(BC7展開)・フレーム同期でこのマシンのホスト上で録画できる**
+th06ncもCPU描画(MODによるBC7展開)・フレーム同期でこのマシンのホスト上で録画できる
 (`worker/docs/titles/th06nc.md`「CPU描画」)。2026-12-18のver 1.0.8更新では、§3.1と同じく
 `worker/games/th06nc/`を新データ(スタブDLL上書き済み)に差し替えて
 `tests/mod_integration/run.py --game th06nc`(旧リプレイ)と、同じ引数で`record_th06nc.py`を
-直接呼ぶ録画(新リプレイ・本番DBの旧リプレイ)で検証した。以下のXvfb+wined3dの
-コンテナ手順は、CPU描画のMODが無かった頃(ver 1.0.6更新時)のもの。
+直接呼ぶ録画(新リプレイ・本番DBの旧リプレイ)で検証した。
 
-このマシン(AMD Radeon VII)ではGPU描画での録画はできない(`worker/docs/titles/th06nc.md`)。
-**録画品質(fps・重複フレーム率)は検証できないが、再生互換とスコア一致だけは
-GPU無しで検証できる**ので、以下の条件で行う。
-
-- **ホスト直接実行はしない**。WINEPREFIXにDXVKが配置済みのため、ホストで動かすと
-  Vulkan経由でamdgpuを掴み、プロセス終了時にGPUがハングしうる(touhou-recorder reports/79)。
-  `/dev/dri` を渡さないDockerコンテナなら原理的にGPUへ触れない。
-- イメージは `sattori-worker-gpu` に Xvfb だけを足した使い捨てのローカルイメージを作る
-  (GPUイメージは Xorg+NVIDIA 前提で Xvfb を含まない)。`record_th06nc.py` は
-  `:103` が起動済みなら再利用するので、コンテナ内で先に `Xvfb :103 -screen 0 2200x1400x24`
-  と openbox を起動しておく。
-- **DXVKは使えない**。lavapipe(Vulkanのソフトウェア実装)上ではDXVKが起動直後に
-  `Unhandled division by zero` で落ちる(旧exeでも同じ、2026-09-28対照実験済み)。
-  コンテナ内で `record_th06nc.py` の `dxvk_dll_overrides` を `...=b` に書き換え、
-  wineビルトインのwined3d(+`LIBGL_ALWAYS_SOFTWARE=1`)で描画する。
-- 約10fpsしか出ないので `MENU_WAIT_EXTRA_SCALE=7`(MODのメニュー操作待ちを7倍に延長する検証専用の変数、`worker/mods/core/runtime_config.h`)を渡す。
-  重複フレーム率チェックは必ず落ちるので `--max-duplicate-rate 100 --max-attempts 1` にする。
-  再生時間は `frameCount / 10` 秒程度かかる(パイプラインの60分タイムアウトに収まる長さの
-  リプレイを選ぶこと)。
-- 資産の複製はコンテナ(root)から使うため、所有者をrootへ変える(hakatashi所有のままだと
-  wineが `not owned by you` で拒否する)。`sudo` を使わずに済むよう、コンテナ経由で
-  `chown -R 0:0` するとよい。
-
-```bash
-B=/mnt/cache3/sattori-<game>-verify/<version>
-# 使い捨てイメージ
-printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends xvfb && rm -rf /var/lib/apt/lists/*\n' \
-  "${SATTORI_ECR_GPU_REPO}:latest" > /tmp/verify-img.Dockerfile
-docker build -t sattori-th06nc-verify:local -f /tmp/verify-img.Dockerfile /tmp
-
-docker run --rm --name sattori-verify-th06nc \
-  -v "$B/assets:/mnt/th06nc-assets" -v "$B/replay.rpy:/mnt/replay.rpy:ro" -v "$B/out:/mnt/output" \
-  -e WINEPREFIX=/mnt/th06nc-assets/prefixes/th06nc-wined3d-gl \
-  -e SATTORI_GAME_DIR=/mnt/th06nc-assets/games/th06nc \
-  -e SATTORI_MOD_DIR=/mnt/th06nc-assets/mods \
-  -e MENU_WAIT_EXTRA_SCALE=7 -e LIBGL_ALWAYS_SOFTWARE=1 \
-  --entrypoint bash sattori-th06nc-verify:local -c '
-    sed -i "s/d3d10core=n/d3d10core=b/" record_th06nc.py
-    pulseaudio -D --exit-idle-time=-1 --disallow-exit; sleep 1
-    Xvfb :103 -screen 0 2200x1400x24 & sleep 2; DISPLAY=:103 openbox --sm-disable & sleep 1
-    timeout --kill-after=30s 4000s python3 record_th06nc.py \
-      --replay-path /mnt/replay.rpy --output /mnt/output/rec.mp4 \
-      --expected-score <記録スコア> --desync-result-path /mnt/output/desync.json \
-      --max-attempts 1 --max-duplicate-rate 100
-    cp /app/instances/th06nc-recording/*.log /mnt/output/'
-```
+**`GPU_WORKER`を渡さないこと**。WINEPREFIXにはDXVKが配置済みで、GPU描画の経路に入るとVulkan経由で
+このマシンのamdgpuを掴み、プロセス終了時にGPUがハングしうる(touhou-recorder reports/79)。
 
 ### 3.3 見るべき結果
 
 - MODログに `sequence complete`(メニュー操作の完走)、`run.log` に終了検知が出ていること
-  (`MENU_WAIT_EXTRA_SCALE=7` ではメニュー操作が20秒を超えるため、`run.log` 側の
+  (メニュー操作の待ちを延ばす検証用の変数`MENU_WAIT_EXTRA_SCALE`を7にするとメニュー操作が20秒を超えるため、`run.log` 側の
   「キーシーケンス完了ログが検出できませんでした」警告は無視してよい)。
 - `desync.json` が一致(`desyncDetected: false`)であること。MODログ
   (`th06nc_autoplay.log`)の `ScoreMonitor: score=` が0やゴミ値のまま動かない場合は
@@ -185,7 +140,7 @@ docker run --rm --name sattori-verify-th06nc \
    オブジェクトを戻せばロールバックできる。自宅ワーカーのキャッシュはS3のETagで
    世代管理されているため、手動の無効化は要らない(`decisions/0040`)。
 2. ワーカーイメージの変更(MOD修正等)を伴う場合は `deploy-sattori` skill の順序を守る。
-3. GPU系タイトル・ローカルで録画品質を見られなかったタイトルは、アップロード後に
+3. ローカルで録画品質を見られなかったタイトルは、アップロード後に
    本番で実際に1本録画して確認する(`verify-recording-in-production` skill §5〜6の
    API直叩き手順がそのまま使える。ここではフロントエンドを隠す必要は無い)。
 4. 表記の更新: `apps/web/src/pages/GameInfoPage.tsx` の `TITLE_INFO` のバージョン表記と

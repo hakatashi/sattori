@@ -41,10 +41,8 @@ pending → queued → launching → recording → converting → uploading → 
 - `pending`: マジックリンク送信済み・ジョブページへのアクセス（録画起動）待ち。
   24時間（bot/濫用対策としての期限。アップロード用S3の自動削除とは独立）以内に
   起動されなければ受付期限切れとして扱う（`JobRecord.pendingExpiresAt`）。
-- `queued` 以降はワーカー・Step Functionsが書き込む。GPUの段（全タイトルの最後の段）はeu-south-2のG系スポットクオータ（32vCPU、`GPU_VCPU_QUOTA`）を
-  使い切っている間、`queued`のまま実際に**GPU vCPU容量が空くのを待つ**ことがある（Issue #270、
-  `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`）。GPUの段に来るまでは
-  `queued`はStep Functions実行の起動直後の一瞬の通過点でしかない。`converting` は録画完了
+- `queued` 以降はワーカー・Step Functionsが書き込む。`queued`はStep Functions実行の起動直後の
+  一瞬の通過点である。`converting` は録画完了
   （生動画チェックポイントアップロード済み）〜配信用変換までを指す。`uploading` は
   変換済み動画のS3アップロード中（Issue #202）——EC2は同リージョンS3で一瞬なので
   実質素通りするだけだが、自宅ワーカーは回線次第で数分かかりうるため独立したフェーズ
@@ -99,25 +97,24 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
 選ばない。フロント（推定時間）・API（起動）・自宅ワーカー（対応タイトル）が同じ配列を参照する
 （[`docs/decisions/0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
 
-- `RecordingStep`: `kind: "home"`（自宅ワーカーへのオファー）か`kind: "ec2"`（`platform`・`region`・
+- `RecordingStep`: `kind: "home"`（自宅ワーカーへのオファー）か`kind: "ec2"`（`region`・
   `instanceTypes`・`speed`）。候補インスタンスタイプの定数もここにある。
-- 全段が`captureMode`（`"realtime"`＝従来の実時間録画、`"frameSync"`＝フレーム同期、`speed`は1固定）を持つ。
+- 全段が`captureMode`を持つ。今はすべて`"frameSync"`（フレーム同期、`speed`は1固定）で、`"realtime"`（実時間録画）を
+  使う段は無い。GPUの段は廃止した（[`0098`](../../docs/decisions/0098-remove-gpu-steps.md)）。
   任意で`maxEstimatedDurationSeconds`（推定尺がこれを超えるジョブはその段を飛ばす）・`estimatedRealtimeFactor`
   （フロントのETA用）。[`0073`](../../docs/decisions/0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)。
 - 配列の制約: 段の`id`は一意（既存の`capacityExhaustedTargets`と互換に保つ）、
   リージョンは一次リージョンのみ。`recordingPlan.test.ts`が守る。
-  GPUの段は先頭にも最後にも置ける。
-- `currentRecordingStep(job, excluded?)`: 使い切った段（`capacityExhaustedTargets`）・除外条件の段・推定尺が
-  上限を超える段を除いた最初の段。`nextEc2Step()`: そこから自宅の段を飛ばした次のEC2の段（GPUリースの判定に使う）。
-  `skippableGpuStepIds()`: GPU枠の長時間待ち・クォータ超過で飛ばすGPUの段（後ろにGPU以外の段があるときだけ）。
+  過去のジョブの記録に残る`gpu:`で始まる`id`を別の意味で使い回さない（`cost.ts`が読む）。
+- `currentRecordingStep(job)`: 使い切った段（`capacityExhaustedTargets`）と、推定尺が上限を超える段を除いた最初の段。
 - `recordingSpeedForStep(step)`・`initialRecordingSpeed(job)`: 段の速度。
-- `HOME_WORKER_GAME_IDS`: 段に自宅ワーカーを持つタイトル（GPU描画が要るかでは決めない、[`0079`](../../docs/decisions/0079-home-worker-accepts-frame-sync-gpu-titles.md)）。
+- `HOME_WORKER_GAME_IDS`: 段に自宅ワーカーを持つタイトル（[`0079`](../../docs/decisions/0079-home-worker-accepts-frame-sync-gpu-titles.md)）。
 - フレーム同期の段の候補は`FRAME_SYNC_2XLARGE_INSTANCE_TYPES`・`FRAME_SYNC_4XLARGE_INSTANCE_TYPES`、組み立ては
   `homeFrameSyncStep()`・`frameSyncCpuStep()`。フレーム同期のインスタンスタイプは品質に影響せず速度だけが変わるので、
   足すときの実機検証は簡略（[`0078`](../../docs/decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
   フレーム同期の段は`estimatedRealtimeFactor`（尺÷録画の実時間）をETA用に持つ。
-- 倍率は起動側が`FPS_LIMIT_TARGET_HZ`（60×倍率）と`GPU_WORKER=1`の環境変数で渡す。ワーカー
-  コンテナ側は自分がどこで動いているか・倍率の由来を知らず、環境変数の有無だけを見る
+- 録画方式は起動側が環境変数`CAPTURE_MODE`で渡す。ワーカーコンテナ側は自分がどこで
+  動いているかを知らず、環境変数の有無だけを見る
   （`apps/api/src/workerEnv.ts`、
   [`docs/decisions/0010`](../../docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
 - `recordingSpeedOf()`など`recordingSpeed.ts`の正規化は、`options.recordingSpeed`の無い旧レコードを等倍として

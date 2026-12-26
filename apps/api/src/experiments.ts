@@ -5,7 +5,6 @@ import {
   isRecordingSpeed,
   isSupportedGame,
   NATIVE_RECORDING_SPEED,
-  vcpusForInstanceType,
 } from "@sattori/shared";
 import type {
   AdminCreateExperimentRequest,
@@ -21,7 +20,7 @@ import { REPLAY_KEY_PATTERN } from "./uploads.js";
 /** 検証用ECRのイメージタグ（Dockerのタグ文法のうち、UserDataのシェルへ安全に埋め込める範囲）。 */
 export const IMAGE_TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 
-/** EC2のインスタンスタイプ（例: `c7i.4xlarge`、`g6f.2xlarge`）。 */
+/** EC2のインスタンスタイプ（例: `c7i.4xlarge`）。 */
 const INSTANCE_TYPE_PATTERN = /^[a-z][a-z0-9-]*\.[a-z0-9]+$/;
 
 const MAX_INSTANCE_TYPES = 10;
@@ -54,8 +53,7 @@ function fail(message: string): ParsedExperimentRequest {
  *
  * - 管理者向けなので、本番の段の配列に無いインスタンスタイプ・速度の組み合わせも許す（それが検証の目的）。
  *   ただし**実在しない形・シェルに埋め込めない値・起動できない組み合わせ**は弾く。
- * - GPUの段のインスタンスタイプは`GPU_INSTANCE_TYPE_VCPUS`（GPU vCPUリースの会計）に載っているものだけ。
- *   新しいGPUタイプを試すときは、先にそこへ足す。
+ * - GPUの段は廃止したので、`platform: "gpu"`は弾く（`docs/decisions/0098`）。
  * - 検証用イメージ（`workerImageTag`）は、EC2の段でだけ使える（`docs/decisions/0075`）。
  */
 export function parseExperimentRequest(
@@ -122,8 +120,8 @@ export function parseExperimentRequest(
         : { captureMode: "realtime" as const, speed }),
     } as RecordingStep;
   } else if (stepReq.kind === "ec2") {
-    if (stepReq.platform !== "cpu" && stepReq.platform !== "gpu") {
-      return fail("step.platform は cpu か gpu です");
+    if (stepReq.platform !== "cpu") {
+      return fail("step.platform は cpu だけです（GPUの段は廃止しました）");
     }
     if (stepReq.region !== primaryRegion) {
       return fail(`step.region は ${primaryRegion} だけです`);
@@ -136,11 +134,6 @@ export function parseExperimentRequest(
       !types.every((type) => typeof type === "string" && INSTANCE_TYPE_PATTERN.test(type))
     ) {
       return fail(`step.instanceTypes は1〜${MAX_INSTANCE_TYPES}個のインスタンスタイプです`);
-    }
-    if (stepReq.platform === "gpu" && !types.every((type) => vcpusForInstanceType(type) !== null)) {
-      return fail(
-        "GPUの段のインスタンスタイプは GPU_INSTANCE_TYPE_VCPUS（packages/shared/src/gpuQueue.ts）に載っているものだけです",
-      );
     }
     step = {
       id: experimentStepId({ kind: "ec2", platform: stepReq.platform, region: stepReq.region }),

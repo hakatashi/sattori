@@ -11,14 +11,11 @@ const REQUIRED_ENV: Record<string, string> = {
   CDN_DOMAIN: "cdn.example.net",
   JOBS_TABLE: "sattori-jobs",
   WORKER_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker:latest",
-  WORKER_GPU_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker-gpu:latest",
   WORKER_EXPERIMENTAL_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  WORKER_EXPERIMENTAL_GPU_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   TITLE_ASSETS_BUCKET: "title-assets-bucket",
   WORKER_LOG_GROUP: "/sattori/worker",
   WORKER_SUBNET_IDS: "subnet-xxxx,subnet-yyyy",
   WORKER_LAUNCH_TEMPLATE_ID: "lt-xxxx",
-  GPU_WORKER_LAUNCH_TEMPLATE_ID: "lt-gpu-xxxx",
   EMAIL_RATE_LIMIT_TABLE: "email-rate-limit",
   SETTINGS_TABLE: "sattori-settings",
   WORKERS_TABLE: "sattori-workers",
@@ -27,7 +24,6 @@ const REQUIRED_ENV: Record<string, string> = {
   SES_CONFIGURATION_SET: "sattori-config-set",
   WEB_BASE_URL: "https://sattori.hakatashi.com",
   ANALYTICS_EVENTS_TABLE: "sattori-analytics-events",
-  GPU_SLOTS_TABLE: "sattori-gpu-slots",
 };
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
@@ -103,14 +99,13 @@ describe("POST /admin/settings", () => {
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 
-  it("撤去したforceGpuFallbackRegionだけの指定は400（Issue #472）", async () => {
+  it("撤去した設定だけの指定は400（Issue #472・#500）", async () => {
     const { handler } = await import("./updateSettings.js");
-    const res = (await handler(
-      makeEvent({ forceGpuFallbackRegion: true }),
-      {} as never,
-      () => {},
-    )) as APIGatewayProxyStructuredResultV2;
-    expect(res.statusCode).toBe(400);
+    for (const removed of [{ forceGpuFallbackRegion: true }, { skipGpuSteps: true }]) {
+      const res = (await handler(makeEvent(removed), {} as never, () => {})) as
+        APIGatewayProxyStructuredResultV2;
+      expect(res.statusCode).toBe(400);
+    }
     expect(ddbMock.commandCalls(PutCommand)).toHaveLength(0);
   });
 

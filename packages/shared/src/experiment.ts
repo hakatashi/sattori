@@ -12,7 +12,7 @@ export interface ExperimentSpec {
   /** 試す段。使い切ったら（Spot在庫の枯渇など）ほかの段へは落ちず`capacity_exhausted`で失敗する。 */
   step: RecordingStep;
   /**
-   * 検証用ECRリポジトリ（`sattori-worker-experimental`／`-gpu`）のイメージタグ。省略時は本番のイメージ
+   * 検証用ECRリポジトリ（`sattori-worker-experimental`）のイメージタグ。省略時は本番のイメージ
    * （`:latest`）。指定した場合、EC2の段でだけ使える（自宅ワーカーには検証用イメージが届かない）。
    */
   workerImageTag?: string;
@@ -32,7 +32,7 @@ export type AdminExperimentStepRequest =
   | { kind: "home"; captureMode: "frameSync"; speed?: 1 }
   | {
       kind: "ec2";
-      platform: "cpu" | "gpu";
+      platform: "cpu";
       region: string;
       /** 候補のインスタンスタイプ（1回の`CreateFleet`に渡す）。 */
       instanceTypes: string[];
@@ -41,7 +41,7 @@ export type AdminExperimentStepRequest =
     }
   | {
       kind: "ec2";
-      platform: "cpu" | "gpu";
+      platform: "cpu";
       region: string;
       instanceTypes: string[];
       captureMode: "frameSync";

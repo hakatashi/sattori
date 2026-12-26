@@ -1,6 +1,6 @@
 # 0093. GPUのフォールバック先（eu-north-1）を撤去し、eu-south-2 だけで録画する
 
-- **状態**: 有効
+- **状態**: 有効（ただし残していた`gpu:eu-south-2`の段は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-12-24
 - **対象**: packages/shared / apps/api / apps/web / infra / docs
 - **関連**: Issue #472、#296、#313、Epic #399、[`0001`](0001-region-eu-south-2-ses-us-east-1.md)・

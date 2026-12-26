@@ -1,10 +1,8 @@
-import { GPU_QUOTA_STEP_SKIP_ATTEMPT, isTerminalStatus, skippableGpuStepIds } from "@sattori/shared";
+import { isTerminalStatus } from "@sattori/shared";
 import { loadConfig } from "../../config.js";
 import { findJobInstances, terminateInstance } from "../../ec2.js";
-import { releaseGpuSlot } from "../../gpuSlots.js";
 import { releaseHomeWorkerAssignment } from "../../homeWorker.js";
-import { getJob, updateCapacityExhaustedTargets, updateJobStatus } from "../../jobs.js";
-import { loadRecordingStepFilter } from "../../recordingSteps.js";
+import { getJob, updateJobStatus } from "../../jobs.js";
 import {
   CAPACITY_EXHAUSTED_MESSAGE,
   MAX_ATTEMPTS,
@@ -25,9 +23,6 @@ import {
  *   参照）。無ければジョブを `failed` に確定させる。
  * - `Launch`が全段の容量不足でジョブを`failed`に確定済みなら、後始末だけしてリトライしない
  *   （Issue #315、`docs/decisions/0063`）。Spot在庫の枯渇はここまで来ない。
- * - GPU以外の段を持つジョブ（`skippableGpuStepIds()`）のGPU起動がクォータ超過などで
- *   `GPU_QUOTA_STEP_SKIP_ATTEMPT`回目以降も失敗したら、GPUの段を使い切ったものとして
- *   必ずリトライさせる（Issue #289・#316・#317）。
  *
  * `:36` で読む `job` はこの関数の入口時点のスナップショットに過ぎず、その後の
  * terminate・割り当て解除に数秒〜十数秒かかる間にワーカーが完走して `done` を
@@ -167,22 +162,6 @@ export const handler = async (event: HandleFailureEvent): Promise<HandleFailureR
     }
   }
 
-  // GPU vCPU容量リース（Issue #270）の返却。`releaseGpuSlot()`はリースが存在しなくても
-  // 冪等に成功するため、非GPUジョブに対しても無条件に呼んで安全（GetItem 1回が
-  // 増えるだけ）。取りこぼしはリコンサイラ（`handlers/sweepOrphanInstances.ts`）が
-  // 期限切れ回収で拾う。
-  try {
-    await releaseGpuSlot(config.gpuSlotsTable, event.jobId);
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        event: "release_gpu_slot_failed",
-        jobId: event.jobId,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-  }
-
   // terminate対象は `JobRecord.instanceId` だけに頼らず、タグ(`sattori:jobId`)からも
   // 引く（Issue #23）。`Launch` は `CreateFleet` の**後**に `instanceId` を書くため、
   // 書き込む前にLambdaが死ぬとレコードには何も残らず、起動済みのインスタンスが
@@ -231,36 +210,7 @@ export const handler = async (event: HandleFailureEvent): Promise<HandleFailureR
   // `Launch`が全段の容量不足でジョブを失敗させたあと、Catchからここへ来た（Issue #315）。
   // ワーカーが書く`failed`はリトライの対象なので、statusだけでは判定できない。
   const failedByLaunch = job?.status === "failed" && job.errorCode === "capacity_exhausted";
-  let shouldRetry = !failedByLaunch && event.attempt < maxAttempts;
-
-  // クォータ超過などで起動できない状態が続くジョブは、GPU以外の段があればGPUの段を飛ばす
-  // （Issue #289・#316・#317）。Spot在庫の枯渇は`Launch`の中で段を進めるのでここへは来ない
-  // （Issue #315）。連続した回数は数えておらず、試行回数で代用している——GPUの段の試行が
-  // 何回も失敗した末にさらに容量系のエラーで落ちたなら、原因が何であれGPUに拘る理由は薄い。
-  // 飛ばした直後は試行回数の上限に関係なく必ず1回はGPU以外の段で試す（GPUの段は二度と
-  // 試さないので、上限超過も高々1回）。GPUリースは上で返却済みで、次の`AcquireGpuSlot`は
-  // GPU以外の段のジョブを即`acquired: true`で通す。
-  let fellBack = false;
-  if (job && !isTerminalStatus(job.status) && capacityFailure && event.attempt >= GPU_QUOTA_STEP_SKIP_ATTEMPT) {
-    const skipped = skippableGpuStepIds(job, await loadRecordingStepFilter(config, event.jobId));
-    if (skipped.length > 0) {
-      await updateCapacityExhaustedTargets(config.jobsTable, event.jobId, [
-        ...(job.capacityExhaustedTargets ?? []),
-        ...skipped,
-      ]);
-      fellBack = true;
-      shouldRetry = true;
-      console.log(
-        JSON.stringify({
-          event: "gpu_steps_skipped",
-          jobId: event.jobId,
-          attempt: event.attempt,
-          reason: "gpu_capacity",
-          skipped,
-        }),
-      );
-    }
-  }
+  const shouldRetry = !failedByLaunch && event.attempt < maxAttempts;
 
   console.log(
     JSON.stringify({
@@ -270,7 +220,6 @@ export const handler = async (event: HandleFailureEvent): Promise<HandleFailureR
       error: event.error?.Error,
       deterministic,
       maxAttempts,
-      fellBack,
       shouldRetry,
     }),
   );

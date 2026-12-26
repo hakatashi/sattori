@@ -5,12 +5,7 @@ import { LAUNCH_LAMBDA_TIMEOUT_SECONDS, ORPHAN_SWEEP_INTERVAL_MINUTES } from "@s
 import { SattoriStack } from "../lib/sattori-stack.ts";
 
 function synth(): Template {
-  // gpuWorkerAmiIds(GPU描画必須タイトル用カスタムAMI、Issue #241。リージョン別、Issue #296)は
-  // コンテキスト値未設定時にsynth自体が失敗する設計(誤ってCPU系AMIのままGPU系を起動する
-  // 事故を防ぐため)。テストではダミー値を渡す。
-  const app = new App({
-    context: { gpuWorkerAmiIds: { "ap-northeast-1": "ami-0123456789abcdef0" } },
-  });
+  const app = new App();
   const stack = new SattoriStack(app, "TestStack", {
     env: { account: "123456789012", region: "ap-northeast-1" },
     webDomainName: "sattori.hakatashi.com",
@@ -37,32 +32,24 @@ describe("SattoriStack", () => {
     });
   });
 
-  it("GPU描画必須タイトル専用のECRリポジトリが別に存在する(Issue #241)", () => {
+  it("検証用のECRリポジトリは4世代保持・タグ無しは1日で消す(Issue #397)", () => {
     template.hasResourceProperties("AWS::ECR::Repository", {
-      RepositoryName: "sattori-worker-gpu",
+      RepositoryName: "sattori-worker-experimental",
+      LifecyclePolicy: {
+        LifecyclePolicyText: Match.serializedJson(
+          Match.objectLike({
+            rules: Match.arrayWith([
+              Match.objectLike({
+                selection: Match.objectLike({ tagStatus: "untagged", countType: "sinceImagePushed" }),
+              }),
+              Match.objectLike({
+                selection: Match.objectLike({ countType: "imageCountMoreThan", countNumber: 4 }),
+              }),
+            ]),
+          }),
+        ),
+      },
     });
-  });
-
-  it("検証用のECRリポジトリがCPU・GPUの2つ存在し、4世代保持・タグ無しは1日で消す(Issue #397)", () => {
-    for (const RepositoryName of ["sattori-worker-experimental", "sattori-worker-experimental-gpu"]) {
-      template.hasResourceProperties("AWS::ECR::Repository", {
-        RepositoryName,
-        LifecyclePolicy: {
-          LifecyclePolicyText: Match.serializedJson(
-            Match.objectLike({
-              rules: Match.arrayWith([
-                Match.objectLike({
-                  selection: Match.objectLike({ tagStatus: "untagged", countType: "sinceImagePushed" }),
-                }),
-                Match.objectLike({
-                  selection: Match.objectLike({ countType: "imageCountMoreThan", countNumber: 4 }),
-                }),
-              ]),
-            }),
-          ),
-        },
-      });
-    }
   });
 
   it("実験ジョブの管理APIはAuthorizer付きで公開される(Issue #397)", () => {
@@ -196,6 +183,14 @@ describe("SattoriStack", () => {
     const json = JSON.stringify(template.toJSON());
     expect(json).not.toContain("eu-north-1");
     expect(json).not.toContain("GPU_FALLBACK_");
+  });
+
+  it("GPUの段のためのリソース・参照を持たない(Issue #500)", () => {
+    // ECRは本番用と検証用、Launch TemplateはCPUワーカー用だけ。
+    template.resourceCountIs("AWS::ECR::Repository", 2);
+    template.resourceCountIs("AWS::EC2::LaunchTemplate", 1);
+    // 説明文などの散文は対象にせず、リソース名・環境変数・属性名だけを見る。
+    expect(JSON.stringify(template.toJSON())).not.toMatch(/GPU_|Gpu|gpuQueue|worker-gpu|experimental-gpu|g6f/);
   });
 
   it("HTTP API が定義されている", () => {
@@ -343,31 +338,6 @@ describe("SattoriStack", () => {
     });
   });
 
-  it("GPU必須ジョブ専用の EC2 Launch Template が g6f.2xlarge 固定で存在する(Issue #241・#288)", () => {
-    template.hasResourceProperties("AWS::EC2::LaunchTemplate", {
-      LaunchTemplateData: Match.objectLike({
-        InstanceType: "g6f.2xlarge",
-        ImageId: "ami-0123456789abcdef0",
-        InstanceInitiatedShutdownBehavior: "terminate",
-      }),
-    });
-  });
-
-  it("gpuWorkerAmiIdsコンテキスト値が未設定だとsynth自体が失敗する(誤ってCPU系AMIのままGPU系を起動する事故を防ぐ)", () => {
-    const app = new App();
-    expect(
-      () =>
-        new SattoriStack(app, "NoGpuAmiStack", {
-          env: { account: "123456789012", region: "ap-northeast-1" },
-          webDomainName: "sattori.hakatashi.com",
-          webCertificateArn: "arn:aws:acm:us-east-1:123456789012:certificate/dummy",
-          sesRegion: "us-east-1",
-          sesConfigurationSetName: "test-config-set",
-          opsAlertEmail: "ops@example.com",
-        }),
-    ).toThrow(/gpuWorkerAmiIds/);
-  });
-
   it("StartJob Lambda に Step Functions 実行開始権限が付与されている", () => {
     template.hasResourceProperties("AWS::IAM::Policy", {
       PolicyDocument: {
@@ -409,9 +379,8 @@ describe("SattoriStack", () => {
   });
 
   it("レート制限用のDynamoDBテーブルが存在する(Issue #9、token廃止によりMagicLinksTableは無い)", () => {
-    // Jobs/Workers(Issue #49)/EmailRateLimit/Settings(Issue #14)/AnalyticsEvents(Issue #142)/
-    // GpuSlots(Issue #270)
-    template.resourceCountIs("AWS::DynamoDB::Table", 6);
+    // Jobs/Workers(Issue #49)/EmailRateLimit/Settings(Issue #14)/AnalyticsEvents(Issue #142)
+    template.resourceCountIs("AWS::DynamoDB::Table", 5);
     template.hasResourceProperties("AWS::DynamoDB::Table", {
       KeySchema: [{ AttributeName: "normalizedEmail", KeyType: "HASH" }],
       TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true },
@@ -510,7 +479,7 @@ describe("SattoriStack", () => {
     });
     // GSI追加はテーブル数を変えない(上のテーブル数アサーションと矛盾しないことの
     // 確認を兼ねる)。
-    template.resourceCountIs("AWS::DynamoDB::Table", 6);
+    template.resourceCountIs("AWS::DynamoDB::Table", 5);
   });
 
   it("JobsTableに自宅ワーカー(Issue #49)のオファー用sparse GSIが存在する", () => {
@@ -545,96 +514,18 @@ describe("SattoriStack", () => {
     expect(definition).toContain('"HeartbeatSeconds":900');
   });
 
-  describe("GPU vCPU容量リースのキューイング(Issue #270)", () => {
+  it("ステートマシンはLaunchから始まり、成功ならJobSucceeded、リトライならLaunchへ戻る(Issue #500)", () => {
     const machines = template.findResources("AWS::StepFunctions::StateMachine");
     const definition = JSON.stringify(Object.values(machines)[0]).replaceAll("\\", "");
+    expect(definition).toContain('"StartAt":"Launch"');
 
-    it("GpuSlotsTableがPK=slotKey/SK=itemKeyのオンデマンドテーブルとして存在する", () => {
-      template.hasResourceProperties("AWS::DynamoDB::Table", {
-        KeySchema: [
-          { AttributeName: "slotKey", KeyType: "HASH" },
-          { AttributeName: "itemKey", KeyType: "RANGE" },
-        ],
-        BillingMode: "PAY_PER_REQUEST",
-        TimeToLiveSpecification: { AttributeName: "ttl", Enabled: true },
-      });
-    });
-
-    it("JobsTableに投入順(FIFO)用のsparse GSI(PK=gpuQueueState, SK=gpuQueuedAt, Projection=ALL)が存在する", () => {
-      template.hasResourceProperties("AWS::DynamoDB::Table", {
-        GlobalSecondaryIndexes: Match.arrayWith([
-          Match.objectLike({
-            IndexName: "GpuQueueIndex",
-            KeySchema: [
-              { AttributeName: "gpuQueueState", KeyType: "HASH" },
-              { AttributeName: "gpuQueuedAt", KeyType: "RANGE" },
-            ],
-            Projection: { ProjectionType: "ALL" },
-          }),
-        ]),
-      });
-    });
-
-    it("ステートマシンの開始状態はAcquireGpuSlotである(Launchより前)", () => {
-      expect(definition).toContain('"StartAt":"AcquireGpuSlot"');
-    });
-
-    it("ReleaseGpuSlotがJobSucceededの手前にある(成功パスでのリース返却漏れの回帰防止)", () => {
-      // Launch成功時の遷移がReleaseGpuSlotを経由し、Succeed直結ではないこと。
-      expect(definition).toContain('"Launch":{');
-      const launchIndex = definition.indexOf('"Launch":{');
-      const launchBlock = definition.slice(launchIndex, launchIndex + 400);
-      expect(launchBlock).toContain('"Next":"ReleaseGpuSlot"');
-      expect(definition).toContain('"ReleaseGpuSlot":{');
-      const releaseIndex = definition.indexOf('"ReleaseGpuSlot":{');
-      const releaseBlock = definition.slice(releaseIndex, releaseIndex + 600);
-      expect(releaseBlock).toContain('"Next":"JobSucceeded"');
-    });
-
-    it("リトライ時はLaunchではなくAcquireGpuSlotへ戻る(HandleFailureが返却済みのリースで無リース起動しないため)", () => {
-      const incrementIndex = definition.indexOf('"IncrementAttempt":{');
-      const incrementBlock = definition.slice(incrementIndex, incrementIndex + 300);
-      expect(incrementBlock).toContain('"Next":"AcquireGpuSlot"');
-    });
-
-    it("WaitForGpuSlotはSecondsPathでアダプティブな待機秒数を使う(固定間隔にしない)", () => {
-      template.hasResourceProperties("AWS::StepFunctions::StateMachine", {});
-      expect(definition).toContain('"WaitForGpuSlot":{');
-      const waitIndex = definition.indexOf('"WaitForGpuSlot":{');
-      const waitBlock = definition.slice(waitIndex, waitIndex + 300);
-      expect(waitBlock).toContain('"SecondsPath":"$.slot.waitSeconds"');
-    });
-
-    it("待機の上限超過はGpuQueueTimeoutというFailステートへ倒れる", () => {
-      expect(definition).toContain('"GpuQueueTimeout":{"Type":"Fail"');
-    });
-
-    it("AcquireGpuSlotFnにEC2起動権限(ec2:*)が付与されていない(枠取りはDynamoDBの会計のみで完結する)", () => {
-      const policies = template.findResources("AWS::IAM::Policy", {
-        Properties: {
-          Roles: Match.arrayWith([
-            Match.objectLike({ Ref: Match.stringLikeRegexp("^AcquireGpuSlotFnServiceRole") }),
-          ]),
-        },
-      });
-      const actions = JSON.stringify(Object.values(policies));
-      expect(actions).not.toContain("ec2:");
-    });
-
-    it("AcquireGpuSlotFn・LaunchFn・HandleFailureFnにGpuSlotsTableへのTransactWriteItems権限が付与されている", () => {
-      for (const rolePrefix of ["AcquireGpuSlotFn", "LaunchFn", "HandleFailureFn", "ReleaseGpuSlotFn"]) {
-        template.hasResourceProperties("AWS::IAM::Policy", {
-          PolicyDocument: {
-            Statement: Match.arrayWith([
-              Match.objectLike({ Action: "dynamodb:TransactWriteItems" }),
-            ]),
-          },
-          Roles: Match.arrayWith([
-            Match.objectLike({ Ref: Match.stringLikeRegexp(`^${rolePrefix}ServiceRole`) }),
-          ]),
-        });
-      }
-    });
+    const blockOf = (state: string, length: number) => {
+      const index = definition.indexOf(`"${state}":{`);
+      expect(index, state).toBeGreaterThanOrEqual(0);
+      return definition.slice(index, index + length);
+    };
+    expect(blockOf("Launch", 100)).toContain('"Next":"JobSucceeded"');
+    expect(blockOf("IncrementAttempt", 300)).toContain('"Next":"Launch"');
   });
 
   it("自宅ワーカー用のIAMロールがアカウント内からのAssumeRoleを許可している", () => {

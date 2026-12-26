@@ -40,18 +40,12 @@ describe("recordingWallClockSeconds / estimateRecordingCompletionSeconds", () =>
   });
 
   it("完了時間は固定分+録画+変換で、速いほど短い", () => {
-    const one = estimateRecordingCompletionSeconds(1200, 1, true);
-    const two = estimateRecordingCompletionSeconds(1200, 2, true);
+    const one = estimateRecordingCompletionSeconds(1200, 1);
+    const two = estimateRecordingCompletionSeconds(1200, 2);
     expect(one).toBeCloseTo(
-      COMPLETION_ESTIMATE.gpu.overheadSeconds + 1200 + 1200 * COMPLETION_ESTIMATE.gpu.convertRatio,
+      COMPLETION_ESTIMATE.overheadSeconds + 1200 + 1200 * COMPLETION_ESTIMATE.convertRatio,
     );
     expect(two).toBeLessThan(one);
-  });
-
-  it("CPU系は変換が遅いぶん長い", () => {
-    expect(estimateRecordingCompletionSeconds(1200, 1, false)).toBeGreaterThan(
-      estimateRecordingCompletionSeconds(1200, 1, true),
-    );
   });
 });
 

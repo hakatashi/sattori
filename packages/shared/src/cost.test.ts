@@ -171,6 +171,16 @@ describe("estimateJobCost", () => {
     expect(estimate.spotPricePerHour).toBe(FALLBACK_SPOT_PRICE_USD_PER_HOUR["4xlarge"]);
   });
 
+  it("廃止したGPUの段で動いた過去のジョブは、配列に段が無くてもGPUの帯で推定する（Issue #500）", () => {
+    for (const recordingStepId of ["gpu:eu-south-2", "gpu:eu-north-1"]) {
+      const estimate = estimateJobCost(
+        makeJob({ game: "th08", spotPricePerHour: null, instanceType: null, recordingStepId }),
+        new Date("2026-08-02T00:00:00.000Z"),
+      );
+      expect(estimate.spotPricePerHour, recordingStepId).toBe(FALLBACK_SPOT_PRICE_USD_PER_HOUR.gpu);
+    }
+  });
+
   it("GPU系(g6f.xlarge/g6f.2xlarge)をCPU系.xlarge/.2xlarge帯へ混同しない（Issue #241）", () => {
     const estimateXlarge = estimateJobCost(
       makeJob({ spotPricePerHour: null, instanceType: "g6f.xlarge" }),

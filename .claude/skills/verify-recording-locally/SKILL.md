@@ -18,19 +18,12 @@ S3/DynamoDB/Step Functions を一切介さずこのマシン上の Docker で動
 の外側タイムアウトラッパーだけでは防ぎきれないリスクがあるため、コンテナの`--rm`による
 確実な後始末を優先する)。
 
-## 0.0 th06ncはCPU描画(1/2倍速)でだけ検証できる
+## 0.0 th06ncを検証するとき
 
-このマシンにはGPUを使ったヘッドレス描画環境(Xorg+NVIDIA GRIDドライバ)が無いので、th06ncの
-**GPU描画(倍速・等倍)はこの手順では検証できない**。AWSのGPUインスタンスで行うこと。
-
-CPU描画(BC7展開、`worker/docs/titles/th06nc.md`)は検証できる。次の3点に注意する。
-
-- `FPS_LIMIT_TARGET_HZ=30`を付ける(CPU描画の等倍はキャプチャ側で落ちる)。
-- 本番の`c7i.2xlarge`に合わせて`--cpuset-cpus 0-3,8-11`(物理4コア+SMTの8スレッド)で動かす。
-  `LP_NUM_THREADS`は`record_th06nc.py`がaffinityから決める。
-- th06ncは自宅ワーカーが引き受けないのでキャッシュに無い。S3の`titles/th06nc/assets.tar.gz`を
-  展開して使い、**展開したコピーを`sudo chown -R root:root`しておく**(コンテナはrootで動くので、
-  hakatashi所有のWINEPREFIXだと`wineserver: ... is not owned by you`で起動しない)。
+th06ncもCPU描画(BC7展開、`worker/docs/titles/th06nc.md`)で検証できる。`LP_NUM_THREADS`は`record_th06nc.py`が
+affinityから決めるので、本番の`c7i.2xlarge`に合わせるなら`--cpuset-cpus 0-3,8-11`(物理4コア+SMTの8スレッド)で動かす。
+S3の`titles/th06nc/assets.tar.gz`を展開して使う場合は、**展開したコピーを`sudo chown -R root:root`しておく**(コンテナはrootで
+動くので、hakatashi所有のWINEPREFIXだと`wineserver: ... is not owned by you`で起動しない)。
 
 ## 0. 前提: sattori-home-worker が停止していることを確認する
 
@@ -154,9 +147,8 @@ docker run --rm --name sattori-repro-<game> \
 ```
 
 バックグラウンドで実行し、`Monitor`ツールでログを監視する(fps暴走・タイムアウト・
-処理落ち・例外等の分類キーワードでフィルタする)。**倍速録画(Issue #288)を
-検証する場合は`FPS_LIMIT_TARGET_HZ=60×倍率`と`GPU_WORKER=1`を`-e`で追加する(GPU搭載機のみ)**(`worker/docs/recording-speed.md`)。
-th15・th20のCPU低速録画は`FPS_LIMIT_TARGET_HZ=30`(th15 Extraは`20`)だけを追加する(Issue #316)。
+処理落ち・例外等の分類キーワードでフィルタする)。**本番と同じ
+フレーム同期で録るには`CAPTURE_MODE=frame_sync`を`-e`で渡すこと**(渡さないと、本番では使っていない実時間の経路になる)。
 
 `record_thNN.py`は`--output`を試行ごとに同じパスで上書きするため、**リトライで破棄
 された録画も見たい場合は、各試行が終わって次の試行が始まる前に`output/repro.mp4`を

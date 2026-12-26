@@ -11,11 +11,6 @@
  *   が閾値に達したら新規受付を止める。今後、自宅サーバーを追加録画ワーカーとして
  *   導入する構想（Issue #49）でジョブ単価が一様でなくなる見込みのため、回数ではなく
  *   金額で制御する。
- * - `skipGpuSteps`: 録画の段（`recordingPlan.ts`）のうちGPUの段をすべて飛ばす検証用の上書き
- *   （Issue #316・#317）。GPU以外の段（自宅ワーカー・CPU）を本番で確実に試すためのもので、
- *   GPU以外の段を持たないタイトルは全段を使い切った扱いで失敗する。検証が終わったら必ず false へ
- *   戻すこと（`docs/decisions/0066`）。旧名`skipFractionalGpuTiers`（`g6f.2xlarge`の段だけを
- *   飛ばした）の値も読む（`apps/api/src/settings.ts`）。
  */
 
 /** `monthlyCostLimitUsd`の既定値（USD）。当面の目安として設定した金額。 */
@@ -25,14 +20,12 @@ export const DEFAULT_MONTHLY_COST_LIMIT_USD = 50;
 export interface AdminSettings {
   acceptingNewJobs: boolean;
   monthlyCostLimitUsd: number;
-  skipGpuSteps: boolean;
 }
 
 /** POST /admin/settings のリクエストボディ。指定したフィールドだけを更新する。 */
 export interface UpdateAdminSettingsRequest {
   acceptingNewJobs?: boolean;
   monthlyCostLimitUsd?: number;
-  skipGpuSteps?: boolean;
 }
 
 /**

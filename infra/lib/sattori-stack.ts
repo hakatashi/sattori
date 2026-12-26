@@ -34,7 +34,6 @@ import { HttpLambdaAuthorizer, HttpLambdaResponseType } from "aws-cdk-lib/aws-ap
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import {
-  GPU_QUEUE_INDEX,
   HOME_WORKER_OFFER_INDEX,
   LAUNCH_LAMBDA_TIMEOUT_SECONDS,
   ORPHAN_SWEEP_INTERVAL_MINUTES,
@@ -42,10 +41,6 @@ import {
 } from "@sattori/shared";
 import { DynamoEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import type { Construct } from "constructs";
-import {
-  GPU_WORKER_REPOSITORY_NAME,
-  gpuWorkerAmiIdFor,
-} from "./gpu-worker.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_HANDLERS = join(HERE, "../../apps/api/src/handlers");
@@ -220,22 +215,6 @@ export class SattoriStack extends Stack {
       projectionType: dynamodb.ProjectionType.ALL,
     });
 
-    // GPU vCPU容量リース（Issue #270）の投入順（FIFO）を守るための sparse GSI。
-    // PK=gpuQueueState(値は"waiting"の1種類のみ)、SK=gpuQueuedAt。オファー用GSIと
-    // 全く同じパターン——**待機中のジョブだけがこの属性を持つ**（枠取得・
-    // タイムアウト確定・緊急停止時にREMOVEする）ため、インデックス自体が「いま
-    // GPU枠を待っているジョブ一覧」になる。`AcquireGpuSlotFn`はこれをQueryして
-    // 先頭判定・順位計算を行う（`apps/api/src/gpuQueue.ts`）。ProjectionはALL
-    // ——推定待ち時間の計算に`estimatedDurationSeconds`が要るため
-    // （他のGSIと同じ理由でINCLUDEは避ける）。詳細は
-    // `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`。
-    jobsTable.addGlobalSecondaryIndex({
-      indexName: GPU_QUEUE_INDEX,
-      partitionKey: { name: "gpuQueueState", type: dynamodb.AttributeType.STRING },
-      sortKey: { name: "gpuQueuedAt", type: dynamodb.AttributeType.STRING },
-      projectionType: dynamodb.ProjectionType.ALL,
-    });
-
     // 常駐ワーカー(自宅サーバー、Issue #49)のハートビート。自宅マシンは動的
     // グローバルIP・NAT配下でAWS側から到達できないため、「AWSが自宅を叩く」のでは
     // なく「自宅が自分の生存と空き状況をここに書き、ジョブを取りに来る」Pull型に
@@ -292,25 +271,6 @@ export class SattoriStack extends Stack {
       timeToLiveAttribute: "ttl",
     });
 
-    // GPU録画ジョブ(th06nc・th15)のvCPU容量リース台帳（Issue #270）。eu-south-2の
-    // G系スポットクオータ(32vCPU、`GPU_VCPU_QUOTA`)を`AcquireGpuSlot`/`ReleaseGpuSlot`(下記SFn)が
-    // 会計する。PK=slotKey(定数"gpu"のみ)・SK=itemKeyの単一パーティションに、
-    // カウンタアイテム(itemKey="#quota")とリースアイテム(itemKey="job#<jobId>")が
-    // 同居する。単一パーティションなのでQuery 1回でカウンタ+全リースを強一貫で読める
-    // (`apps/api/src/gpuSlots.ts`の`listGpuSlots()`)。揮発性の運用状態(失っても
-    // リコンサイラ`handlers/sweepOrphanInstances.ts`が実在GPUインスタンスとの
-    // 突き合わせで回復できる)のためRETAINにはしない。詳細は
-    // `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`。
-    const gpuSlotsTable = new dynamodb.Table(this, "GpuSlotsTable", {
-      partitionKey: { name: "slotKey", type: dynamodb.AttributeType.STRING },
-      sortKey: { name: "itemKey", type: dynamodb.AttributeType.STRING },
-      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
-      removalPolicy: RemovalPolicy.DESTROY,
-      // 削除は最大48時間遅延しうるため回収の主手段にはしない保険。主な回収経路は
-      // `ReleaseGpuSlot`(成功時)・`HandleFailure`(失敗時)・リコンサイラ(期限切れ)。
-      timeToLiveAttribute: "ttl",
-    });
-
     // --- メール送信(SES, マジックリンク認証 Issue #9) -----------------------
     // webDomainName配下から送信する(no-reply@<webDomainName>)。ドメイン検証・DKIM・
     // EmailIdentity自体は`SattoriEdgeStack`(us-east-1、eu-south-2にはSESが存在しない
@@ -336,39 +296,19 @@ export class SattoriStack extends Stack {
       lifecycleRules: [{ maxImageCount: 2 }],
     });
 
-    // GPU描画必須タイトル(th06nc等、Issue #241)専用のワーカーイメージ。CPU系
-    // (`workerRepo`)とはベースイメージ・依存パッケージが異なる別Dockerfile
-    // (`worker/Dockerfile.gpu`)からビルドするため、リポジトリを分けてある
-    // （`docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md`）。現状th06nc・th15
-    // (Issue #241・#82)を収録するが、将来th20等をGPU化する際の受け皿としても使える構造
-    // （GPU化しない限り既存th20の録画経路自体は変更しない）。
-    const workerGpuRepo = new ecr.Repository(this, "WorkerGpuRepo", {
-      repositoryName: GPU_WORKER_REPOSITORY_NAME,
-      removalPolicy: RemovalPolicy.DESTROY,
-      emptyOnDelete: true,
-      lifecycleRules: [{ maxImageCount: 2 }],
-    });
-
     // 検証用のワーカーイメージ置き場（Epic #399・Issue #397、`docs/decisions/0075`）。本番の
     // リポジトリは2イメージしか保持しないため、検証用タグをそこへpushすると本番のイメージが消える。
     // 実験ジョブ（`POST /admin/experiments`）が`workerImageTag`を指定したときだけ、起動側
-    // （`apps/api/src/ec2.ts`の`launchTierFor`）がここからpullする。CPU系・GPU系は本番と同じく別リポジトリ。
+    // （`apps/api/src/ec2.ts`の`launchTierFor`）がここからpullする。
     // 複数の検証を並べて比較できるよう4世代を保持し、タグの無いイメージは1日で消す。
-    const experimentalRepoLifecycle: ecr.LifecycleRule[] = [
-      { rulePriority: 1, tagStatus: ecr.TagStatus.UNTAGGED, maxImageAge: Duration.days(1) },
-      { rulePriority: 2, tagStatus: ecr.TagStatus.ANY, maxImageCount: 4 },
-    ];
     const workerExperimentalRepo = new ecr.Repository(this, "WorkerExperimentalRepo", {
       repositoryName: "sattori-worker-experimental",
       removalPolicy: RemovalPolicy.DESTROY,
       emptyOnDelete: true,
-      lifecycleRules: experimentalRepoLifecycle,
-    });
-    const workerExperimentalGpuRepo = new ecr.Repository(this, "WorkerExperimentalGpuRepo", {
-      repositoryName: "sattori-worker-experimental-gpu",
-      removalPolicy: RemovalPolicy.DESTROY,
-      emptyOnDelete: true,
-      lifecycleRules: experimentalRepoLifecycle,
+      lifecycleRules: [
+        { rulePriority: 1, tagStatus: ecr.TagStatus.UNTAGGED, maxImageAge: Duration.days(1) },
+        { rulePriority: 2, tagStatus: ecr.TagStatus.ANY, maxImageCount: 4 },
+      ],
     });
 
     // タイトル固有アセット(ゲーム本体+WINEPREFIX+MOD、`titles/{game}/assets.tar.gz`)を
@@ -438,13 +378,9 @@ export class SattoriStack extends Stack {
     titleAssetsBucket.grantRead(workerRole);
     jobsTable.grantReadWriteData(workerRole);
     workerRepo.grantPull(workerRole);
-    // GPU用Launch Templateも同じworkerRoleを共用する（権限セットに差が無いため、
-    // Issue #241）。CPU系ワーカーにもGPUリポジトリのpull権限が付くが実害はない。
-    workerGpuRepo.grantPull(workerRole);
     // 実験ジョブの検証用イメージ（Issue #397）。自宅ワーカーのロールには付けない（実験ジョブは自宅へ
     // 検証用イメージを出さない、`docs/decisions/0075`）。
     workerExperimentalRepo.grantPull(workerRole);
-    workerExperimentalGpuRepo.grantPull(workerRole);
     // awslogs ドライバはストリーム作成とイベント送出を行う。
     workerLogGroup.grantWrite(workerRole);
     // taskToken 経由で Step Functions へ成功/失敗(Spot中断の早期通知含む)を通知する。
@@ -490,10 +426,6 @@ export class SattoriStack extends Stack {
     // 自分のハートビートを書く。他ワーカーの行を消せる必要は無いのでDeleteは与えない。
     workersTable.grant(homeWorkerRole, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem");
     workerRepo.grantPull(homeWorkerRole);
-    // workerGpuRepo(GPU描画必須タイトル専用)のpull権限は意図的に付与しない。自宅
-    // ワーカーはGPUを搭載していない前提で常にth06nc・th15等をオファーされないが
-    // (`apps/api/src/workerRouting.ts`のoffer制御)、pull権限すら渡さないことも
-    // 多層防御の1つになる(Issue #241、`docs/decisions/0047`)。
     // EC2ワーカーはdockerのawslogsドライバがログを送るが、自宅ではdockerデーモンに
     // AWS認証情報を持たせたくないため、デーモン自身がコンテナ出力を読んで
     // 同じロググループ・同じストリーム名(=jobId)へ転送する。これにより管理画面の
@@ -528,28 +460,6 @@ export class SattoriStack extends Stack {
       },
     });
 
-    // GPU描画必須タイトル(th06nc等、Issue #241)専用のLaunch Template。CPU系と異なり
-    // AMIをSSMパラメータで動的解決せず、事前に1回手動構築したカスタムAMI
-    // （NVIDIA GRIDドライバ・nvidia-container-toolkit導入済み、`build-gpu-worker-ami`
-    // skill）を固定参照する。GRIDドライバの導入はS3からの取得＋再起動を要する重い
-    // 処理で、ジョブ起動のたびに行うと起動時間・信頼性の両面で不利なため
-    // （`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`）。
-    // AMI IDはCDKコンテキスト値として与える(cdk.jsonにコミットし、更新をgit履歴で
-    // 追跡できるようにする)。未設定のままsynthすると気づけるよう例外を投げる——
-    // うっかりCPU系AMIのままGPU系を起動する事故を防ぐため。
-    // AMIはリージョン固有のため、リージョン→AMI IDの対応表で持つ（`gpu-worker.ts`）。
-    const gpuWorkerAmiId = gpuWorkerAmiIdFor(this.node.tryGetContext("gpuWorkerAmiIds"), this.region);
-    const gpuWorkerLaunchTemplate = new ec2.CfnLaunchTemplate(this, "GpuWorkerLaunchTemplate", {
-      launchTemplateData: {
-        imageId: gpuWorkerAmiId,
-        instanceType: "g6f.2xlarge",
-        iamInstanceProfile: { arn: workerInstanceProfile.instanceProfileArn },
-        securityGroupIds: [workerSg.securityGroupId],
-        instanceInitiatedShutdownBehavior: "terminate",
-        userData: Buffer.from("#!/bin/bash\nexit 0\n", "utf-8").toString("base64"),
-      },
-    });
-
     // --- API(Lambda + HTTP API) -------------------------------------------
 
     // 全AZのサブネットをそのままEC2 Fleetの起動先候補にする。us-east-1運用時は
@@ -563,14 +473,11 @@ export class SattoriStack extends Stack {
       CDN_DOMAIN: mediaDistribution.distributionDomainName,
       JOBS_TABLE: jobsTable.tableName,
       WORKER_IMAGE: `${workerRepo.repositoryUri}:latest`,
-      WORKER_GPU_IMAGE: `${workerGpuRepo.repositoryUri}:latest`,
       WORKER_EXPERIMENTAL_REPO: workerExperimentalRepo.repositoryUri,
-      WORKER_EXPERIMENTAL_GPU_REPO: workerExperimentalGpuRepo.repositoryUri,
       TITLE_ASSETS_BUCKET: titleAssetsBucket.bucketName,
       WORKER_LOG_GROUP: workerLogGroup.logGroupName,
       WORKER_SUBNET_IDS: workerSubnets.map((subnet) => subnet.subnetId).join(","),
       WORKER_LAUNCH_TEMPLATE_ID: workerLaunchTemplate.ref,
-      GPU_WORKER_LAUNCH_TEMPLATE_ID: gpuWorkerLaunchTemplate.ref,
       EMAIL_RATE_LIMIT_TABLE: emailRateLimitTable.tableName,
       SETTINGS_TABLE: settingsTable.tableName,
       WORKERS_TABLE: workersTable.tableName,
@@ -586,9 +493,6 @@ export class SattoriStack extends Stack {
       // 訪問者アナリティクス（Issue #142）の集計に使う（`admin/getAnalytics.ts`、Issue #149）。
       // `RecordAnalyticsEventFn`は下記の専用環境変数で別途同じ値を受け取る。
       ANALYTICS_EVENTS_TABLE: analyticsEventsTable.tableName,
-      // GPU録画ジョブのvCPU容量リース（Issue #270、`apps/api/src/gpuSlots.ts`）。
-      // 詳細は `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`。
-      GPU_SLOTS_TABLE: gpuSlotsTable.tableName,
     };
 
     // `environment`省略時は`commonEnv`を使う。管理画面のauthorizer(Issue #51)のように
@@ -724,25 +628,10 @@ export class SattoriStack extends Stack {
       timeout: Duration.seconds(LAUNCH_LAMBDA_TIMEOUT_SECONDS),
     });
     const handleFailureFn = makeHandler("HandleFailureFn", "sfn/handleFailure.ts");
-    // GPU vCPU容量リース（Issue #270）の枠取り・返却Lambda。`Launch`の手前・後に
-    // 独立したループ/ステートとして挟む（`docs/decisions/0056-gpu-vcpu-lease-and-queue.md`
-    // ——`Launch`の`waitForTaskToken`契約には触れない設計）。
-    const acquireGpuSlotFn = makeHandler("AcquireGpuSlotFn", "sfn/acquireGpuSlot.ts");
-    const releaseGpuSlotFn = makeHandler("ReleaseGpuSlotFn", "sfn/releaseGpuSlot.ts");
 
     jobsTable.grantReadWriteData(launchFn);
     // オファー可否の判断にハートビートを読む(書き込むのは自宅デーモンだけ)。
     workersTable.grantReadData(launchFn);
-    // GPUジョブは自分のリースを読み(`getGpuLease`)、CreateFleet成功後に縮小する
-    // (`shrinkGpuLease`)。`grantReadWriteData`はGet/Put/Update/Delete/Query/Scanの
-    // みを含み`dynamodb:TransactWriteItems`は含まないため(CDK `WRITE_DATA_ACTIONS`)、
-    // Transact系だけは`grant()`で個別に付与する——launchFn以下、GpuSlotsTableへ
-    // TransactWriteItemsを発行するLambda全てで同様に行う。
-    gpuSlotsTable.grantReadWriteData(launchFn);
-    gpuSlotsTable.grant(launchFn, "dynamodb:TransactWriteItems");
-    // 管理設定`skipGpuSteps`(Issue #316・#317)で試す録画の段を
-    // 絞る(`apps/api/src/recordingSteps.ts`)。`AcquireGpuSlot`・`HandleFailure`も同じ判定を使う。
-    settingsTable.grantReadData(launchFn);
     // launchFn は EC2 Fleet を起動し、ワーカーロールを PassRole する。
     launchFn.addToRolePolicy(
       new iam.PolicyStatement({
@@ -768,7 +657,6 @@ export class SattoriStack extends Stack {
     );
 
     jobsTable.grantReadWriteData(handleFailureFn);
-    settingsTable.grantReadData(handleFailureFn);
     handleFailureFn.addToRolePolicy(
       new iam.PolicyStatement({
         // DescribeInstancesは孤児インスタンスをタグ(sattori:jobId)から探すため
@@ -780,53 +668,6 @@ export class SattoriStack extends Stack {
         resources: ["*"],
       }),
     );
-    // 失敗時にGPU vCPU容量リースを返却する(`releaseGpuSlot()`)。
-    gpuSlotsTable.grantReadWriteData(handleFailureFn);
-    gpuSlotsTable.grant(handleFailureFn, "dynamodb:TransactWriteItems");
-
-    // AcquireGpuSlot: GPUジョブの判定・待機列のタイムアウト確定に`JobsTable`を、
-    // 枠の会計に`GpuSlotsTable`を使う。非GPUジョブはどちらにも触れない。
-    jobsTable.grantReadWriteData(acquireGpuSlotFn);
-    gpuSlotsTable.grantReadWriteData(acquireGpuSlotFn);
-    settingsTable.grantReadData(acquireGpuSlotFn);
-    gpuSlotsTable.grant(acquireGpuSlotFn, "dynamodb:TransactWriteItems");
-
-    // ReleaseGpuSlot: リースの返却のみ。JobsTableには一切触れない。
-    gpuSlotsTable.grantReadWriteData(releaseGpuSlotFn);
-    gpuSlotsTable.grant(releaseGpuSlotFn, "dynamodb:TransactWriteItems");
-
-    // GPU vCPU容量リース（Issue #270）の枠取りループ。`Launch`の**手前**の独立した
-    // ループであり、`Launch`のwaitForTaskToken契約には触れない
-    // （`docs/decisions/0018-home-worker-pull-assignment.md`が却下した「オファー待ちを
-    // Waitステートで表現する」案とは異なる場所に挟んでいる。区別は
-    // `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`参照）。非GPUジョブは
-    // `AcquireGpuSlot`Lambdaが即座に`acquired: true`を返し、DynamoDBへの追加書き込み
-    // 無くこの区間を通過する。
-    const acquireGpuSlotTask = new tasks.LambdaInvoke(this, "AcquireGpuSlot", {
-      lambdaFunction: acquireGpuSlotFn,
-      payload: sfn.TaskInput.fromObject({
-        jobId: sfn.JsonPath.stringAt("$.jobId"),
-        attempt: sfn.JsonPath.numberAt("$.attempt"),
-      }),
-      payloadResponseOnly: true,
-      resultPath: "$.slot",
-    });
-
-    const gpuQueueTimedOut = new sfn.Fail(this, "GpuQueueTimeout", {
-      error: "GpuQueueTimeout",
-      cause: "GPU録画の待ち時間の上限を超えました",
-    });
-
-    // 待機間隔はAcquireGpuSlot Lambdaがアダプティブに計算する
-    // (`nextPollIntervalSeconds()`、経過時間に応じて15秒→30秒→120秒と間伸びする)。
-    // 固定間隔にするとStep Functions Standard実行の履歴イベント上限(25,000件)に
-    // 120分待機×複数リトライで接近しうるため。
-    const waitForGpuSlot = new sfn.Wait(this, "WaitForGpuSlot", {
-      time: sfn.WaitTime.secondsPath("$.slot.waitSeconds"),
-    });
-
-    const gpuSlotAcquired = new sfn.Choice(this, "GpuSlotAcquired?");
-    waitForGpuSlot.next(acquireGpuSlotTask);
 
     const launchTask = new tasks.LambdaInvoke(this, "Launch", {
       lambdaFunction: launchFn,
@@ -897,11 +738,7 @@ export class SattoriStack extends Stack {
     const retryChoice = new sfn.Choice(this, "ShouldRetry?")
       .when(
         sfn.Condition.booleanEquals("$.handleFailureResult.shouldRetry", true),
-        // **`Launch`ではなく`AcquireGpuSlot`へ戻る**。`HandleFailure`は既にGPU
-        // vCPU容量リースを返却済みのため、`Launch`へ直接戻ると無リースで
-        // `CreateFleet`を試みてしまう(非GPUジョブは`AcquireGpuSlot`を素通りする
-        // だけなので実質的なコストはLambda 1回ぶん)。
-        incrementAttempt.next(acquireGpuSlotTask),
+        incrementAttempt.next(launchTask),
       )
       .otherwise(new sfn.Fail(this, "JobFailed"));
 
@@ -925,38 +762,10 @@ export class SattoriStack extends Stack {
       resultPath: "$.error",
     });
 
-    const jobSucceeded = new sfn.Succeed(this, "JobSucceeded");
-
-    // Launch成功後にGPU vCPU容量リースを返却する（Issue #270）。非GPUジョブに
-    // 対しても無条件に呼ぶ（`releaseGpuSlot()`はリースが存在しなくても冪等に
-    // 成功するため、ステートマシン定義を「GPUかどうか」で分岐させずに済む）。
-    // **失敗してもジョブを失敗にしない**——録画自体は既に成功しているため、
-    // 数回リトライしてもなお失敗する場合は`Succeed`へ倒す。取りこぼしたリースは
-    // リコンサイラ（`handlers/sweepOrphanInstances.ts`）が最終的に回収する。
-    const releaseGpuSlotTask = new tasks.LambdaInvoke(this, "ReleaseGpuSlot", {
-      lambdaFunction: releaseGpuSlotFn,
-      payload: sfn.TaskInput.fromObject({ jobId: sfn.JsonPath.stringAt("$.jobId") }),
-      resultPath: sfn.JsonPath.DISCARD,
-    });
-    releaseGpuSlotTask.addRetry({
-      errors: ["States.ALL"],
-      maxAttempts: 3,
-      interval: Duration.seconds(5),
-      backoffRate: 2,
-    });
-    releaseGpuSlotTask.addCatch(jobSucceeded, { resultPath: "$.releaseGpuSlotError" });
-    releaseGpuSlotTask.next(jobSucceeded);
-
-    launchTask.next(releaseGpuSlotTask);
-
-    gpuSlotAcquired
-      .when(sfn.Condition.booleanEquals("$.slot.acquired", true), launchTask)
-      .when(sfn.Condition.booleanEquals("$.slot.timedOut", true), gpuQueueTimedOut)
-      .otherwise(waitForGpuSlot);
-    acquireGpuSlotTask.next(gpuSlotAcquired);
+    launchTask.next(new sfn.Succeed(this, "JobSucceeded"));
 
     const stateMachine = new sfn.StateMachine(this, "RecordingStateMachine", {
-      definitionBody: sfn.DefinitionBody.fromChainable(acquireGpuSlotTask),
+      definitionBody: sfn.DefinitionBody.fromChainable(launchTask),
       stateMachineType: sfn.StateMachineType.STANDARD,
     });
 
@@ -989,21 +798,14 @@ export class SattoriStack extends Stack {
     const sweepOrphanInstancesFn = makeHandler(
       "SweepOrphanInstancesFn",
       "sweepOrphanInstances.ts",
-      // commonEnvは使わない(必要なのはジョブレコードの参照と実行ARNの組み立て、
-      // GPU vCPU容量リースの台帳のみ)。
-      {
-        JOBS_TABLE: jobsTable.tableName,
-        GPU_SLOTS_TABLE: gpuSlotsTable.tableName,
-      },
+      // commonEnvは使わない(必要なのはジョブレコードの参照と実行ARNの組み立てのみ)。
+      { JOBS_TABLE: jobsTable.tableName },
       // 生存インスタンス1台につきDescribeExecution+GetItemを直列に引くため、
       // 既定の30秒では孤児が多数溜まった場合に足りない可能性がある。走査対象は
-      // 通常0〜数台なので、広げてもコストはほぼ増えない。GPU vCPU容量リースの
-      // リコンサイラ（Issue #270）も同じLambdaに相乗りしている。
+      // 通常0〜数台なので、広げてもコストはほぼ増えない。
       { timeout: Duration.minutes(3) },
     );
-    // 読み取りに加え、陳腐化した待機列エントリの剥がし（`clearGpuQueueState`、
-    // Issue #270）でUpdateItemを行うため読み書き権限が要る。
-    jobsTable.grantReadWriteData(sweepOrphanInstancesFn);
+    jobsTable.grantReadData(sweepOrphanInstancesFn);
     // 実行の生死はジョブのstatusでは代用できない(`apps/api/src/stepFunctions.ts`)。
     stateMachine.grantExecution(sweepOrphanInstancesFn, "states:DescribeExecution");
     sweepOrphanInstancesFn.addEnvironment("STATE_MACHINE_ARN", stateMachine.stateMachineArn);
@@ -1013,9 +815,7 @@ export class SattoriStack extends Stack {
         resources: ["*"],
       }),
     );
-    // GPU vCPU容量リースの期限切れ回収・vCPUドリフト補正・孤児リース補完（Issue #270）。
-    gpuSlotsTable.grantReadWriteData(sweepOrphanInstancesFn);
-    gpuSlotsTable.grant(sweepOrphanInstancesFn, "dynamodb:TransactWriteItems");
+
     // --- 非終端ジョブレコードの定期掃除(Issue #132) --------------------------
     // 上のインスタンス起点の掃除と対をなす、**ジョブレコードの`status`を起点にした**
     // 掃除役。起動直後にLambdaが死ぬ・後始末ハンドラ自体が例外を握り潰す・緊急停止の
@@ -1029,13 +829,10 @@ export class SattoriStack extends Stack {
     const sweepStalledJobsFn = makeHandler(
       "SweepStalledJobsFn",
       "sweepStalledJobs.ts",
-      // GPU vCPU容量リースの返却・待機列の後始末（Issue #270）に`GpuSlotsTable`も使う。
-      { JOBS_TABLE: jobsTable.tableName, GPU_SLOTS_TABLE: gpuSlotsTable.tableName },
+      { JOBS_TABLE: jobsTable.tableName },
       { timeout: Duration.minutes(3) },
     );
     jobsTable.grantReadWriteData(sweepStalledJobsFn);
-    gpuSlotsTable.grantReadWriteData(sweepStalledJobsFn);
-    gpuSlotsTable.grant(sweepStalledJobsFn, "dynamodb:TransactWriteItems");
     stateMachine.grantExecution(sweepStalledJobsFn, "states:DescribeExecution");
     sweepStalledJobsFn.addEnvironment("STATE_MACHINE_ARN", stateMachine.stateMachineArn);
 
@@ -1143,9 +940,6 @@ export class SattoriStack extends Stack {
       }),
     );
     adminStopJobFn.addEnvironment("STATE_MACHINE_ARN", stateMachine.stateMachineArn);
-    // 緊急停止時にGPU vCPU容量リースを返却する（Issue #270）。
-    gpuSlotsTable.grantReadWriteData(adminStopJobFn);
-    gpuSlotsTable.grant(adminStopJobFn, "dynamodb:TransactWriteItems");
 
     // 再実行は元ジョブを新しいjobIdへ複製して起動する（同一jobIdでの再起動は
     // startPendingJobの冪等性前提とStep Functionsの実行名の一意性を壊すため。
@@ -1607,11 +1401,7 @@ function handler(event) {
     new CfnOutput(this, "WebCdnDomain", { value: webDistribution.distributionDomainName });
     new CfnOutput(this, "MediaCdnDomain", { value: mediaDistribution.distributionDomainName });
     new CfnOutput(this, "WorkerRepoUri", { value: workerRepo.repositoryUri });
-    new CfnOutput(this, "WorkerGpuRepoUri", { value: workerGpuRepo.repositoryUri });
     new CfnOutput(this, "WorkerExperimentalRepoUri", { value: workerExperimentalRepo.repositoryUri });
-    new CfnOutput(this, "WorkerExperimentalGpuRepoUri", {
-      value: workerExperimentalGpuRepo.repositoryUri,
-    });
     // タイトル資産アップロード先(worker/README.md §8 参照)。
     new CfnOutput(this, "TitleAssetsBucketName", { value: titleAssetsBucket.bucketName });
     // 自宅ワーカー(Issue #49)の設定に必要な値。`home-worker/README.md`参照。

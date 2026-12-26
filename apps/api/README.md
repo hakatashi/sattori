@@ -60,52 +60,30 @@ API契約自体は `packages/shared/README.md` を参照。**ここには「今�
    Step Functions の実行を開始する（`attempt: INITIAL_ATTEMPT`、`retryPolicy.ts`）。
    条件不成立（既に起動済み）なら `JobAlreadyStartedError` を捕まえて現在の状態を
    冪等に返すだけで、Step Functionsは再起動しない。
-2. **`sfn/acquireGpuSlot.ts`**（GPU vCPU容量リース、Issue #270）が最初に呼ばれる。
-   次に試すEC2の段（`nextEc2Step(job)`、自宅の段は飛ばす。§4）がGPUのジョブだけ`GpuSlotsTable`でvCPU容量を会計し、
-   空きが無ければ`WaitForGpuSlot`（アダプティブな間隔）を挟んで自分自身へ戻る
-   ループを回す。投入順（FIFO）は`JobsTable`のsparse GSI`GpuQueueIndex`
-   （PK=`gpuQueueState`, SK=`gpuQueuedAt`）で守り、列の先頭でなければ枠取りを
-   試みない（`apps/api/src/gpuQueue.ts`）。心拍（`gpuQueueHeartbeatAt`）が陳腐化
-   した待機者は先頭判定から除外する（head-of-line blocking対策）。非GPUジョブは
-   `GpuSlotsTable`にも`gpuQueue*`属性にも一切触れず即座に通過する。詳細・設計根拠は
-   [`0056`](../../docs/decisions/0056-gpu-vcpu-lease-and-queue.md)。
-   GPUの段がCPUの段より後ろにある計画では、`Launch`がCPUの段を使い切ってGPUの段に着いた時点でリースが無く
-   例外を投げ、`HandleFailure`の通常のリトライでここへ戻って待ち行列に入る
-   （[`0073`](../../docs/decisions/0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)）。
-   GPUの段より後ろにGPU以外の段を持つジョブ（`skippableGpuStepIds()`）は、30分以上待ったらGPUの段を使い切ったものとして
-   `capacityExhaustedTargets`へ記録して待機列を抜け、`Launch`へ進む。クォータ超過などが3回目以降まで続いた
-   `HandleFailure`も同様（[`0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
-3. `sfn/launch.ts`（`waitForTaskToken`パターン、タスクタイムアウト150分・ハートビート
+2. `sfn/launch.ts`（`waitForTaskToken`パターン、タスクタイムアウト150分・ハートビート
    タイムアウト15分）がワーカーを1台**割り当て**る。割り当て先はタイトルごとの録画の段（§4）を
    先頭から試して決め、段ごとにその段の速度を`options.recordingSpeed`へ書いてから（`setRecordingStep()`）
    ワーカーの環境変数を作る。自宅ワーカーの段（§3）ならオファー、EC2の段なら
    `launchRecordingInstance()`（`ec2.ts`）でSpotインスタンスを1台起動し、ジョブを
    `launching` に更新する（自宅ワーカーの場合は**claimと同じ条件付き更新の中で
    デーモンが**`launching`にする。理由は
-   [`0034`](../../docs/decisions/0034-launch-handlefailure-timing.md)）。GPUジョブは
-   直前に確保したリースのvCPU量で候補インスタンスタイプを絞り
-   （`getCandidateInstanceTypes(step, { maxVcpu })`）、実際に確保できたタイプに
-   合わせてリースを縮小する。**このハンドラの戻り値はStep Functionsの実行結果に
+   [`0034`](../../docs/decisions/0034-launch-handlefailure-timing.md)）。**このハンドラの戻り値はStep Functionsの実行結果に
    影響しない** — 成功/失敗の確定はワーカー自身が`taskToken`経由で
-   `SendTaskSuccess`/`SendTaskFailure`を呼ぶことで行う。成功時は
-   **`sfn/releaseGpuSlot.ts`**がGPU vCPU容量リースを返却してから完了する。
-4. Spot中断・タイムアウト等で失敗すると、3分の待機（インフラ側の`WaitBeforeCheck`。
+   `SendTaskSuccess`/`SendTaskFailure`を呼ぶことで行う。
+3. Spot中断・タイムアウト等で失敗すると、3分の待機（インフラ側の`WaitBeforeCheck`。
    理由は`0034`）を挟んで `sfn/handleFailure.ts` が呼ばれる。ジョブが待機中に
    `done` へ遷移していれば何もしない。未完了なら孤児化した可能性のあるインスタンスを
    `terminateInstance()` し（対象は§5参照）、自宅ワーカーへの割り当て・オファーを
-   `releaseHomeWorkerAssignment()`（`homeWorker.ts`）で、GPU vCPU容量リースを
-   `releaseGpuSlot()`（`gpuSlots.ts`）で解除したうえで、`retryPolicy.ts` の
-   `MAX_ATTEMPTS`（**10回**）未満なら`shouldRetry: true`を返してリトライ
-   （**`Launch`ではなく`AcquireGpuSlot`へ戻る**——リースを既に返却済みのため）、
+   `releaseHomeWorkerAssignment()`（`homeWorker.ts`）で解除したうえで、`retryPolicy.ts` の
+   `MAX_ATTEMPTS`（**10回**）未満なら`shouldRetry: true`を返してリトライ（`Launch`へ戻る）、
    上限に達していればジョブを `failed` に確定する
    （ワーカー自身が既に`failed`を書き込んでいれば上書きしない）。
-5. `handleFailure.ts` 自体がAWS APIの一時的な障害で例外を投げても、ジョブが
+4. `handleFailure.ts` 自体がAWS APIの一時的な障害で例外を投げても、ジョブが
    非終端状態のまま固まらないよう、インフラ側でリトライ＋最終的な`Fail`遷移が
    用意されている（`infra/README.md`参照）。ただしこの経路はジョブレコード自体を
    直接更新しないため、それでも取りこぼした場合は
    [`0031`](../../docs/decisions/0031-stalled-job-sweep-by-status.md)の定期掃除役が
-   拾う（Issue #132）。GPU vCPU容量リースの取りこぼしは
-   `handlers/sweepOrphanInstances.ts`のリコンサイラ（§5）が回収する。
+   拾う（Issue #132）。
 
 ## 3. 自宅ワーカーへのジョブ割り当て（`homeWorker.ts` / `workerRouting.ts`, Issue #49）
 
@@ -146,18 +124,19 @@ API契約自体は `packages/shared/README.md` を参照。**ここには「今�
 ## 4. 録画の段とEC2 Fleetの起動（`recordingPlan.ts` / `ec2.ts`, Issue #29・#315・#317）
 
 **どこで・どの速度で録るかは、タイトルごとの録画の段の配列（`packages/shared/src/recordingPlan.ts`の
-`RECORDING_PLANS`）が決める**。各段は自宅ワーカーか、EC2（GPU/CPU・リージョン・候補インスタンスタイプ・速度）。
+`RECORDING_PLANS`）が決める**。各段は自宅ワーカーか、EC2（リージョン・候補インスタンスタイプ・速度）。
 `Launch`は先頭から試し、Spot在庫の枯渇なら段を`capacityExhaustedTargets`へ記録して同じ呼び出しの中で次の段へ
 進む。全段を使い切ったら`capacity_exhausted`で失敗させる。**フォールバックを変えるときは配列だけを書き換え、
 ここに段やタイトルの分岐を書かないこと**（[`0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
 段は`captureMode`も持ち、`Launch`が`options.captureMode`へ書く。`frameSync`の段ではワーカーへ
 `CAPTURE_MODE=frame_sync`を渡し`FPS_LIMIT_TARGET_HZ`は付けない（`workerEnv.ts`）。`maxEstimatedDurationSeconds`
 を超える推定尺のジョブは、その段を`capacityExhaustedTargets`へ記録して飛ばす。
-検証用の管理設定（`skipGpuSteps`）は段の除外として読む（`recordingSteps.ts`）。
+GPUの段は廃止した（[`0098`](../../docs/decisions/0098-remove-gpu-steps.md)）。過去のGPU実験ジョブを再実行しても起動せず、
+`capacity_exhausted`で失敗する。
 
 EC2の段は`launchTierFor()`がLaunch Template・サブネット・ワーカーイメージへ解決し、サブネット（=AZ）×
-候補インスタンスタイプの全組み合わせを`CreateFleet`へ渡して`price-capacity-optimized`で配置する。GPUの段は
-GPU用のLaunch Template・別ECRイメージを使う。**候補タイプの一覧・GPU系の別系統・コスト推定用の記録は
+候補インスタンスタイプの全組み合わせを`CreateFleet`へ渡して`price-capacity-optimized`で配置する。
+**候補タイプの一覧・コスト推定用の記録は
 [`docs/ec2-launch.md`](docs/ec2-launch.md) §1**。
 
 > **候補を足す・変える前に
@@ -168,8 +147,7 @@ GPU用のLaunch Template・別ECRイメージを使う。**候補タイプの一
 
 ジョブのどの状態遷移とも紐づかないまま課金され続けるEC2インスタンスを、起動直後の記録・
 後始末でのタグ検索・10分間隔の定期掃除の3段構えで拾う。定期掃除の**走査の起点はジョブ
-レコードではなくAWS上に実在するインスタンス**で、同じLambdaにGPU vCPU容量リースの
-リコンサイラが相乗りしている。判定条件と猶予は
+レコードではなくAWS上に実在するインスタンス**である。判定条件と猶予は
 [`docs/orphan-sweep.md`](docs/orphan-sweep.md)。
 
 > **判定を緩める・走査の起点を変える前に
@@ -182,9 +160,8 @@ GPU用のLaunch Template・別ECRイメージを使う。**候補タイプの一
 一元的に組み立て、**EC2（UserDataの`docker run -e`）と自宅ワーカー（オファーに添えて
 `JobRecord.homeWorkerEnv` に書き、デーモンがそのまま`docker run`へ渡す）で共有する**。
 
-倍速録画（`FPS_LIMIT_TARGET_HZ`・`GPU_WORKER`）のような環境差分も、ワーカーの`if`
+録画方式（`CAPTURE_MODE`）のような環境差分も、ワーカーの`if`
 ではなく起動側がこの関数の出力に足すかどうかで表現する（理由は
-[`docs/decisions/0058`](../../docs/decisions/0058-speedup-recording-on-gpu-instances.md)・
 [`docs/decisions/0010`](../../docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
 
 th06ncの1080p録画オプション（Issue #241、`TH06NC_RESOLUTION=1080p`）は

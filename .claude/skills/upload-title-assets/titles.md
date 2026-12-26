@@ -15,14 +15,14 @@ WINEPREFIX の作成は同 §3 にある。
 
 - [1. th06（東方紅魔郷）](#1-th06東方紅魔郷)
 - [2. th06c（東方紅魔郷: Classic）](#2-th06c東方紅魔郷-classic)
-- [3. th06nc（東方紅魔郷: New Classic、GPU描画必須）](#3-th06nc東方紅魔郷-new-classicgpu描画必須)
+- [3. th06nc（東方紅魔郷: New Classic）](#3-th06nc東方紅魔郷-new-classic)
 - [4. th07（東方妖々夢）](#4-th07東方妖々夢)
 - [5. th08（東方永夜抄）](#5-th08東方永夜抄)
 - [6. th09（東方花映塚）](#6-th09東方花映塚)
 - [7. th10（東方風神録）](#7-th10東方風神録)
 - [8. th11（東方地霊殿）](#8-th11東方地霊殿)
 - [9. th12（東方星蓮船）](#9-th12東方星蓮船)
-- [10. th15（東方紺珠伝、GPU描画必須）](#10-th15東方紺珠伝gpu描画必須)
+- [10. th15（東方紺珠伝）](#10-th15東方紺珠伝)
 - [11. th20（東方錦上京）](#11-th20東方錦上京)
 - [12. th128（妖精大戦争）](#12-th128妖精大戦争)
 - [13. th13（東方神霊廟）](#13-th13東方神霊廟)
@@ -79,10 +79,9 @@ aws s3 cp /tmp/th06c-assets.tar.gz \
 > games/th06c/steam_api64.dll`）。忘れると本番でSteamクライアント常駐要求により
 > 即終了する。
 
-## 3. th06nc（東方紅魔郷: New Classic、GPU描画必須）
+## 3. th06nc（東方紅魔郷: New Classic）
 
-`worker/games/th06nc`が原本（Steam版、`worker/docs/titles/th06nc.md`参照）。th06cと同様の同梱物に加え、GPU描画・解像度切替
-専用の同梱物がある。
+`worker/games/th06nc`が原本（Steam版、`worker/docs/titles/th06nc.md`参照）。th06cと同様の同梱物に加え、解像度切替用の同梱物がある。
 
 1. **正規の`steam_api64.dll`をth06nc用Steamworks APIスタブで上書きすること**
    （`mods/th06nc_steam_stub/build/steam_api64.dll`。th06c用スタブとはAppIDのみ異なる
@@ -221,7 +220,7 @@ aws s3 cp /tmp/th12-assets.tar.gz \
   "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/th12/assets.tar.gz"
 ```
 
-## 10. th15（東方紺珠伝、GPU描画必須）
+## 10. th15（東方紺珠伝）
 
 `worker/games/th15`・`worker/prefixes/th15-wined3d-gl` が原本（`worker/docs/titles/th15.md`参照）。
 
@@ -230,8 +229,7 @@ aws s3 cp /tmp/th12-assets.tar.gz \
    無いと初回起動時の解像度選択ダイアログで止まり録画に失敗する（th20と同じ理由）。
 2. thprac は**同梱不要**（デシンク対策としての実機での必要性が確認されていない、
    旧touhou-recorder reports/82）。
-3. **th06ncと異なりDXVK関連ファイルは不要**。th15はwined3d（OpenGL）のままGPUを使う
-   （`worker/docs/titles/th15.md`「GPU描画は必須ではないが」節参照）ため、
+3. **th06ncと異なりDXVK関連ファイルは不要**。th15はwined3d（OpenGL）で描画するため、
    WINEPREFIXは標準の`th15-wined3d-gl`（32bit、th06/07/08等と同じ作り方）でよく、
    `setup_wineprefix.sh`の特殊な引数は不要。
 

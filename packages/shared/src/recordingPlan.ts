@@ -7,8 +7,7 @@ import type { RecordingSpeed } from "./recordingSpeed.js";
  * 録画の段（フォールバック順序、Issue #317、`docs/decisions/0066`）。
  *
  * ジョブはタイトルごとの段の配列（`RECORDING_PLANS`）を先頭から順に試し、ワーカーを1台
- * 割り当てられた段で録画する。**録画速度・インスタンスタイプ・リージョン・GPUの要否はすべて
- * 段が決める**。フォールバック先を足す・入れ替える・速度を変えるときはこの配列を書き換えるだけで
+ * 割り当てられた段で録画する。**録画方式・インスタンスタイプ・リージョンはすべて段が決める**。フォールバック先を足す・入れ替える・速度を変えるときはこの配列を書き換えるだけで
  * 済むようにしてあるので、起動側（`apps/api`）に段やタイトルごとの分岐を書かないこと。
  *
  * ## 段を進める契機
@@ -16,11 +15,10 @@ import type { RecordingSpeed } from "./recordingSpeed.js";
  * 使い切った段は`JobRecord.capacityExhaustedTargets`へ記録し、同じジョブでは二度と試さない
  * （`docs/decisions/0063`）。
  *
- * - EC2の段の全サブネット×全候補がSpot在庫の枯渇で失敗した（`handlers/sfn/launch.ts`）
- * - GPU vCPU枠を`GPU_QUEUE_STEP_SKIP_MINUTES`以上待った（`handlers/sfn/acquireGpuSlot.ts`）。
- *   GPUの段をまとめて記録する
- * - クォータ超過などが`GPU_QUOTA_STEP_SKIP_ATTEMPT`回目以降の試行でも続いた
- *   （`handlers/sfn/handleFailure.ts`）。同上
+ * - EC2の段の全サブネット×全候補がSpot在庫の枯渇で失敗した
+ * - リプレイの推定尺が段の`maxEstimatedDurationSeconds`を超えている
+ *
+ * どちらも`Launch`（`apps/api/src/handlers/sfn/launch.ts`）が書く。
  *
  * 自宅ワーカーの段はclaimされなくても記録しない（リトライのたびにもう一度オファーする）。
  * 全段を使い切ったジョブは`capacity_exhausted`で失敗する。
@@ -29,14 +27,14 @@ import type { RecordingSpeed } from "./recordingSpeed.js";
  *
  * - 段の`id`は配列の中で一意にする。デプロイの時点で走っているジョブの記録を読み違えないよう、
  *   既存の`id`の意味は変えないこと。
- * - GPUの段は配列のどこに置いてもよい（先頭でも最後でも動く、`docs/decisions/0073`）。GPU vCPU枠の
- *   リースは、次に試すEC2の段（自宅の段を除く）がGPUのとき`AcquireGpuSlot`が確保する。CPUの段を
- *   使い切ってからGPUの段へ来た場合は、`Launch`が`GpuLeaseRequired`で失敗してリトライ経由で
- *   `AcquireGpuSlot`へ戻す。
  * - `region`は一次リージョンだけ。それ以外のリージョンにはLaunch Template・AMI・出力バケットが無い
- *   （`apps/api/src/ec2.ts`）。かつてGPUの段だけeu-north-1へ逃がしていたが撤去した
- *   （`docs/decisions/0093`）。過去のジョブの記録には段の`id` `gpu:eu-north-1`が残っているので、
- *   この`id`を別の意味で使い回さないこと。
+ *   （`apps/api/src/ec2.ts`）。
+ *
+ * ## 撤去したGPUの段
+ *
+ * かつて全段の最後などにGPU（`g6f.2xlarge`、実時間の倍速・等倍）の段があったが廃止した
+ * （`docs/decisions/0098`）。過去のジョブの記録には段の`id` `gpu:eu-south-2`・`gpu:eu-north-1`が
+ * 残り、コスト推定（`cost.ts`）が読むので、`gpu:`で始まる`id`を別の意味で使い回さないこと。
  *
  * **インスタンスタイプ・録画速度の変更は必ず実機検証を経ること**（AGENTS.md §3）。
  * 2026-11-08時点の経路と費用は
@@ -75,7 +73,7 @@ export interface RecordingStepLimits {
   estimatedRealtimeFactor?: number;
 }
 
-/** 自宅ワーカーへのオファー（Issue #49）。GPUを持たない前提なのでCPU描画の段。 */
+/** 自宅ワーカーへのオファー（Issue #49）。 */
 export type HomeRecordingStep = {
   id: string;
   kind: "home";
@@ -86,7 +84,10 @@ export type HomeRecordingStep = {
 export type Ec2RecordingStep = {
   id: string;
   kind: "ec2";
-  /** GPU系（GPU用Launch Template・`worker-gpu`イメージ・GPU vCPUリース）か。 */
+  /**
+   * `gpu`は廃止した（`docs/decisions/0098`）。過去の実験ジョブの`experiment.step`に残っているので
+   * 読み取りのために型には残すが、起動はできない（`apps/api/src/ec2.ts`の`launchTierFor()`）。
+   */
   platform: "gpu" | "cpu";
   region: string;
   instanceTypes: readonly string[];
@@ -112,28 +113,6 @@ export const FRAME_SYNC_2XLARGE_INSTANCE_TYPES = [
 export const FRAME_SYNC_4XLARGE_INSTANCE_TYPES = [
   "c7i.4xlarge", // 16vCPU/32GiB。docs/reports/2026-11-22-th12-th15-frame-sync-ec2-verification.md で実測
 ] as const;
-
-/**
- * GPUの段の候補（`docs/decisions/0046`）。**`g6f.2xlarge`（NVIDIA L4の1/4スライス、8vCPU）のみ**。
- * 倍速録画は8vCPUでしか検証されておらず、4vCPUの`g6f.xlarge`ではゲーム本体とキャプチャ・
- * エンコードがCPUを奪い合い2倍速を維持できない（touhou-recorder reports/85、Issue #288）。
- */
-export const GPU_INSTANCE_TYPES = [
-  "g6f.2xlarge", // reports/81・89実測
-] as const;
-
-/** GPUの段（`g6f.2xlarge`、実時間）。 */
-function gpuStep(speed: RecordingSpeed): Ec2RecordingStep {
-  return {
-    id: `gpu:${PRIMARY_RECORDING_REGION}`,
-    kind: "ec2",
-    platform: "gpu",
-    region: PRIMARY_RECORDING_REGION,
-    instanceTypes: GPU_INSTANCE_TYPES,
-    captureMode: "realtime",
-    speed,
-  };
-}
 
 /** 自宅ワーカーへのオファー（フレーム同期）。 */
 function homeFrameSyncStep(limits: RecordingStepLimits = {}): HomeRecordingStep {
@@ -192,25 +171,22 @@ const TH15_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.7 };
 const TH20_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.5 };
 
 /**
- * 640x480のタイトルと th06nc（720p）の計画: 自宅 → `.2xlarge`帯 → `c7i.4xlarge`（どちらもフレーム同期）→ GPU（実時間、
- * 最後の段）。`.2xlarge`帯のほうが実測の推定コストが安いので先（th12・th06〜th13・th06ncで確認）。`gpuSpeed`を省くと
- * GPUの段を持たない（th13: GPUでの倍速が未検証、Issue #374。th06nc: ver 1.0.8のGPU描画が未検証）。
+ * 640x480のタイトルと th06nc（720p）の計画: 自宅 → `.2xlarge`帯 → `c7i.4xlarge`（すべてフレーム同期）。
+ * `.2xlarge`帯のほうが実測の推定コストが安いので先（th12・th06〜th13・th06ncで確認）。
  */
-function frameSyncLowResPlan(factors: FrameSyncFactors, gpuSpeed?: RecordingSpeed): RecordingStep[] {
+function frameSyncLowResPlan(factors: FrameSyncFactors): RecordingStep[] {
   return [
     homeFrameSyncStep({ estimatedRealtimeFactor: factors.home }),
     frameSyncCpuStep("2xl", { estimatedRealtimeFactor: factors.twoXl }),
     frameSyncCpuStep("4xl", { estimatedRealtimeFactor: factors.fourXl }),
-    ...(gpuSpeed === undefined ? [] : [gpuStep(gpuSpeed)]),
   ];
 }
 
 /**
- * 1280x960のタイトル（th14・th15・th16・th20）の計画: 自宅 → `c7i.4xlarge` → `.2xlarge`帯（推定尺が長いと飛ばす。いずれもフレーム
- * 同期）→ GPU（実時間1倍速、最後の段）。CPU負荷が高く、`.4xlarge`のほうが速度が単価の比より速いので`.4xlarge`が先。
- * `gpu: false`ならGPUの段を持たない（th14・th16: GPUでの録画が未検証、Issue #80・#83）。
+ * 1280x960のタイトル（th14・th15・th16・th20）の計画: 自宅 → `c7i.4xlarge` → `.2xlarge`帯（推定尺が長いと飛ばす。すべて
+ * フレーム同期）。CPU負荷が高く、`.4xlarge`のほうが速度が単価の比より速いので`.4xlarge`が先。
  */
-function frameSync1280Plan(factors: FrameSyncFactors, options: { gpu: boolean } = { gpu: true }): RecordingStep[] {
+function frameSync1280Plan(factors: FrameSyncFactors): RecordingStep[] {
   return [
     homeFrameSyncStep({ estimatedRealtimeFactor: factors.home }),
     frameSyncCpuStep("4xl", { estimatedRealtimeFactor: factors.fourXl }),
@@ -218,38 +194,32 @@ function frameSync1280Plan(factors: FrameSyncFactors, options: { gpu: boolean } 
       maxEstimatedDurationSeconds: FRAME_SYNC_1280X960_2XL_MAX_ESTIMATED_SECONDS,
       estimatedRealtimeFactor: factors.twoXl,
     }),
-    ...(options.gpu ? [gpuStep(1)] : []),
   ];
 }
 
 /**
  * タイトルごとの段（先頭から順に試す）。録画非対応タイトルは持たない（`recordingPlanFor()`）。
  *
- * - th06・th06c・th07・th08・th09・th10・th11・th12・th128・th13（640x480、Issue #390、`docs/decisions/0078`）:
- *   自宅→`.2xlarge`帯→`c7i.4xlarge`（どちらもフレーム同期）→GPU（実時間、最後の段。th07は3倍速、th13は無し、
- *   他は2倍速）。フレーム同期の段は速度が落ちるだけで品質は変わらない。
- * - th06nc（720p、D3D11描画。MODがBC7テクスチャを展開するCPU描画）: 640x480と同じ形（`.2xlarge`帯が先）。GPUの段は
- *   持たない: ver 1.0.8（2026-12-18）のゲームデータはGPUインスタンスの枯渇でGPU描画を実機検証できていない
- *   （`docs/reports/2026-12-18-th06nc-v1.0.8-update-verification.md`）。かつての実時間のCPU1/2倍速・`g6.2xlarge`の段は
- *   廃止した（#391）（`docs/decisions/0081`）。
- * - th15・th20（1280x960）: CPU負荷が高いので`.4xlarge`帯が先。GPUの段は実時間の1倍速。th20の実時間CPU低速録画は
- *   置き換えた（`docs/decisions/0081`）。
- * - th14・th16（1280x960）: th15・th20と同じ形だがGPUの段は持たない（GPUインスタンスでの録画が未検証、Issue #80・#83）。
+ * - 640x480のタイトルと th06nc（720p、MODがBC7テクスチャを展開するCPU描画）: 自宅→`.2xlarge`帯→`c7i.4xlarge`
+ *   （`docs/decisions/0078`・`0080`・`0081`）。
+ * - th14・th15・th16・th20（1280x960）: CPU負荷が高いので`.4xlarge`帯が先（`docs/decisions/0078`・`0081`・`0085`・`0091`）。
+ *
+ * すべてフレーム同期で、段によって変わるのは速度だけ（品質は同じ）。
  */
 export const RECORDING_PLANS: Readonly<Partial<Record<GameId, readonly RecordingStep[]>>> = {
-  th06: frameSyncLowResPlan(TH06_FACTORS, 2),
-  th06c: frameSyncLowResPlan(TH06C_FACTORS, 2),
-  th07: frameSyncLowResPlan(TH07_FACTORS, 3),
-  th08: frameSyncLowResPlan(TH08_FACTORS, 2),
-  th09: frameSyncLowResPlan(TH09_FACTORS, 2),
-  th10: frameSyncLowResPlan(TH10_FACTORS, 2),
-  th11: frameSyncLowResPlan(TH11_FACTORS, 2),
-  th12: frameSyncLowResPlan(TH12_FACTORS, 2),
-  th128: frameSyncLowResPlan(TH128_FACTORS, 2),
+  th06: frameSyncLowResPlan(TH06_FACTORS),
+  th06c: frameSyncLowResPlan(TH06C_FACTORS),
+  th07: frameSyncLowResPlan(TH07_FACTORS),
+  th08: frameSyncLowResPlan(TH08_FACTORS),
+  th09: frameSyncLowResPlan(TH09_FACTORS),
+  th10: frameSyncLowResPlan(TH10_FACTORS),
+  th11: frameSyncLowResPlan(TH11_FACTORS),
+  th12: frameSyncLowResPlan(TH12_FACTORS),
+  th128: frameSyncLowResPlan(TH128_FACTORS),
   th13: frameSyncLowResPlan(TH13_FACTORS),
-  th14: frameSync1280Plan(TH14_FACTORS, { gpu: false }),
+  th14: frameSync1280Plan(TH14_FACTORS),
   th15: frameSync1280Plan(TH15_FACTORS),
-  th16: frameSync1280Plan(TH16_FACTORS, { gpu: false }),
+  th16: frameSync1280Plan(TH16_FACTORS),
   th20: frameSync1280Plan(TH20_FACTORS),
   th06nc: frameSyncLowResPlan(TH06NC_FACTORS),
 };
@@ -271,18 +241,10 @@ export function recordingPlanOf(job: {
   return job.experiment ? [job.experiment.step] : recordingPlanFor(job.game);
 }
 
-/** GPU系の段か（自宅ワーカーは常にCPU）。 */
-export function isGpuStep(step: RecordingStep): boolean {
-  return step.kind === "ec2" && step.platform === "gpu";
-}
-
 /** その段で録るときの録画速度。 */
 export function recordingSpeedForStep(step: RecordingStep): RecordingSpeed {
   return step.speed;
 }
-
-/** 段をこのジョブで試さないか（管理設定による検証用の除外、`apps/api/src/recordingSteps.ts`）。 */
-export type RecordingStepFilter = (step: RecordingStep) => boolean;
 
 /** ジョブ・リトライが参照する段の状態。 */
 export interface RecordingStepState {
@@ -290,11 +252,6 @@ export interface RecordingStepState {
   /** 実験ジョブの指定。あれば段はこの1段だけ（`recordingPlanOf()`）。 */
   experiment?: { step: RecordingStep };
   capacityExhaustedTargets?: string[];
-  /**
-   * 段の導入前に速度を落としたジョブの記録（`JobRecord.requestedRecordingSpeed`、0060・0064）。
-   * これがあるジョブはGPUの段を使い切ったものとして扱う（デプロイを跨いで走っているジョブがGPUへ戻らないように）。
-   */
-  requestedRecordingSpeed?: unknown;
   /** リプレイの推定尺（秒）。`maxEstimatedDurationSeconds`を持つ段の判定に使う。 */
   estimatedDurationSeconds?: number | null;
 }
@@ -317,65 +274,22 @@ export function durationSkippedStepIds(job: RecordingStepState): string[] {
     .map((step) => step.id);
 }
 
-/** まだ試せる段（使い切った段・`excluded`が真の段・推定尺が上限を超える段を除く）。 */
-export function remainingRecordingSteps(
-  job: RecordingStepState,
-  excluded: RecordingStepFilter = () => false,
-): RecordingStep[] {
+/** まだ試せる段（使い切った段・推定尺が上限を超える段を除く）。 */
+export function remainingRecordingSteps(job: RecordingStepState): RecordingStep[] {
   const exhausted = job.capacityExhaustedTargets ?? [];
-  const legacyFellBack = job.requestedRecordingSpeed !== undefined;
   return recordingPlanOf(job).filter(
-    (step) =>
-      !exhausted.includes(step.id) &&
-      !excluded(step) &&
-      !(legacyFellBack && isGpuStep(step)) &&
-      !exceedsMaxDuration(step, job),
+    (step) => !exhausted.includes(step.id) && !exceedsMaxDuration(step, job),
   );
 }
 
 /** 次に試す段。全段を使い切っていれば null。 */
-export function currentRecordingStep(
-  job: RecordingStepState,
-  excluded?: RecordingStepFilter,
-): RecordingStep | null {
-  return remainingRecordingSteps(job, excluded)[0] ?? null;
-}
-
-/**
- * 次に試すEC2の段（自宅ワーカーの段は飛ばして数える）。自宅の段はclaimされなくても使い切りに
- * ならず先頭に残り続けるため、`currentRecordingStep()`ではGPU vCPUリースの要否を判定できない
- * （`docs/decisions/0073`）。EC2の段が残っていなければ null。
- */
-export function nextEc2Step(
-  job: RecordingStepState,
-  excluded?: RecordingStepFilter,
-): Ec2RecordingStep | null {
-  const step = remainingRecordingSteps(job, excluded).find((candidate) => candidate.kind === "ec2");
-  return step?.kind === "ec2" ? step : null;
-}
-
-/**
- * GPUの段を飛ばせるなら、飛ばす段の`id`を返す（GPU枠の長時間待ち・クォータ超過、Issue #289・#316）。
- * 次に試すEC2の段がGPUで、**最初のGPUの段より後ろ**にGPU以外の段が残っているときだけ。飛ばせなければ
- * 空配列（後ろにGPU以外の段が無い——GPUの段が最後の計画や、後ろの段を使い切ったジョブは、待つか
- * 失敗するしかない。前にある自宅の段は飛ばしても戻るだけで意味が無いので数えない）。
- */
-export function skippableGpuStepIds(job: RecordingStepState, excluded?: RecordingStepFilter): string[] {
-  const remaining = remainingRecordingSteps(job, excluded);
-  const firstEc2 = remaining.find((step) => step.kind === "ec2");
-  if (!firstEc2 || !isGpuStep(firstEc2)) {
-    return [];
-  }
-  const afterFirstGpu = remaining.slice(remaining.indexOf(firstEc2));
-  if (!afterFirstGpu.some((step) => !isGpuStep(step))) {
-    return [];
-  }
-  return remaining.filter(isGpuStep).map((step) => step.id);
+export function currentRecordingStep(job: RecordingStepState): RecordingStep | null {
+  return remainingRecordingSteps(job)[0] ?? null;
 }
 
 /**
  * ジョブ作成時（`POST /magic-links`）に`options.recordingSpeed`へ入れる速度。最初の段の速度で、
- * 実際に割り当てた段の速度は`Launch`が書き直す。GPU待ち行列のETA・ジョブページの推定に使う。
+ * 実際に割り当てた段の速度は`Launch`が書き直す。ジョブページの推定に使う。
  */
 export function initialRecordingSpeed(job: {
   game: GameId;
@@ -402,17 +316,3 @@ export function initialCaptureMode(job: {
 export const HOME_WORKER_GAME_IDS: readonly GameId[] = SUPPORTED_GAME_IDS.filter((game) =>
   recordingPlanFor(game).some((step) => step.kind === "home"),
 );
-
-/**
- * GPU枠をこの分数以上待ったジョブは、GPU以外の段が残っていればGPUの段を飛ばす（Issue #289・#316）。
- * 待ち行列のタイムアウト（`GPU_QUEUE_MAX_WAIT_MINUTES`、120分）より十分短くする——30分待って
- * なお枠が空かないなら、CPUの段（フレーム同期）ですぐ録り始めたほうが早く仕上がる見込みが高い。
- */
-export const GPU_QUEUE_STEP_SKIP_MINUTES = 30;
-
-/**
- * GPUの段の起動がクォータ超過（`VcpuLimitExceeded`等）などで失敗したとき、それがこの回数目以降の
- * 試行ならGPUの段を飛ばす（Issue #289・#316）。1試行あたり`WaitBeforeCheck`の3分を挟むため、
- * 3なら最初の起動から約6〜9分で見切る。Spot在庫の枯渇は待たずに段を進めるので、この定数は使わない。
- */
-export const GPU_QUOTA_STEP_SKIP_ATTEMPT = 3;

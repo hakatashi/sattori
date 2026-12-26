@@ -71,14 +71,11 @@ UIから消し、`POST /magic-links`も古いフロントエンドのキャッ�
 
 ## 3. 録画速度は選ばせない。完了の目安だけを出す（Issue #288・#317）
 
-録画速度（倍速録画、[`0058`](../../../docs/decisions/0058-speedup-recording-on-gpu-instances.md)）は、
-タイトルごとの録画の段（`packages/shared/src/recordingPlan.ts`）が決める。ユーザーは選ばない
-（[`0066`](../../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。かつては4択のラジオボタンと
-「おすすめより速い」警告があったが、GPUが枯渇すると選んだ速度が実現しなかった（Issue #317）。
+録画速度は、タイトルごとの録画の段（`packages/shared/src/recordingPlan.ts`）が決める。ユーザーは選ばない
+（[`0066`](../../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。かつては4択のラジオボタンが
+あったが、インスタンスが枯渇すると選んだ速度が実現しなかった（Issue #317）。
 
 - 送信ボタンの直上に「録画完了までの目安: 約N分」を1行だけ出す。最初の段で録れたときの値
-  （`estimateRecordingCompletionSeconds()`。th15のExtraのような難易度ごとの速度も反映する）。待ち行列の
-  待ち時間と、混雑で後の段（等倍・低速）へ進んだときの延びは含まないので、「混雑時はさらにかかる」と添える。
+  （`estimateRecordingCompletionSeconds()`）。混雑で後の段へ進んだときの延びは含まないので、「混雑時はさらにかかる」と添える。
 - リプレイの尺（`estimatedDurationSeconds`）が分からなければ出さない。
-- ジョブページは最終的に割り当てた段の速度だけを出し、フォールバックしたことは伝えない
-  （`JobProgress.tsx`）。
+- ジョブページでは、フォールバックしたことを伝えない（`JobProgress.tsx`）。

@@ -5,6 +5,7 @@ Issue #472（[`decisions/0093`](../decisions/0093-remove-gpu-fallback-region.md)
 
 > **2026-12-24に実施済み**。§5の確認まで済み、eu-north-1に残っているのはアカウント既定のVPCだけ
 > （`CDKToolkit`とステージング用バケットも削除した）。以下は記録として残す。
+> 文中のeu-south-2のGPUの段も、その後廃止した（[`0098`](../decisions/0098-remove-gpu-steps.md)）。
 
 **順序は「本体のデプロイ → フォールバックスタックの削除」**。デプロイ前の本体は、フォールバック側のバケット・
 Launch Template・ECRリポジトリを固定名で参照している（配信オリジン・複製先・起動先）。先に消すと、GPUジョブの
