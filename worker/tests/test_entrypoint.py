@@ -45,7 +45,6 @@ class FakeS3:
 def entrypoint(monkeypatch, tmp_path):
     for key, value in REQUIRED_ENV.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.delenv("FPS_LIMIT_TARGET_HZ", raising=False)
     monkeypatch.delenv("JOBS_TABLE", raising=False)
     sys.modules.pop("entrypoint", None)
     module = importlib.import_module("entrypoint")
@@ -88,15 +87,14 @@ def status_kwargs(module, status):
 # --- 配信版と生データの配信(Issue #494) --------------------------------------
 
 
-@pytest.mark.parametrize("time_scale", [1.0, 0.5])
-def test_serves_the_raw_recording_as_is(entrypoint, monkeypatch, time_scale):
-    """録画の内容(解像度・倍速)によらず、生データをそのまま「変換前の動画」にする。"""
+def test_serves_the_raw_recording_as_is(entrypoint, monkeypatch):
+    """生データをそのまま「変換前の動画」にする。"""
     converted = []
     monkeypatch.setattr(entrypoint, "convert_for_delivery", lambda *a, **k: converted.append(k))
     s3 = FakeS3()
 
     # 変換から再開した場合(生データは既にS3に在る)。
-    entrypoint.convert_and_upload(s3, time_scale, {"startSec": 3.0, "endSec": 90.0})
+    entrypoint.convert_and_upload(s3, {"startSec": 3.0, "endSec": 90.0})
 
     assert len(converted) == 1
     assert (converted[0]["cut_start"], converted[0]["cut_end"]) == (3.0, 90.0)
@@ -161,8 +159,8 @@ def test_converts_while_the_raw_video_is_still_uploading(entrypoint, monkeypatch
 
     monkeypatch.setattr(entrypoint, "update_status", update_status)
 
-    raw_upload = entrypoint.start_raw_video_upload(s3, 0.5, {"startSec": 3.25, "endSec": None})
-    entrypoint.convert_and_upload(s3, 0.5, {"startSec": 3.25, "endSec": None}, raw_upload)
+    raw_upload = entrypoint.start_raw_video_upload(s3, {"startSec": 3.25, "endSec": None})
+    entrypoint.convert_and_upload(s3, {"startSec": 3.25, "endSec": None}, raw_upload)
 
     assert raw_at_convert == [[]]
     # 転送済みの4バイトを除いた生データの残り6バイト + 配信版10バイト。
@@ -171,7 +169,7 @@ def test_converts_while_the_raw_video_is_still_uploading(entrypoint, monkeypatch
     assert reported == sorted(reported)
     assert s3.finished[:2] == [entrypoint.OUTPUT_KEY, entrypoint.OUTPUT_KEY_DELIVERY]
     assert s3.uploads[0]["extra"]["Metadata"] == {
-        entrypoint.TIME_SCALE_METADATA_KEY: "0.5", entrypoint.CUT_START_METADATA_KEY: "3.250000",
+        entrypoint.CUT_START_METADATA_KEY: "3.250000",
     }
     assert entrypoint._recorded_raw == [(entrypoint.JOB_ID, entrypoint.OUTPUT_KEY, 10)]
 
@@ -185,10 +183,10 @@ def test_waits_for_the_raw_video_before_reporting_a_failed_conversion(entrypoint
         raise RuntimeError("ffmpeg failed")
 
     monkeypatch.setattr(entrypoint, "convert_for_delivery", fail)
-    raw_upload = entrypoint.start_raw_video_upload(s3, 1.0, entrypoint.NO_CUT)
+    raw_upload = entrypoint.start_raw_video_upload(s3, entrypoint.NO_CUT)
 
     with pytest.raises(RuntimeError, match="ffmpeg failed"):
-        entrypoint.convert_and_upload(s3, 1.0, entrypoint.NO_CUT, raw_upload)
+        entrypoint.convert_and_upload(s3, entrypoint.NO_CUT, raw_upload)
 
     assert s3.finished == [entrypoint.OUTPUT_KEY]
 
@@ -197,10 +195,10 @@ def test_does_not_finish_the_job_when_the_raw_video_fails_to_upload(entrypoint):
     """生データも配信物なので、揃わないまま done にしない。"""
     s3 = GatedS3(error=RuntimeError("connection lost"))
     s3.gate.set()
-    raw_upload = entrypoint.start_raw_video_upload(s3, 1.0, entrypoint.NO_CUT)
+    raw_upload = entrypoint.start_raw_video_upload(s3, entrypoint.NO_CUT)
 
     with pytest.raises(RuntimeError, match="connection lost"):
-        entrypoint.convert_and_upload(s3, 1.0, entrypoint.NO_CUT, raw_upload)
+        entrypoint.convert_and_upload(s3, entrypoint.NO_CUT, raw_upload)
 
     assert "done" not in [args[1] for args, _ in entrypoint._recorded_status]
     # S3に無いファイルを outputPath が指さない。
@@ -213,7 +211,7 @@ def test_a_failure_to_record_the_raw_path_does_not_fail_the_upload(entrypoint, m
 
     monkeypatch.setattr(entrypoint, "record_raw_video", explode)
 
-    entrypoint.start_raw_video_upload(FakeS3(), 1.0, entrypoint.NO_CUT).wait()
+    entrypoint.start_raw_video_upload(FakeS3(), entrypoint.NO_CUT).wait()
 
 
 def test_transitions_to_uploading_before_uploading_the_delivery_video(entrypoint, monkeypatch):
@@ -233,7 +231,7 @@ def test_transitions_to_uploading_before_uploading_the_delivery_video(entrypoint
             order.append(f"upload:{key}")
             super().upload_file(path, bucket, key, ExtraArgs=ExtraArgs, Callback=Callback)
 
-    entrypoint.convert_and_upload(OrderedS3(), 1.0)
+    entrypoint.convert_and_upload(OrderedS3())
 
     delivery_size = os.path.getsize(entrypoint.OUTPUT_VIDEO_DELIVERY)
     uploading_index = order.index(
@@ -255,7 +253,7 @@ def test_reports_delivery_upload_progress_via_update_progress(entrypoint, monkey
         lambda job_id, progress, unit="秒": reported.append((job_id, progress, unit)),
     )
 
-    entrypoint.convert_and_upload(FakeS3(), 1.0)
+    entrypoint.convert_and_upload(FakeS3())
 
     delivery_size = os.path.getsize(entrypoint.OUTPUT_VIDEO_DELIVERY)
     assert (entrypoint.JOB_ID, delivery_size, "バイト") in reported
@@ -269,7 +267,7 @@ def test_restarts_the_progress_counter_before_converting(entrypoint, monkeypatch
     progress だけを単独で戻すと status との整合が一瞬崩れるので、status を伴う更新にする。
     """
 
-    entrypoint.convert_and_upload(FakeS3(), 1.0)
+    entrypoint.convert_and_upload(FakeS3())
 
     first_args, first_kwargs = entrypoint._recorded_status[0]
     assert first_args[1] == "converting"
@@ -282,7 +280,7 @@ def test_restarts_the_progress_counter_before_converting(entrypoint, monkeypatch
 def test_uploads_the_poster_and_records_its_key_when_extraction_succeeds(entrypoint, monkeypatch):
     s3 = FakeS3()
 
-    entrypoint.convert_and_upload(s3, 1.0)
+    entrypoint.convert_and_upload(s3)
 
     assert any(u["key"] == entrypoint.OUTPUT_KEY_POSTER for u in s3.uploads)
     kwargs = status_kwargs(entrypoint, "done")
@@ -295,40 +293,26 @@ def test_does_not_upload_or_record_a_poster_when_extraction_fails(entrypoint, mo
     monkeypatch.setattr(entrypoint, "extract_poster_frame", lambda *a, **k: False)
     s3 = FakeS3()
 
-    entrypoint.convert_and_upload(s3, 1.0)
+    entrypoint.convert_and_upload(s3)
 
     assert not any(u["key"] == entrypoint.OUTPUT_KEY_POSTER for u in s3.uploads)
     kwargs = status_kwargs(entrypoint, "done")
     assert kwargs["poster_image_path"] is None
 
 
-# --- チェックポイントに添える実時間スケール -------------------------------
+# --- チェックポイントに添えるカット範囲 -------------------------------
 
 
-def test_reads_the_time_scale_recorded_with_the_raw_checkpoint(entrypoint):
-    """**環境変数から取り直してはいけない**。
-
-    リトライ先には `FPS_LIMIT_TARGET_HZ` が渡るとは限らない(旧低速録画のscale>1の
-    チェックポイントからの再開もあり得る)。倍率を生データ自身に添えておかないと、
-    速度の違う動画をそのまま配信してしまう。
-    """
-    s3 = FakeS3(metadata={entrypoint.TIME_SCALE_METADATA_KEY: "2.0"})
-
-    assert entrypoint.read_checkpoint_metadata(s3)[0] == 2.0
-
-
-def test_falls_back_to_normal_speed_when_the_metadata_is_missing(entrypoint):
+def test_does_not_cut_when_the_metadata_is_missing(entrypoint):
     # このフィールド導入前のジョブ。
-    assert entrypoint.read_checkpoint_metadata(FakeS3(metadata={})) == (
-        1.0, {"startSec": None, "endSec": None},
-    )
+    assert entrypoint.read_checkpoint_cut(FakeS3(metadata={})) == {"startSec": None, "endSec": None}
 
 
-def test_falls_back_to_normal_speed_when_the_head_request_fails(entrypoint):
+def test_does_not_cut_when_the_head_request_fails(entrypoint):
     # ここで例外にすると、変換から再開できたはずのジョブを録画からやり直させることになる。
     s3 = FakeS3(head_error=RuntimeError("throttled"))
 
-    assert entrypoint.read_checkpoint_metadata(s3) == (1.0, {"startSec": None, "endSec": None})
+    assert entrypoint.read_checkpoint_cut(s3) == {"startSec": None, "endSec": None}
 
 
 # --- チェックポイントに添えるカット範囲(Issue #266) -------------------------
@@ -337,12 +321,11 @@ def test_falls_back_to_normal_speed_when_the_head_request_fails(entrypoint):
 def test_reads_the_cut_range_recorded_with_the_raw_checkpoint(entrypoint):
     # 変換から再開した試行は録画をしないので、カット範囲を自分では決められない。
     s3 = FakeS3(metadata={
-        entrypoint.TIME_SCALE_METADATA_KEY: "1.0",
         entrypoint.CUT_START_METADATA_KEY: "3.250000",
         entrypoint.CUT_END_METADATA_KEY: "90.500000",
     })
 
-    assert entrypoint.read_checkpoint_metadata(s3) == (1.0, {"startSec": 3.25, "endSec": 90.5})
+    assert entrypoint.read_checkpoint_cut(s3) == {"startSec": 3.25, "endSec": 90.5}
 
 
 def test_cut_metadata_omits_the_side_that_is_not_cut(entrypoint):
@@ -416,7 +399,7 @@ def main_calls(entrypoint, monkeypatch, tmp_path):
     monkeypatch.setattr(entrypoint, "notify_task_result", lambda ok, **k: calls.append(f"notify:{ok}"))
     def fake_record(s3, *, title_assets_s3=None, replay_s3=None):
         calls.append(f"record:{s3.region}:{title_assets_s3.region}:{replay_s3.region}")
-        return 1.0, {"startSec": 3.0, "endSec": None}, "raw-upload"
+        return {"startSec": 3.0, "endSec": None}, "raw-upload"
 
     monkeypatch.setattr(entrypoint, "record", fake_record)
     monkeypatch.setattr(
@@ -424,8 +407,8 @@ def main_calls(entrypoint, monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         entrypoint, "convert_and_upload",
-        lambda s3, scale, cut, raw_upload: calls.append(
-            f"convert:{scale}:{cut['startSec']}:{s3.region}:{raw_upload}",
+        lambda s3, cut, raw_upload: calls.append(
+            f"convert:{cut['startSec']}:{s3.region}:{raw_upload}",
         ),
     )
     return calls
@@ -453,21 +436,21 @@ def test_main_records_from_scratch_when_the_checkpoint_is_gone(entrypoint, monke
 
     entrypoint.main()
 
-    assert main_calls == ["record:None:None:None", "convert:1.0:3.0:None:raw-upload", "notify:True"]
+    assert main_calls == ["record:None:None:None", "convert:3.0:None:raw-upload", "notify:True"]
 
 
-def test_main_resumes_from_the_checkpoint_with_its_recorded_time_scale(
+def test_main_resumes_from_the_checkpoint_with_its_recorded_cut(
     entrypoint, monkeypatch, main_calls,
 ):
     monkeypatch.setattr(entrypoint, "get_job", lambda job_id: {"status": "converting"})
     monkeypatch.setattr(entrypoint, "raw_checkpoint_exists", lambda s3: True)
     monkeypatch.setattr(
-        entrypoint, "read_checkpoint_metadata", lambda s3: (2.0, {"startSec": 1.5, "endSec": 60.0}),
+        entrypoint, "read_checkpoint_cut", lambda s3: {"startSec": 1.5, "endSec": 60.0},
     )
 
     entrypoint.main()
 
-    assert main_calls == ["download:None", "convert:2.0:1.5:None:None", "notify:True"]
+    assert main_calls == ["download:None", "convert:1.5:None:None", "notify:True"]
 
 
 def test_main_uses_the_bucket_regions_given_by_the_launcher(entrypoint, monkeypatch, main_calls):
@@ -483,7 +466,7 @@ def test_main_uses_the_bucket_regions_given_by_the_launcher(entrypoint, monkeypa
 
     assert main_calls == [
         "record:eu-north-1:eu-north-1:None",
-        "convert:1.0:3.0:eu-north-1:raw-upload",
+        "convert:3.0:eu-north-1:raw-upload",
         "notify:True",
     ]
 
@@ -497,22 +480,22 @@ def test_main_resumes_from_a_checkpoint_in_another_region(entrypoint, monkeypatc
     monkeypatch.setattr(
         entrypoint, "raw_checkpoint_exists", lambda s3: seen.append(s3.region) or True,
     )
-    monkeypatch.setattr(entrypoint, "read_checkpoint_metadata", lambda s3: (1.0, {"startSec": None, "endSec": None}))
+    monkeypatch.setattr(entrypoint, "read_checkpoint_cut", lambda s3: {"startSec": None, "endSec": None})
 
     entrypoint.main()
 
     assert seen == ["eu-north-1"]
-    assert main_calls == ["download:eu-north-1", "convert:1.0:None:eu-south-2:None", "notify:True"]
+    assert main_calls == ["download:eu-north-1", "convert:None:eu-south-2:None", "notify:True"]
 
 
 def test_upload_video_attaches_metadata_when_given(entrypoint):
     s3 = FakeS3()
 
     entrypoint.upload_video(
-        s3, entrypoint.OUTPUT_VIDEO, "videos/job-1.mp4", metadata={"sattori-time-scale": "2.0"},
+        s3, entrypoint.OUTPUT_VIDEO, "videos/job-1.mp4", metadata={"sattori-cut-start": "2.0"},
     )
 
-    assert s3.uploads[0]["extra"]["Metadata"] == {"sattori-time-scale": "2.0"}
+    assert s3.uploads[0]["extra"]["Metadata"] == {"sattori-cut-start": "2.0"}
     assert s3.uploads[0]["extra"]["ContentType"] == "video/mp4"
 
 
@@ -624,7 +607,7 @@ def test_record_moves_to_converting_before_the_raw_upload_finishes(entrypoint, m
     )
     s3 = GatedS3()
 
-    time_scale, cut, raw_upload = entrypoint.record(s3)
+    cut, raw_upload = entrypoint.record(s3)
 
     assert s3.finished == []
     kwargs = status_kwargs(entrypoint, "converting")
@@ -632,5 +615,5 @@ def test_record_moves_to_converting_before_the_raw_upload_finishes(entrypoint, m
     assert "output_path" not in kwargs
     s3.gate.set()
     raw_upload.wait()
-    assert (time_scale, cut) == (1.0, entrypoint.NO_CUT)
+    assert cut == entrypoint.NO_CUT
     assert s3.finished == [entrypoint.OUTPUT_KEY]

@@ -1,14 +1,6 @@
-import record_th06nc
-
-
 import pytest
 
-
-@pytest.fixture(autouse=True)
-def _gpu_worker(monkeypatch):
-    # 既定はGPUワーカー。CPU描画のテストだけが外す。
-    monkeypatch.setenv("GPU_WORKER", "1")
-    monkeypatch.delenv("FPS_LIMIT_TARGET_HZ", raising=False)
+import record_th06nc
 
 
 def test_build_config_defaults_to_720p(monkeypatch):
@@ -24,15 +16,7 @@ def test_build_config_defaults_to_720p(monkeypatch):
     assert config.injector == "injector64.exe"
     assert config.injector_path.endswith("mods/common/build/injector64.exe")
     assert config.hook_dll_path.endswith("mods/th06nc_replay_autoplay/build/th06nc_hook.dll")
-    # GPU描画必須タイトル(Issue #241)。
-    assert config.gpu_display is True
-    assert config.dxvk_dll_overrides == "d3d11,dxgi,d3d10core=n"
-    assert config.poll_side_stream is True
-    # 言語は既定が日本語(Issue #378)。GPU描画ではそれ以外の環境変数は渡さない。
-    assert config.extra_env == (("STEAM_GAME_LANGUAGE", "japanese"),)
-    # 720p既定ではCRTCモードの明示変更は不要(Xorgのデフォルトモードのままでよい、
-    # touhou-recorder reports/81 §9.9.1)。
-    assert config.crtc_mode is None
+    assert ("STEAM_GAME_LANGUAGE", "japanese") in config.extra_env
     assert len(config.extra_instance_files) == 1
     src, dest = config.extra_instance_files[0]
     assert src.endswith("th06.env.720p")
@@ -48,7 +32,6 @@ def test_build_config_switches_to_1080p_when_requested(monkeypatch):
 
     config = record_th06nc.build_config("sattori_job_test")
 
-    assert config.crtc_mode == "1920x1080"
     src, dest = config.extra_instance_files[0]
     assert src.endswith("th06.env.1080p")
     assert dest == "th06.env"
@@ -62,26 +45,19 @@ def test_build_config_falls_back_to_720p_for_unknown_resolution(monkeypatch):
 
     config = record_th06nc.build_config("sattori_job_test")
 
-    assert config.crtc_mode is None
     src, _dest = config.extra_instance_files[0]
     assert src.endswith("th06.env.720p")
 
 
-def test_build_config_renders_on_the_cpu_without_a_gpu_worker(monkeypatch):
-    """CPU描画はwined3dのビルトイン+BC7展開(touhou-recorder reports/96・97)。"""
-    monkeypatch.delenv("GPU_WORKER", raising=False)
-    monkeypatch.delenv("TH06NC_RESOLUTION", raising=False)
+def test_build_config_renders_with_builtin_wined3d_and_bc7_decoding():
+    """wined3dのビルトイン+BC7展開(touhou-recorder reports/96・97)。"""
 
     config = record_th06nc.build_config("sattori_job_test")
 
-    assert config.gpu_display is False
     assert config.dxvk_dll_overrides == "d3d11,dxgi,d3d10core=b"
-    assert config.poll_side_stream is False
-    assert config.crtc_mode is None
     env = dict(config.extra_env)
     assert env["D3D11_DECODE_BC7"] == "1"
     assert int(env["LP_NUM_THREADS"]) >= 1
-    assert "TH06NC_TIME_SCALE" not in env
 
 
 @pytest.mark.parametrize("language", [
@@ -107,7 +83,6 @@ def test_build_config_falls_back_to_japanese_for_unknown_language(monkeypatch, v
 
 
 def test_build_config_keeps_cpu_rendering_env_alongside_language(monkeypatch):
-    monkeypatch.delenv("GPU_WORKER", raising=False)
     monkeypatch.setenv("TH06NC_LANGUAGE", "french")
 
     config = record_th06nc.build_config("sattori_job_test")

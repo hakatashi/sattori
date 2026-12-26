@@ -30,11 +30,3 @@ def test_build_config_sets_pause_menu_cursor_exclude_rect():
     config = record_th12.build_config("sattori_job_test")
 
     assert config.still_detect_exclude_rect == (48, 214, 203, 430)
-
-
-def test_build_config_sets_force_window_map():
-    # ゲームウィンドウが最小化(Iconic)状態で作成される既知の不具合対策
-    # (touhou-recorder reports/61)。
-    config = record_th12.build_config("sattori_job_test")
-
-    assert config.force_window_map is True

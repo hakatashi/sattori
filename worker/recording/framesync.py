@@ -1,31 +1,27 @@
-"""フレーム同期キャプチャの録画経路(Issue #389、`CAPTURE_MODE=frame_sync`)。
+"""録画の本体(フレーム同期キャプチャ、Issue #389)。**ワーカーの録画経路はこれだけ**。
 
-実時間の経路(`recording/pipeline.py`)は、ゲームを実時間で動かして外からx11grabで取り込み、
-音声はPulseAudioから録る。こちらは**MOD(`mods/present/capture/`)がゲームのPresentごとに
-バックバッファを読み出してFIFOへ書き、ffmpegがそれを`rawvideo`として読む**。FIFOが詰まると
-ゲームの書き込みがブロックするので、描画とエンコードの遅いほうが律速になり、ゲームは可変速で
-進む。音声もMOD内の仮想ミキサ(`mods/audio/virtual/`)が映像の1フレームにつき735サンプルを
-ファイルへ書き、録画後に結合する(touhou-recorder reports/104〜112、移植元は同`recorder/framesync.py`)。
+**MOD(`mods/present/capture/`)がゲームのPresentごとにバックバッファを読み出してFIFOへ書き、
+ffmpegがそれを`rawvideo`として読む**。FIFOが詰まるとゲームの書き込みがブロックするので、描画と
+エンコードの遅いほうが律速になり、ゲームは可変速で進む。音声もMOD内の仮想ミキサ
+(`mods/audio/virtual/`)が映像の1フレームにつき735サンプルをファイルへ書き、録画後に結合する
+(touhou-recorder reports/104〜112、移植元は同`recorder/framesync.py`)。
 
-実時間の経路との違い(分岐の基準は`CAPTURE_MODE`だけ。タイトルや割り当て先では分けない):
+前提と、ここから来る設計:
 
   - **時間の基準は動画のフレーム番号**。終了検知の猶予・連続一致・カット位置は動画の秒で数える。
     終了検知用のサブ出力は動画の1秒につき`POLL_STREAM_FPS`枚で、k枚目は必ず動画のk/8秒の画面。
-  - **ウィンドウ座標・x11grab・PulseAudio・同期マーカーは使わない**(Xvfbはゲームの起動に要る)。
-  - **重複フレーム率による合否判定はしない**。取りこぼしが原理的に起きず、mpdecimateが拾うのは
-    ゲームが同じ絵を2回Presentした場面(会話・暗転)だけになる。代わりに次の2つで判定する。
+  - **ウィンドウの位置や、画面・音声デバイスへの出力は録画に使わない**。Xvfbとジョブ専用の
+    PulseAudio sinkは、ゲームとWineの起動に要るので作る(docs/decisions/0077)。
+  - **合否は次の2つで判定する**。取りこぼしは原理的に起きないので、重複フレーム率は見ない。
       1. 三者照合: MODが書いたフレーム数 == 動画のフレーム数 == 音声のフレーム数(`check_frame_counts()`)
       2. 理論尺との比較: リプレイのframeCountから求めた尺とのずれ(`check_expected_duration()`)。
          許容を超えても再生区間が3秒以上なら失敗にせずデシンク警告で配信する(docs/decisions/0082)
   - **ワーカーの中ではリトライしない**。決定的なので、同じ条件でやり直しても結果は変わらない。
     失敗はそのままStep Functionsの判断に任せる(`record_frame_sync()`は1回だけ試す)。
-  - **ハング検知は実時間**: サブ出力が`STALL_TIMEOUT_SEC`実時間のあいだ増えなければ打ち切る。
-    **録画の上限は固定の`MAX_WALL_CLOCK_TIMEOUT_SEC`(120分)**。実時間の経路の
-    `min(TIMEOUT_SEC * time_scale, MAX_WALL_CLOCK_TIMEOUT_SEC)`はtime_scale=1で60分になり、
-    2xlarge帯でth20の長いリプレイを録るとこれに当たるため使わない(Epic #399)。
+  - **ハング検知と録画の上限だけは実時間**: サブ出力が`STALL_TIMEOUT_SEC`のあいだ増えなければ
+    打ち切る。上限は固定の`RECORDING_TIMEOUT_SEC`(120分)。
 
-Wineのクラッシュ検知(`pipeline.WINE_UNHANDLED_EXCEPTION_MARKER`)・スコアによるデシンク検知・
-スコア0の検知は実時間の経路と同じものをそのまま使う。
+かつてあった実時間の録画(x11grab・PulseAudioの録音)は廃止した(docs/decisions/0099)。
 """
 import fcntl
 import math
@@ -33,6 +29,7 @@ import os
 import signal
 import subprocess
 import time
+import traceback
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -47,24 +44,23 @@ from .artifacts import (
     write_timeout_result,
 )
 from .cut import compute_frame_sync_cut_range
-from .modlog import check_replay_desync, is_score_zero, read_verified_scores, wait_for_log_marker
-from .pipeline import (
+from .end_detection import (
     END_TEMPLATE_CONSECUTIVE_REQUIRED,
     FREEZE_CONSECUTIVE_REQUIRED,
-    MAX_WALL_CLOCK_TIMEOUT_SEC,
     POLL_INTERVAL_SEC,
     POST_START_GRACE_SEC,
     STILL_CONSECUTIVE_REQUIRED,
-    WINE_UNHANDLED_EXCEPTION_MARKER,
-    _launch_game,
-    _log_failure_diagnostics,
     build_end_detection,
 )
+from .instance import windows_path
+from .launch import WINE_UNHANDLED_EXCEPTION_MARKER, launch_game, log_failure_diagnostics
+from .modlog import check_replay_desync, is_score_zero, read_verified_scores, wait_for_log_marker
 from .process import attach_thprac, kill_wine_and_wait
-from .sync_marker import windows_path
-from .timing import NATIVE_FRAME_RATE_HZ
 from .vision import STILL_MAD_THRESHOLD, load_end_template, mad_masked
-from .window import find_window
+from .window import has_visible_window
+
+# ゲーム本来のフレームレート。1 Present = 動画の1フレームなので、動画のフレームレートでもある。
+NATIVE_FRAME_RATE_HZ = 60.0
 
 # FIFOのバッファ。既定の64KiBでは1フレーム(1280x960で約4.9MB)の受け渡しに往復が多いので、
 # 非特権で設定できる上限(/proc/sys/fs/pipe-max-size の既定値)まで広げる。
@@ -80,12 +76,10 @@ _F_SETPIPE_SZ = 1031
 POLL_FRAME_W = 160
 POLL_FRAME_H = 120
 POLL_STREAM_FPS = 8
-# 終了検知のサンプリング間隔(動画の秒)。実時間の経路の`POLL_INTERVAL_SEC`に相当する。
-SAMPLE_INTERVAL_VIDEO_SEC = POLL_INTERVAL_SEC
 # 進捗・診断用のカラーのプレビュー(480px幅のJPEG)を作る間隔(動画の秒)。
 PREVIEW_INTERVAL_VIDEO_SEC = 2.0
 PREVIEW_WIDTH = 480
-# 進捗スナップショットを書き出す実時間の間隔(秒)。実時間の経路は約10秒おき。
+# 進捗スナップショットを書き出す実時間の間隔(秒)。
 PROGRESS_WRITE_INTERVAL_SEC = 5.0
 
 # サブ出力がこの実時間のあいだ1枚も増えなければ、ゲームが止まったとみなして打ち切る。
@@ -93,16 +87,17 @@ STALL_TIMEOUT_SEC = 120.0
 # 最初のフレームの形式がMODログに出るまでの待ち(ゲームの起動からデバイス作成まで)。
 CAPTURE_START_TIMEOUT_SEC = 60.0
 # `sequence complete`(メニュー操作の完了)の待ち。メニュー区間はゲームが実時間60Hzで進み、
-# タイトル(th06nc・th20等)によってロードと待機で数十秒かかる。実時間の経路のタイムアウト
-# (20秒)より長く取る。
+# タイトル(th06nc・th20等)によってロードと待機で数十秒かかる。
 SEQUENCE_COMPLETE_TIMEOUT_SEC = 300.0
 # 取り込みの停止要求から`capture stopped`が出るまでの待ち。
 CAPTURE_STOP_TIMEOUT_SEC = 20.0
 # MODが書き終えたあと、ffmpegがEOFを受けてエンコードを終えるまでの待ち。
 FFMPEG_DRAIN_TIMEOUT_SEC = 300.0
 
-# 録画の上限。実時間の経路のように`TIMEOUT_SEC * time_scale`を経由せず固定にする(モジュール docstring)。
-RECORDING_TIMEOUT_SEC = MAX_WALL_CLOCK_TIMEOUT_SEC
+# 録画の上限(実時間)。ステートマシンの`taskTimeout`(150分)から変換・アップロードの余裕(30分)を
+# 引いた値。`taskTimeout`に先に当たると録画を丸ごと失ってリトライを繰り返すので、ここで打ち切って
+# 録れたぶんを配信する。
+RECORDING_TIMEOUT_SEC = 120 * 60
 # 録画するリプレイ尺(動画の秒、メニュー区間を除く)の上限。フレーム同期は実時間より速く進みうる
 # ため、実時間の上限(120分)だけでは動画の尺を制限できない。終了を検知できない場合でも、
 # リプレイとして不自然に長い録画を早く打ち切る。
@@ -117,7 +112,7 @@ AUDIO_BYTES_PER_VIDEO_FRAME = AUDIO_RATE_HZ // 60 * 2 * 2  # 735サンプル × 
 # 系統的にずれる(多くは理論尺のほうが長い)ため。実測(再生区間/理論尺):
 #   - th12・th15・th13・th20・th09・th10・th11・th128・th06c・th06nc: -0.5〜+0.6%
 #   - th07: -3.9%、th08: -4.95%、th06: -2.1・-2.4・-5.65%(TR reports/111)
-#   - **th06の1本(Extra/MarisaB、理論862秒)は-14.2%**。同じリプレイを実時間の経路で録ると総録画時間が
+#   - **th06の1本(Extra/MarisaB、理論862秒)は-14.2%**。同じリプレイを実時間で録っても総録画時間が
 #     753.8秒(フレーム同期は757.7秒)で、スコアも最終まで一致したので、録画は正しくパーサーの値が長すぎる
 #     (docs/reports/2026-11-22-worker-frame-sync-full-length-verification.md)。
 # 録画が正しいのに破棄するのは、取りこぼしのない録画を捨ててジョブを別の段へ回すだけなので、短い側は
@@ -128,8 +123,7 @@ DURATION_TOLERANCE_LONGER_RATIO = 0.10
 DURATION_TOLERANCE_MIN_SEC = 3.0
 
 # 診断スナップショット(`artifacts.save_diagnostics_snapshot()`)のファイル名に使う分類。
-# 実時間の経路の"duplicate_rate"・"score_zero"と同じく、結果の`classification`とは別の
-# 「なぜ破棄したか」を表す。
+# 結果の`classification`とは別の「なぜ破棄したか」を表す(ほかに"score_zero")。
 DIAG_FRAME_MISMATCH = "frame_mismatch"
 DIAG_DURATION_MISMATCH = "duration_mismatch"
 
@@ -225,8 +219,7 @@ def check_expected_duration(play_sec, expected_sec):
 def progress_seconds(poll_frames, start_poll_frame):
     """録画済みのリプレイの尺(秒)。**動画のフレーム数が基準**(実時間ではない)で、メニュー区間を除く。
 
-    実時間の経路は`elapsed / time_scale`(リプレイ再生開始からの実時間をコンテンツ秒数へ戻した値)を
-    報告している。こちらはサブ出力の枚数(動画の1秒につき`POLL_STREAM_FPS`枚)から求める。"""
+    サブ出力の枚数(動画の1秒につき`POLL_STREAM_FPS`枚)から求める。"""
     return max(0.0, (poll_frames - start_poll_frame) / POLL_STREAM_FPS)
 
 
@@ -281,9 +274,8 @@ def build_video_cmd(config, width, height, pix_fmt, paths):
     """FIFOからrawvideoを読んでエンコードするffmpegコマンド。
 
     出力は3つ:
-      - 本出力: 実時間の経路の生動画と同じ`libx264 -preset veryfast -crf 18 -pix_fmt yuv420p`
-        (`ffmpeg._video_encoder_args()`)。配信用変換(`convert.py`)が1パスで再エンコードするので、
-        ここは今の本番の生動画と同じ設定に揃える。
+      - 本出力: 生動画。配信用変換(`convert.py`)が1パスで再エンコードするほか、「変換前の動画」として
+        そのまま配信もする(docs/decisions/0097)。
       - 終了検知用のサブ出力: 160x120 gray、動画の1秒につき`POLL_STREAM_FPS`枚のrawvideo。入力の
         タイムスタンプが動画のフレーム番号から決まるので、k枚目は必ず動画のk/POLL_STREAM_FPS秒の画面。
       - 進捗・診断用のカラーのプレビュー(JPEG、同じファイルを上書き)。
@@ -413,14 +405,14 @@ def _monitor_until_end(config, detection, video_proc, paths, start_number, *,
                        max_video_sec=MAX_REPLAY_VIDEO_SEC, clock=time.time, sleep=time.sleep):
     """リプレイ終了(または異常)を検知するまで、サブ出力を**動画の時間で**一定間隔に調べる。
 
-    実時間の経路の`pipeline._monitor_until_end()`のフレーム同期版。違いは時間の数え方で、
     猶予(`POST_START_GRACE_SEC`)・連続一致の回数・画面固着(`FREEZE_CONSECUTIVE_REQUIRED`)はいずれも
-    `time_scale`倍せず、動画の秒(サブ出力の枚数)で数える。実時間で数えるのは**上限
-    (`timeout_sec`)とハング検知(`stall_timeout_sec`)だけ**。
+    動画の秒(サブ出力の枚数)で数える。実時間で数えるのは**上限(`timeout_sec`)とハング検知
+    (`stall_timeout_sec`)だけ**。
 
-    判定の優先順位は実時間の経路と同じ: Wineのクラッシュ > テンプレート照合/画面静止。
+    判定の優先順位は Wineのクラッシュ > テンプレート照合/画面静止。クラッシュで固まった画面を
+    静止検知が「リプレイ終了」と誤判定しないようにするため(Issue #267)。
     """
-    stride = round(SAMPLE_INTERVAL_VIDEO_SEC * POLL_STREAM_FPS)
+    stride = round(POLL_INTERVAL_SEC * POLL_STREAM_FPS)
     next_number = start_number + round(POST_START_GRACE_SEC * POLL_STREAM_FPS)
     still_required = STILL_CONSECUTIVE_REQUIRED
     template_required = END_TEMPLATE_CONSECUTIVE_REQUIRED
@@ -532,7 +524,7 @@ def _monitor_until_end(config, detection, video_proc, paths, start_number, *,
                 else:
                     consecutive_freeze = 0
                 if consecutive_freeze >= freeze_required:
-                    log(f"WARNING: 画面が動画の{freeze_required * SAMPLE_INTERVAL_VIDEO_SEC / 60:.0f}"
+                    log(f"WARNING: 画面が動画の{freeze_required * POLL_INTERVAL_SEC / 60:.0f}"
                         "分間静止したままのため強制停止します")
                     result.frozen = True
                     return result
@@ -564,9 +556,6 @@ def _monitor_until_end(config, detection, video_proc, paths, start_number, *,
 def _frame_sync_env(config, paths):
     """フレーム同期用の環境変数(MODはWine内から開くのでWindows形式のパスで渡す)。"""
     env = config.build_env()
-    # 倍速・低速録画と同期マーカーの仕組みは使わない(フレーム同期とは併用できない)。
-    for name in ("FPS_LIMIT_TARGET_HZ", "SPEED_HACK_MULTIPLIER", "SYNC_MARKER_TRIGGER"):
-        env.pop(name, None)
     env["FRAME_SYNC_PIPE"] = windows_path(pipe_path(config))
     env["FRAME_SYNC_STOP"] = windows_path(stop_path(config))
     env["FRAME_SYNC_AUDIO"] = windows_path(paths["audio"])
@@ -575,13 +564,13 @@ def _frame_sync_env(config, paths):
 
 def _attach_thprac_after_window(config, env, game_pid, log):
     """thpracを設定したタイトル(th20)は、ゲームウィンドウが出現してからアタッチする
-    (`process.attach_thprac()`参照)。フレーム同期はウィンドウ座標を使わないので、ここでは
-    出現を待つだけ。失敗しても録画は続行する(thprac無しの従来動作に戻るだけ)。"""
+    (`process.attach_thprac()`参照)。PIDが生えただけの時点ではゲームがまだ`CREATE_SUSPENDED`で、
+    thpracがアタッチ先を見つけられないことがあるため(Issue #110)。失敗しても録画は続行する(thprac無しの従来動作に戻るだけ)。"""
     if not config.thprac_exe:
         return
     t0 = time.time()
     while time.time() - t0 < 20:
-        if find_window(config, env, game_pid):
+        if has_visible_window(env, game_pid):
             break
         time.sleep(0.1)
     else:
@@ -624,9 +613,8 @@ def attempt_recording_frame_sync(config, replay_path, output_path, progress_dir,
                                  expected_duration_seconds, log=print):
     """フレーム同期キャプチャで1回だけ録画を試みる。プロセスの後片付けまで含めて完結する。
 
-    戻り値は実時間の経路の`attempt_recording()`と同じ形のdict(`output_exists`・`classification`
-    ("good"/"crashed"/"timeout"/"setup_error")・`total_record_sec`(動画の秒)・`cut`・`time_scale`)に、
-    フレーム同期用の`counts`(`FrameCounts`)・`play_sec`・`detected`・`last_preview`を足したもの。
+    戻り値はdict: `output_exists`・`classification`("good"/"crashed"/"timeout"/"setup_error")・
+    `total_record_sec`(動画の秒)・`cut`・`counts`(`FrameCounts`)・`play_sec`・`detected`・`last_preview`。
     """
     paths = _intermediate_paths(output_path)
     env = _frame_sync_env(config, paths)
@@ -649,7 +637,7 @@ def attempt_recording_frame_sync(config, replay_path, output_path, progress_dir,
     def failure(classification="setup_error"):
         return {
             "output_exists": False, "classification": classification, "total_record_sec": 0.0,
-            "time_scale": 1.0, "cut": None, "counts": None, "play_sec": None, "detected": False,
+            "cut": None, "counts": None, "play_sec": None, "detected": False,
             "last_preview": None,
         }
 
@@ -658,9 +646,9 @@ def attempt_recording_frame_sync(config, replay_path, output_path, progress_dir,
     video_log_file = None
     try:
         pipe_fd = _open_pipe(config, log)
-        game_pid = _launch_game(config, env, replay_path, log)
+        game_pid = launch_game(config, env, replay_path, log)
         if not game_pid:
-            _log_failure_diagnostics(config, log)
+            log_failure_diagnostics(config, log)
             return failure()
         _attach_thprac_after_window(config, env, game_pid, log)
 
@@ -673,7 +661,7 @@ def attempt_recording_frame_sync(config, replay_path, output_path, progress_dir,
         ) is None:
             log("ERROR: MODログに 'FrameSync: capture start' が現れませんでした"
                 "(このタイトルのMODがフレーム同期キャプチャに未対応の可能性があります)")
-            _log_failure_diagnostics(config, log)
+            log_failure_diagnostics(config, log)
             return failure()
         capture = modlog.read_frame_sync_capture_start(config.log_path)
         if capture is None:
@@ -771,10 +759,8 @@ def attempt_recording_frame_sync(config, replay_path, output_path, progress_dir,
         return {
             "output_exists": output_exists,
             "classification": classification,
-            # 実時間の経路では実時間の秒だが、こちらは動画の秒(時間の基準がフレーム数のため)。
             "total_record_sec": video_sec,
             "cut": cut,
-            "time_scale": 1.0,
             "counts": counts,
             "play_sec": play_sec,
             "detected": monitor.detected,
@@ -827,18 +813,16 @@ def record_frame_sync(config, replay_path, output_path, *, progress_dir=None,
                       log=print):
     """フレーム同期キャプチャで録画し、合否を判定する。成功ならTrue。**リトライしない**。
 
-    `pipeline.record_with_retry()`の同等品だが、1回しか試さず、**重複フレーム率の判定は使わない**
-    (モジュール docstring)。失敗(False)は`recording.cli.run()`が終了コード1にし、`entrypoint.py`が
+    失敗(False)は`recording.cli.run()`が終了コード1にし、`entrypoint.py`が
     ジョブの失敗として扱ってStep Functionsのリトライ・フォールバックに任せる。
     破棄の理由は診断スナップショット(`attempt1-<分類>.jpg`)とログに残す。
     """
-    log("=== フレーム同期キャプチャ(CAPTURE_MODE=frame_sync)。ワーカーの中ではリトライしません ===")
+    log("=== フレーム同期キャプチャ。ワーカーの中ではリトライしません ===")
     try:
         result = attempt_recording_frame_sync(
             config, replay_path, output_path, progress_dir, expected_duration_seconds, log=log,
         )
     except Exception as err:  # noqa: BLE001 - 後始末をして失敗として返す
-        import traceback
         log(f"ERROR: 想定外の例外が発生しました: {err!r}")
         log(traceback.format_exc())
         try:

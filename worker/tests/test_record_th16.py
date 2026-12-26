@@ -29,12 +29,9 @@ def test_build_config_reads_cfg_and_replay_from_the_appdata_profile():
     assert config.cfg_filename == "th16.cfg"
 
 
-def test_build_config_does_not_use_gpu_display_or_thprac(monkeypatch):
-    # GPUの段は持たない(GPUでの倍速録画は未検証)。GPU_WORKERが渡されてもCPU描画のまま。
-    monkeypatch.setenv("GPU_WORKER", "1")
+def test_build_config_does_not_use_vpatch_or_thprac():
     config = record_th16.build_config("sattori_job_test")
 
-    assert config.gpu_display is False
     assert config.extra_dlls == ()
     assert config.thprac_exe is None
 

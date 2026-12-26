@@ -75,7 +75,7 @@ def update_status(
     デフォルトが null=未検証なので、書かなくても意味は保たれる)。
 
     timed_out はリプレイ終了を検知できないままタイムアウトで打ち切られた録画か
-    (Issue #161、`recording.pipeline.attempt_recording()`の`classification == "timeout"`)。
+    (Issue #161、`recording.framesync.attempt_recording_frame_sync()`の`classification == "timeout"`)。
     desync_detected と同じくTrue/Falseを渡した場合のみ書き込む。
 
     error_code は error（常に日本語固定の文言）に対応する機械可読コードで、

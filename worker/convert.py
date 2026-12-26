@@ -1,23 +1,16 @@
 #!/usr/bin/env python3
 """録画結果を「ユーザーへ配信する1本」へ変換する後処理(Sattori ワーカー)。
 
-**録画後の再エンコードは、どのタイトル・どの録画速度でもこの1パスだけ**。次の4つを
+**録画後の再エンコードは、どのタイトルでもこの1パスだけ**。次の3つを
 1つの ffmpeg 呼び出し(1回の filter_complex)にまとめてある:
 
   1. リプレイ再生区間外のカット(Issue #266): メニューの自動操作と、終了検知を確定させる
      までの静止画面を落とす。範囲は録画側が決めて渡す(`recording/cut.py`)。
-  2. 等倍への戻し(倍速録画 Issue #288): 映像のPTSを伸縮し、音声の
-     サンプルレートを逆比率で読み替える(テープの早回し・遅回しの逆)。かつての低速録画
-     (scale>1、Issue #316、#391で廃止)のチェックポイントからの再開も同じ経路を通る。速度・ピッチとも
-     同じ比率で戻るので劣化なく復元できる(touhou-recorder reports/47・85)。
-  3. 解像度合わせ: **720p・1080pに満たない録画だけ、そのすぐ上へ引き上げる** —— 後述。
-  4. ウォーターマークの合成: x11grab録画時ではなくここで行う。録画時は`-copyts`で
-     生ptsがwallclock(実epoch秒)のまま filtergraph に渡るため、ほぼ0起点の
-     ウォーターマーク動画とフレーム同期が噛み合わず overlay が不発になる
-     (本番のth08録画で発覚)。完成済みファイル入力同士のここでは正しく機能する。
+  2. 解像度合わせ: **720p・1080pに満たない録画だけ、そのすぐ上へ引き上げる** —— 後述。
+  3. ウォーターマークの合成: 録画時ではなくここで行う。生動画は「変換前の動画」として
+     そのまま配信するので、ウォーターマークを入れない。
 
-あわせて、**映像・音声とも出力の0秒から始める**。音声の開始が映像より遅い録画(mux時の
-A/V同期補正で音声を後ろへずらしたもの)をそのまま出すと、MP4上では先頭の「空編集」(elst)に
+あわせて、**映像・音声とも出力の0秒から始める**。音声の開始が映像より遅い入力をそのまま出すと、MP4上では先頭の「空編集」(elst)に
 なり、ブラウザによっては先頭からの再生で無視されて音ズレする(Issue #301)。先頭を実際の
 無音で埋める(`aresample=first_pts=0`)。
 
@@ -37,15 +30,6 @@ th20(1280x960)のように段の間にある録画は**下の段(720p)へ縮小�
 
 「変換前の動画」としてユーザーへ渡すのは**録画の生データそのもの**で、ここでは作らない
 (Issue #494、`docs/decisions/0097`)。
-
-## GPUワーカーではNVENCでエンコードする
-
-GPUワーカー(`GPU_WORKER=1`、`recording.timing.gpu_worker()`)ではこの変換もNVENCへ
-オフロードする(touhou-recorder reports/84で720p変換のCPU時間が58%減)。NVENCは同じ
-品質値でもlibx264よりビットレートが2.7〜3倍高くなる(reports/84)ため、品質値を
-libx264 crf18の出力サイズに揃うよう調整してある(`NVENC_DELIVERY_CQ`)。配信版の
-サイズはCloudFrontの無料枠(1TB/月)にそのまま効くので、ここを変える場合は
-必ず同じ録画でlibx264版とサイズを比較すること。
 """
 import json
 import subprocess
@@ -55,16 +39,9 @@ import time
 TARGET_HEIGHTS = (720, 1080)
 # on_progress コールバックを呼ぶ最小間隔(秒)。DynamoDBへの書き込み頻度を抑える。
 PROGRESS_REPORT_INTERVAL_SEC = 10.0
-# 倍速録画を等倍へ戻すときに出力へ固定するフレームレート。
+# 出力へ固定するフレームレート。
 NATIVE_FRAME_RATE_HZ = 60.0
 
-# NVENCで配信版を作るときの品質値(`-rc vbr -cq`、`-b:v 0`で品質固定=libx264のCRF相当)。
-# 配信版のビットレートはタイトル(画面の内容)で4〜13Mbpsと大きく違う(2026-09の本番実績、
-# libx264 crf18)ため、固定ビットレートではなく内容に適応する品質固定にする。
-# 本番E2Eで8タイトルの生データをCQ23〜29で変換して比べ、libx264 crf18と合計サイズが
-# 揃い(+2%)、SSIMもほぼ同等になる25に確定した(タイトル別のサイズ比は0.87〜1.28。
-# `docs/reports/2026-10-02-speedup-production-e2e.md`、Issue #288)。
-NVENC_DELIVERY_CQ = 25
 # poster画像を切り出す位置(動画全体に対する割合)。0.9=末尾から数えて全体の90%地点。
 # 終盤の弾幕が盛り上がったシーンを狙う(Issue #171、リプレイ再生終了後の何も無い
 # 背景や選択画面が写り込む末尾ぎりぎりは避ける)。
@@ -81,19 +58,6 @@ def probe_resolution(input_path):
     ).stdout
     stream = json.loads(out)["streams"][0]
     return stream["width"], stream["height"]
-
-
-def probe_audio_sample_rate(input_path):
-    """音声のサンプリングレート(Hz)。音声が無い・読めない場合は None。"""
-    try:
-        out = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "a:0",
-             "-show_entries", "stream=sample_rate", "-of", "default=nw=1:nk=1", input_path],
-            capture_output=True, text=True, timeout=30,
-        )
-        return int(out.stdout.strip())
-    except (subprocess.SubprocessError, ValueError, OSError):
-        return None
 
 
 def probe_duration(input_path):
@@ -153,13 +117,6 @@ def delivery_resolution(width, height):
     return width, height
 
 
-def _delivery_video_encoder_args(gpu_encode):
-    if gpu_encode:
-        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr",
-                "-cq", str(NVENC_DELIVERY_CQ), "-b:v", "0", "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
-
-
 def _trim_args(cut_start, cut_end):
     args = []
     if cut_start:
@@ -169,9 +126,8 @@ def _trim_args(cut_start, cut_end):
     return ":".join(args)
 
 
-def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
-                      watermark_path=None, watermark_width=428, audio_sample_rate=None,
-                      gpu_encode=False, cut_start=None, cut_end=None):
+def build_convert_cmd(input_path, output_path, *, width, height,
+                      watermark_path=None, watermark_width=428, cut_start=None, cut_end=None):
     """変換1回ぶんの ffmpeg コマンドを組み立てる(実行はしない。テストしやすくするため)。
 
     `cut_start`/`cut_end`は残す範囲(入力の時間軸の秒、Noneならその側はカットしない、
@@ -183,26 +139,12 @@ def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
     video_filters = []
     if trim:
         video_filters.append(f"trim={trim}")
-    # 残す範囲の先頭を0秒にし、実時間がゲーム内時間の time_scale 倍かかっている録画を
-    # その逆数で伸縮する(scale>1は圧縮、倍速録画は引き伸ばし)。
-    pts = f"(PTS-{origin:.6f}/TB)" if origin else "PTS"
-    if time_scale != 1.0:
-        video_filters.append(f"setpts={1.0 / time_scale}*{pts}")
-    elif origin:
-        video_filters.append(f"setpts={pts}")
-    # 出力のフレームレートを固定する。低速録画(scale>1)は等倍と同じ`-framerate 60`で
-    # 撮っているため、素材は各フレームが time_scale 枚ずつ並んだ状態にある。PTSを圧縮した
-    # うえでここへ落とすと**重複がちょうど間引かれ**、等倍録画と同じ「60fps・全フレーム
-    # ユニーク」になる。等倍録画は元から60fpsなので実質何もしない。`start_time=0`で、
-    # 映像の先頭が0秒より後ろにある(mux時に映像を後ろへずらした)録画も0秒から始める
-    # (最初のフレームを複製して埋める、Issue #301)。
-    #
-    # 倍速録画は**このフィルタを通さず、出力オプションで固定する**(`output_args`)。60×倍率fpsの
-    # 生映像はptsが等間隔でなく(`docs/decisions/0065`)、時刻で枠へ割り当てるfpsフィルタでは
-    # 同じ枠へ複数枚が集まって約45fpsへ落ちる(Issue #322)。
-    speedup = time_scale < 1.0
-    if not speedup:
-        video_filters.append(f"fps={NATIVE_FRAME_RATE_HZ:g}:start_time=0")
+    if origin:
+        # 残す範囲の先頭を0秒にする。
+        video_filters.append(f"setpts=(PTS-{origin:.6f}/TB)")
+    # 出力のフレームレートを固定する。生動画は元から60fpsなので枚数は変わらない。`start_time=0`で、
+    # 映像の先頭が0秒より後ろにある入力も0秒から始める(最初のフレームを複製して埋める、Issue #301)。
+    video_filters.append(f"fps={NATIVE_FRAME_RATE_HZ:g}:start_time=0")
     if (target_width, target_height) != (width, height):
         video_filters.append(f"scale={target_width}:{target_height}:flags=lanczos")
 
@@ -216,39 +158,18 @@ def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
     else:
         graph.append("[base]null[v]")
 
-    # 音声の先頭が0秒より後ろにある(mux時のA/V同期補正で後ろへずらした)なら、そこまでを
+    # 音声の先頭が0秒より後ろにあるなら、そこまでを
     # 実際の無音で埋める。埋めないとMP4上では先頭の空編集(elst)になり、ブラウザによっては
     # 先頭からの再生で無視されて音ズレする(Issue #301)。
     #
-    # **カットより先に埋めること**。録音した音声のパケットのpts(pulseの読み取り時刻)は
-    # 先頭からのサンプル数の積算と少しずつずれており、ptsで切る`atrim`を先に掛けると
-    # 切り口がずれる(th08の実録画で+26ms)。先に埋めると以降のptsはサンプル数の積算に
-    # なり、mux時の同期マーカー検証(`recording/sync_marker.py`)や再生時と同じ時間軸で切れる。
-    # 等倍化より前に置くのは、無音の長さも一緒に伸縮させるため。
+    # **カットより先に埋めること**。先に埋めると以降のptsはサンプル数の積算になり、
+    # 再生時と同じ時間軸で切れる。
     audio_filters = ["aresample=first_pts=0"]
     if trim:
         audio_filters.append(f"atrim={trim}")
     if origin:
         audio_filters.append(f"asetpts=PTS-{origin:.6f}/TB")
-    has_audio = True
-    if time_scale != 1.0:
-        if audio_sample_rate:
-            # サンプルレートを読み替える(asetrate)ことで早回し・遅回しし、リサンプルする
-            # (aresample)。テープの早回しと同じ原理で、速度・ピッチとも同じ比率で戻る。
-            # 出力レートは等倍換算の低い方に揃える: scale>1は録音レート(44100Hz)のまま、
-            # 倍速録画は録音レート(2倍速なら88200Hz)を倍率で割った値(44100Hz)になる。
-            # 倍速録画の録音レートのまま出すと、中身は44100Hz相当なのにファイルだけ大きくなる。
-            asetrate = int(round(audio_sample_rate * time_scale))
-            output_rate = min(audio_sample_rate, asetrate)
-            audio_filters.append(f"asetrate={asetrate},aresample={output_rate}")
-        else:
-            # 等倍へ戻すのにサンプルレートが分からない場合は**音声を落とす**。
-            # そのまま残すと、映像だけPTSが伸縮した横で元の長さの音声が丸ごと残り、
-            # 冒頭からずれた・尺も違う動画になる(呼び出し側が出す「映像のみ等倍へ変換します」
-            # の警告とも食い違う)。無音の方が被害が小さい。
-            has_audio = False
-    if has_audio:
-        graph.append(f"[0:a]{','.join(audio_filters)}[a]")
+    graph.append(f"[0:a]{','.join(audio_filters)}[a]")
 
     cmd = ["ffmpeg", "-y", "-nostdin", "-i", input_path]
     if watermark_path:
@@ -256,58 +177,44 @@ def build_convert_cmd(input_path, output_path, *, width, height, time_scale=1.0,
         # 不透明扱いになる(reports/18)。-c:v libvpx-vp9 を明示する。
         cmd += ["-c:v", "libvpx-vp9", "-i", watermark_path]
     cmd += ["-filter_complex", ";".join(graph), "-map", "[v]"]
-    cmd += _delivery_video_encoder_args(gpu_encode)
-    if speedup:
-        # フレームの順序を保って60fpsの枠へ詰める。先頭の埋め(Issue #301)のためcfrを明示する。
-        cmd += ["-r", f"{NATIVE_FRAME_RATE_HZ:g}", "-fps_mode", "cfr"]
-    if has_audio:
-        # カット・無音埋めのため音声も必ず再エンコードする(等倍録画も`-c:a copy`できない)。
-        cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
-    else:
-        cmd += ["-an"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"]
+    # カット・無音埋めのため音声も必ず再エンコードする(`-c:a copy`できない)。
+    cmd += ["-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
     # moov atomを先頭に移す(faststart)。無指定だと末尾に置かれ、ブラウザでの
     # ストリーミング再生時に末尾へのRangeリクエストが追加で発生してしまう(Issue #90)。
     cmd += ["-movflags", "+faststart", output_path]
     return cmd
 
 
-def convert_for_delivery(input_path, output_path, *, time_scale=1.0, watermark_path=None,
-                         watermark_width=428, on_progress=None, log=print, ffmpeg_log_path=None,
-                         gpu_encode=False, cut_start=None, cut_end=None):
+def convert_for_delivery(input_path, output_path, *, watermark_path=None, watermark_width=428,
+                         on_progress=None, log=print, ffmpeg_log_path=None,
+                         cut_start=None, cut_end=None):
     """録画結果を配信用の1本へ変換する(モジュール docstring 参照)。
 
     on_progress が指定されていれば、実際に変換処理が完了した**出力側の**動画時間
-    (秒、float)をおよそ PROGRESS_REPORT_INTERVAL_SEC 秒間隔で呼び出す。倍速録画でも
-    出力は等倍なので、この値はそのまま「コンテンツ秒数」として
-    `replayInfo.estimatedDurationSeconds` と比較できる。
+    (秒、float)をおよそ PROGRESS_REPORT_INTERVAL_SEC 秒間隔で呼び出す。この値は
+    そのまま「コンテンツ秒数」として `replayInfo.estimatedDurationSeconds` と比較できる。
 
     ffmpeg_log_path を指定すると、`-progress` の生出力(frame=/fps=/bitrate=等、
     out_time_ms以外の全キー)をこのファイルへ書き出す。CloudWatch Logsへ全行流すと
     1ジョブで数千行に達し他のログを埋もれさせるため(Issue #58フォローアップ、実機の
-    管理画面ログビューアで発覚)、`recording/pipeline.py`のffmpeg_video.log/
-    ffmpeg_audio.logと同じ方針でファイルへ退避し、呼び出し側(entrypoint.py)が
+    管理画面ログビューアで発覚)、録画時の`ffmpeg_video.log`
+    (`recording/framesync.py`)と同じ方針でファイルへ退避し、呼び出し側(entrypoint.py)が
     変換完了後にS3(期限付き)へアップロードする。変換が失敗した場合のみ、診断のため
     末尾を`log()`(CloudWatch行き)にも残す。
     """
     width, height = probe_resolution(input_path)
-    audio_sample_rate = probe_audio_sample_rate(input_path) if time_scale != 1.0 else None
-    if time_scale != 1.0 and audio_sample_rate is None:
-        # 音声トラック無しの録画は通常発生しないが、ここで丸ごと失敗させるより
-        # 映像を救う方が損失が小さい(音声は元の速度のまま残るのではなく落ちる)。
-        log("WARNING: 音声のサンプルレートを取得できませんでした。映像のみ等倍へ変換します")
-
     cmd = build_convert_cmd(
         input_path, output_path,
-        width=width, height=height, time_scale=time_scale,
+        width=width, height=height,
         watermark_path=watermark_path, watermark_width=watermark_width,
-        audio_sample_rate=audio_sample_rate, gpu_encode=gpu_encode,
         cut_start=cut_start, cut_end=cut_end,
     )
     target_width, target_height = delivery_resolution(width, height)
     log(
         f"配信用に変換します: {width}x{height} -> {target_width}x{target_height} "
-        f"(time_scale={time_scale} watermark={'あり' if watermark_path else 'なし'} "
-        f"encoder={'NVENC' if gpu_encode else 'libx264'} cut={cut_start}〜{cut_end})"
+        f"(watermark={'あり' if watermark_path else 'なし'} "
+        f"cut={cut_start}〜{cut_end})"
     )
 
     if on_progress is None:

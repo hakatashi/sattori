@@ -7,7 +7,6 @@
 MOD側の`fps_monitor.cpp`(`FpsMonitor: ...`行を出力していたスレッド)も、誰も読まない
 ログだったためIssue #392で削除した。
 """
-import datetime
 import os
 import re
 import time
@@ -94,7 +93,7 @@ def wait_for_log_marker(log_path, marker, timeout, poll_interval=0.1, log_all=Fa
 
 
 # ---------------------------------------------------------------------------
-# リプレイの再生を確定したキー入力の時刻(配信版のカット開始位置、Issue #266)
+# リプレイの再生を確定したキー入力の位置(配信版のカット開始位置、Issue #266)
 # ---------------------------------------------------------------------------
 # 全タイトルのMOD(`mods/thNN_replay_autoplay/dllmain.cpp`)は、メニュー操作のキーを押す
 # **直前**に`Step N: ...`の行をログへ出し、最後のキー(再生を確定するEnter)を押してから
@@ -104,68 +103,12 @@ MENU_STEP_LOG_RE = re.compile(r"\] Step \d+: ")
 SEQUENCE_COMPLETE_LOG = "sequence complete"
 # MODログの行頭の時刻(`mods/core/log.cpp`、`GetLocalTime()`のローカル時刻・日付なし)。
 _LOG_LINE_TIME_RE = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\.(\d{3})\] ")
-# 同期マーカー行(`recording/sync_marker.py`)。行頭のローカル時刻と壁時計のepoch秒の両方を
-# 持つので、ローカル時刻→epoch秒の換算(タイムゾーン差)を実測できる。
-_SYNC_MARKER_EPOCH_RE = re.compile(r"SYNC_MARKER played epoch=([0-9.]+)")
 _SECONDS_PER_DAY = 24 * 60 * 60
 
 
 def _seconds_of_day(match):
     hour, minute, second, millis = (int(g) for g in match.groups())
     return hour * 3600 + minute * 60 + second + millis / 1000
-
-
-def _nearest_epoch(seconds_of_day, offset, reference_epoch):
-    """`seconds_of_day + offset`(日付を除いたepoch秒)を、`reference_epoch`に最も近い日付へ戻す。"""
-    base = seconds_of_day + offset
-    days = round((reference_epoch - base) / _SECONDS_PER_DAY)
-    return base + days * _SECONDS_PER_DAY
-
-
-def find_replay_start_epoch(log_path, reference_epoch=None):
-    """MODがリプレイの再生を確定するキーを押した壁時計時刻(epoch秒)。見つからなければNone
-    (`sequence complete`の行が無い=メニュー操作が完了していない場合も含む)。
-
-    MODログの行頭時刻は`GetLocalTime()`(ミリ秒精度、日付なし)なので、同じログにある
-    同期マーカー行(行頭のローカル時刻と`epoch=`の両方を持つ)からタイムゾーン差を実測して
-    換算する。同期マーカーが無ければ、このプロセスのタイムゾーン(WineもPythonも同じ
-    コンテナの`TZ`を見る)で換算する。`GetLocalTime()`はスピードハック(QPC等の偽装、
-    `mods/clock/speed_hack.cpp`)の対象外なので、倍速録画でも実時間のまま。
-
-    `reference_epoch`(既定は現在時刻)は日付を補うための目安で、ログ時刻の前後12時間以内なら
-    よい(日付をまたいだ録画のため)。
-    """
-    try:
-        with open(log_path, errors="replace") as f:
-            lines = f.readlines()
-    except OSError:
-        return None
-    last_step_sod = None
-    start_sod = None
-    offset = None
-    for line in lines:
-        time_match = _LOG_LINE_TIME_RE.match(line)
-        if not time_match:
-            continue
-        if start_sod is None:
-            if MENU_STEP_LOG_RE.search(line):
-                last_step_sod = _seconds_of_day(time_match)
-            elif SEQUENCE_COMPLETE_LOG in line:
-                start_sod = last_step_sod
-        marker_match = _SYNC_MARKER_EPOCH_RE.search(line)
-        if marker_match:
-            offset = float(marker_match.group(1)) - _seconds_of_day(time_match)
-    if start_sod is None:
-        return None
-    if reference_epoch is None:
-        reference_epoch = time.time()
-    if offset is None:
-        # どちらの方式でも offset は「ローカル0時のepoch秒」。日付が1日ずれていても
-        # _nearest_epoch() が直す。
-        local_midnight = datetime.datetime.fromtimestamp(reference_epoch).replace(
-            hour=0, minute=0, second=0, microsecond=0)
-        offset = local_midnight.timestamp()
-    return _nearest_epoch(start_sod, offset, reference_epoch)
 
 
 # ---------------------------------------------------------------------------
@@ -212,8 +155,7 @@ def read_frame_sync_unthrottled_frame(log_path):
 def find_frame_sync_replay_start_frame(log_path):
     """リプレイの再生を確定するキーを押した時点のフレーム番号(動画の先頭が0)。分からなければNone。
 
-    `find_replay_start_epoch()`のフレーム同期版。フレーム同期の録画は動画の時間(フレーム番号)が
-    基準で壁時計時刻を使えないため、**上限を解除した行のフレーム番号**(`FrameSync: unthrottled=1
+    録画は動画の時間(フレーム番号)が基準なので、**上限を解除した行のフレーム番号**(`FrameSync: unthrottled=1
     at frame=N`)から、その行と`sequence complete`より前の最後のStep行との**実時間の差**
     (MODログの行頭時刻)を、メニュー区間のフレームレート(60Hz)で遡って求める。メニュー区間は
     実時間60Hzで進むので誤差は数フレームで、配信版の開始位置(その1秒手前)には影響しない。
@@ -271,11 +213,11 @@ def is_score_zero(config, expected_score, scores=None):
 
     メニュー操作を取りこぼしてリプレイが始まらず、Practiceステージ選択画面などの静止で終了検知されて
     リプレイが映っていない動画が完成品として配信されてしまう不具合を防ぐため、この条件に合致した
-    録画試行は破棄してリトライする。
+    録画は破棄する。
 
     ゲームデータのバージョン差によるスコア読み取り失敗と区別するため、MODのスコア監視ログが1件も
     得られなかった場合(`not scores`)や、ゲーム自体にスコア監視が無いタイトル(`th09`)、期待スコアが
-    0以下の場合はリトライ対象としない。また、正常なプレイであればリプレイ記録スコアが正である限り
+    0以下の場合は破棄の対象としない。また、正常なプレイであればリプレイ記録スコアが正である限り
     再生中に必ずスコアは正になるため、正常な録画を誤って破棄することはない。
     """
     if config.game_id not in GAME_SCORE_MULTIPLIERS:

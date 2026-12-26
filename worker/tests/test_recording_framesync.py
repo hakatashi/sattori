@@ -10,8 +10,8 @@ import stat
 import numpy as np
 import pytest
 
-import pulse
-from recording import framesync, pipeline
+from recording import framesync
+from recording.end_detection import EndDetection
 from recording.modlog import find_frame_sync_replay_start_frame
 from recording_helpers import make_config
 
@@ -241,7 +241,7 @@ def _poll_file(tmp_path, frames):
 
 def _detection(template=None, replay_list_template=None):
     still_mask = np.ones((framesync.POLL_FRAME_H, framesync.POLL_FRAME_W), dtype=bool)
-    return pipeline._EndDetection(
+    return EndDetection(
         template=template, template_mask=still_mask, template_mad_threshold=15.0, still_mask=still_mask,
         replay_list_template=replay_list_template, replay_list_mask=still_mask,
         replay_list_mad_threshold=15.0,
@@ -335,10 +335,16 @@ def test_monitor_stops_when_the_poll_stream_stalls_in_real_time(tmp_path):
     assert any("120秒間フレームが届いていません" in m for m in messages)
 
 
-def test_monitor_timeout_is_a_fixed_120_minutes_not_scaled_by_time_scale():
-    assert framesync.RECORDING_TIMEOUT_SEC == 120 * 60
-    # 実時間の経路の`min(TIMEOUT_SEC * time_scale, MAX_WALL_CLOCK_TIMEOUT_SEC)`はtime_scale=1で60分になる
-    assert pipeline.TIMEOUT_SEC == 60 * 60
+def test_recording_timeout_stays_within_task_timeout():
+    """ステートマシンのtaskTimeout(150分)の前に、変換・アップロードの余裕を残して打ち切る(Issue #316)。"""
+    assert framesync.RECORDING_TIMEOUT_SEC <= (150 - 30) * 60
+
+
+def test_monitor_ignores_wine_log_content_written_before_monitoring_starts(tmp_path):
+    """起動時・メニュー操作中に出たwine.logの内容はクラッシュとみなさない(Issue #267)。"""
+    (tmp_path / "wine.log").write_text("Unhandled exception in an earlier phase\n")
+    result, _ = _monitor(tmp_path, [10] * 2000)
+    assert result.detected and not result.crashed
 
 
 def test_monitor_gives_up_at_the_recording_timeout(tmp_path):
@@ -475,7 +481,7 @@ def fake_environment(monkeypatch, tmp_path):
             f.write(b"muxed")
         return True
 
-    monkeypatch.setattr(framesync, "_launch_game", launch)
+    monkeypatch.setattr(framesync, "launch_game", launch)
     monkeypatch.setattr(framesync.subprocess, "Popen", Popen)
     monkeypatch.setattr(framesync, "_monitor_until_end", lambda *a, **k: state["monitor"])
     monkeypatch.setattr(framesync, "_count_video_frames", lambda path, env: state["video_frames"])
@@ -501,9 +507,6 @@ def test_attempt_hands_the_fifo_stop_file_and_audio_paths_to_the_mod(fake_enviro
     assert env["FRAME_SYNC_PIPE"].startswith("Z:") and env["FRAME_SYNC_PIPE"].endswith("framesync.fifo")
     assert env["FRAME_SYNC_STOP"].endswith("framesync.stop")
     assert env["FRAME_SYNC_AUDIO"].endswith(".audio.pcm")
-    # 倍速・低速録画・同期マーカーの変数は渡さない
-    for name in ("FPS_LIMIT_TARGET_HZ", "SPEED_HACK_MULTIPLIER", "SYNC_MARKER_TRIGGER"):
-        assert name not in env
     # 後片付け: FIFOは残さず、wineを必ず片付ける
     assert not os.path.exists(framesync.pipe_path(config))
     assert fake_environment["killed"] == 1
@@ -522,7 +525,6 @@ def test_attempt_succeeds_when_frame_counts_agree(fake_environment):
     assert result["counts"].ok
     # 再生区間 = 終了検知(70秒) - リプレイ再生確定のフレーム(Step 5から0.7秒前=600-42=558フレーム=9.3秒)
     assert result["play_sec"] == pytest.approx(70.0 - 558 / 60)
-    assert result["time_scale"] == 1.0
 
 
 def test_attempt_is_setup_error_when_the_mod_wrote_a_different_number_of_frames(fake_environment):
@@ -559,7 +561,7 @@ def test_attempt_classifies_timeout_and_stall_as_timeout(fake_environment):
 
 def test_attempt_fails_when_the_mod_does_not_support_frame_sync(monkeypatch, fake_environment):
     monkeypatch.setattr(framesync, "wait_for_log_marker", lambda *a, **k: None)
-    monkeypatch.setattr(framesync, "_log_failure_diagnostics", lambda *a: None)
+    monkeypatch.setattr(framesync, "log_failure_diagnostics", lambda *a: None)
     result = _attempt(fake_environment)
     assert not result["output_exists"] and result["classification"] == "setup_error"
     assert fake_environment["popen"] == []  # ffmpegは起動しない
@@ -570,7 +572,7 @@ def test_attempt_attaches_thprac_after_the_window_appears(monkeypatch, fake_envi
     calls = []
     fake_environment["config"] = make_config(
         instance_dir=fake_environment["config"].instance_dir, thprac_exe="thprac.exe")
-    monkeypatch.setattr(framesync, "find_window", lambda *a: calls.append("window") or (0, 0, 1, 1, "1"))
+    monkeypatch.setattr(framesync, "has_visible_window", lambda *a: calls.append("window") or True)
     monkeypatch.setattr(framesync, "attach_thprac", lambda *a, **k: calls.append("attach"))
     _attempt(fake_environment)
     assert calls == ["window", "attach"]
@@ -603,7 +605,7 @@ def verdict(monkeypatch, tmp_path):
     good_counts = framesync.check_frame_counts(3600, 3600, 3600 * 2940)
     state["result"] = {
         "output_exists": True, "classification": "good", "total_record_sec": 60.0, "cut": {
-            "startSec": 5.0, "endSec": 58.0}, "time_scale": 1.0, "counts": good_counts, "play_sec": 590.0,
+            "startSec": 5.0, "endSec": 58.0}, "counts": good_counts, "play_sec": 590.0,
         "detected": True, "last_preview": None,
     }
     state["good_counts"] = good_counts
@@ -703,13 +705,6 @@ def test_zero_score_fails_when_a_positive_score_was_expected(verdict, monkeypatc
     assert verdict["snapshots"] == ["score_zero"]
 
 
-def test_does_not_measure_duplicate_frame_rate(verdict, monkeypatch):
-    # 重複フレーム率による合否判定はフレーム同期では使わない
-    monkeypatch.setattr(pipeline, "measure_duplicate_rate",
-                        lambda *a, **k: pytest.fail("重複フレーム率を計測してはならない"))
-    assert _verdict(verdict) is True
-
-
 def test_unexpected_exception_is_a_failure_and_still_cleans_up(monkeypatch, tmp_path):
     killed = []
     monkeypatch.setattr(framesync, "attempt_recording_frame_sync",
@@ -718,39 +713,6 @@ def test_unexpected_exception_is_a_failure_and_still_cleans_up(monkeypatch, tmp_
     config = make_config(instance_dir=str(tmp_path))
     assert framesync.record_frame_sync(config, "/r.rpy", "/o.mp4", log=lambda m: None) is False
     assert killed == [1]
-
-
-# ---------------------------------------------------------------------------
-# CAPTURE_MODEによる経路の分岐
-# ---------------------------------------------------------------------------
-def test_record_with_retry_takes_the_frame_sync_path_only_when_capture_mode_is_set(monkeypatch):
-    events = []
-    monkeypatch.setattr(pulse, "create_null_sink", lambda *a, **k: events.append("sink") or "1")
-    monkeypatch.setattr(pulse, "unload_module", lambda *a, **k: True)
-    monkeypatch.setattr(framesync, "record_frame_sync", lambda *a, **k: events.append("frame_sync") or True)
-    monkeypatch.setattr(pipeline, "_record_with_retry", lambda *a, **k: events.append("realtime") or True)
-    config = make_config()
-
-    monkeypatch.delenv("CAPTURE_MODE", raising=False)
-    assert pipeline.record_with_retry(config, "/r.rpy", "/o.mp4", log=lambda m: None)
-    assert "realtime" in events and "frame_sync" not in events
-
-    events.clear()
-    monkeypatch.setenv("CAPTURE_MODE", "frame_sync")
-    assert pipeline.record_with_retry(config, "/r.rpy", "/o.mp4", log=lambda m: None)
-    assert "frame_sync" in events and "realtime" not in events
-    # ジョブ専用sinkは作る(Wineの出力先)
-    assert "sink" in events
-
-
-def test_other_capture_mode_values_keep_the_realtime_path(monkeypatch):
-    monkeypatch.setenv("CAPTURE_MODE", "realtime")
-    monkeypatch.setattr(pulse, "create_null_sink", lambda *a, **k: "1")
-    monkeypatch.setattr(pulse, "unload_module", lambda *a, **k: True)
-    called = []
-    monkeypatch.setattr(pipeline, "_record_with_retry", lambda *a, **k: called.append(1) or True)
-    assert pipeline.record_with_retry(make_config(), "/r.rpy", "/o.mp4", log=lambda m: None)
-    assert called == [1]
 
 
 # ---------------------------------------------------------------------------

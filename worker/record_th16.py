@@ -5,8 +5,6 @@
 下の `GameConfig` を触る前に必ず読むこと。** 録画パイプライン本体は `recording/`
 パッケージ、コマンドライン引数は `recording/cli.py` にあり、このファイルには
 th16 でしか成り立たない値だけを置く。
-
-録画の段はCPUのフレーム同期のみで、GPUの段は持たない(GPUインスタンスでの録画は未検証)。
 """
 from recording import cli
 from recording.config import GameConfig
