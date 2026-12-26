@@ -36,8 +36,6 @@ const BASE: Omit<
   recordingSpeed: 1,
   desyncDetected: null,
   timedOut: null,
-  queuePosition: null,
-  queueEstimatedWaitSeconds: null,
 };
 
 function buildJob(overrides: Partial<GetJobResponse> & { status: JobStatus }): GetJobResponse {
@@ -61,10 +59,6 @@ const SAMPLE_JOBS: { title: string; job: GetJobResponse | null; loadError?: stri
   { title: "status: pending", job: buildJob({ status: "pending" }) },
   { title: "status: queued", job: buildJob({ status: "queued" }) },
   { title: "status: launching", job: buildJob({ status: "launching" }) },
-  {
-    title: "status: recording（2倍速の倍速録画、Issue #288）",
-    job: buildJob({ status: "recording", game: "th15", recordingSpeed: 2, progress: 300 }),
-  },
   {
     title: "status: recording（進捗・プレビュー画像あり）",
     job: buildJob({
@@ -109,7 +103,7 @@ const SAMPLE_JOBS: { title: string; job: GetJobResponse | null; loadError?: stri
     }),
   },
   {
-    title: "status: done（倍速録画、変換前の動画が早送りである旨の説明あり、Issue #494）",
+    title: "status: done（倍速録画の過去のジョブ、変換前の動画が早送りである旨の説明あり、Issue #494）",
     job: buildJob({
       status: "done",
       recordingSpeed: 3,

@@ -11,7 +11,6 @@ import {
   isTh06ncLanguage,
   parseReplayInfo,
   recordingPlanFor,
-  recordingSpeedForStep,
   SUPPORTED_GAME_IDS,
   supportsTh06ncLanguage,
   supportsTh10BugfixMarisaB,
@@ -55,7 +54,7 @@ function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
 
 /**
  * 録画完了までの推定時間（分）。リプレイの尺が分からなければ null。録画の段（`recordingPlan.ts`）の
- * 最初の段で録れたときの値で、待ち行列での待ち時間や、混雑で後の段へ進んだときの延びは含まない
+ * 最初の段で録れたときの値で、混雑で後の段へ進んだときの延びは含まない
  * （`estimateRecordingCompletionSeconds()`）。
  */
 function estimatedCompletionMinutes(
@@ -66,12 +65,7 @@ function estimatedCompletionMinutes(
   if (durationSeconds === null || durationSeconds === undefined || first === undefined) {
     return null;
   }
-  const speed = recordingSpeedForStep(first);
-  const seconds = estimateRecordingCompletionSeconds(
-    durationSeconds,
-    speed,
-    first.captureMode === "frameSync" ? first.estimatedRealtimeFactor : undefined,
-  );
+  const seconds = estimateRecordingCompletionSeconds(durationSeconds, first.estimatedRealtimeFactor);
   return Math.max(1, Math.round(seconds / 60));
 }
 

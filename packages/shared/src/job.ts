@@ -74,18 +74,14 @@ export interface RecordingOptions {
    */
   th06ncLanguage?: Th06ncLanguage;
   /**
-   * 録画速度（Issue #288・#316）。**ユーザーは選ばない**（Issue #317）。録画の段
-   * （`recordingPlan.ts`）が決め、`POST /magic-links`が最初の段の速度を、`Launch`が実際に
-   * 割り当てる段の速度を書く。ジョブの途中で変わりうる。ワーカーへは`FPS_LIMIT_TARGET_HZ`として渡る。
-   *
-   * このフィールドの導入前に作られたジョブには無いため省略可能にしてあり、読むときは
-   * 必ず`recordingSpeedOf()`を通すこと（欠損は等倍）。
+   * 倍速録画（Issue #288）の録画速度。倍速録画は廃止した（`docs/decisions/0099`）ので新しいジョブには
+   * 書かず、旧レコードを読むためだけに残している。読むときは必ず`recordingSpeedOf()`を通すこと
+   * （欠損は等倍）。
    */
   recordingSpeed?: RecordingSpeed;
   /**
-   * 録画方式（Epic #399、Issue #387）。`recordingSpeed`と同じく録画の段が決め、`Launch`が実際に割り当てる
-   * 段の値を書く。ワーカーへは`frameSync`のとき`CAPTURE_MODE=frame_sync`として渡る。無い（Issue #387の
-   * 導入前に作られた）ジョブは`realtime`。読むときは`captureModeOf()`を通すこと。
+   * 録画方式（Epic #399、Issue #387）。新しいジョブは常に`frameSync`（`RECORDING_CAPTURE_MODE`）。
+   * 無い（Issue #387の導入前に作られた）ジョブは`realtime`。読むときは`captureModeOf()`を通すこと。
    */
   captureMode?: CaptureMode;
 }
@@ -95,7 +91,6 @@ export const DEFAULT_RECORDING_OPTIONS: RecordingOptions = {
   th10BugfixMarisaB: false,
   th06ncHighResolution: false,
   th06ncLanguage: "japanese",
-  recordingSpeed: 1,
 };
 
 /**
@@ -246,7 +241,7 @@ export interface JobRecord {
   experiment?: ExperimentSpec;
   /**
    * 最後に割り当てを試みた録画の段（`RecordingStep.id`、Issue #317）。`Launch`が段ごとに
-   * `options.recordingSpeed`と同時に書く。管理画面の表示用で、段の導入前のジョブには無い。
+   * 書く。管理画面の表示用で、段の導入前のジョブには無い。
    */
   recordingStepId?: string;
   /**
@@ -439,8 +434,8 @@ export interface JobRecord {
   /**
    * リプレイ終了を検知できないままタイムアウトで打ち切られた録画か（Issue #161）。
    * ワーカーが録画成功を確定させた直後に一度だけ判定し、`status` が converting
-   * 以降になった時点で値を持つ（`worker/recording/pipeline.py` の
-   * `attempt_recording()` が返す `classification` が `"timeout"` かどうかで決まる）。
+   * 以降になった時点で値を持つ（`worker/recording/framesync.py` の
+   * `attempt_recording_frame_sync()` が返す `classification` が `"timeout"` かどうかで決まる）。
    *
    * テンプレート照合・画面静止でリプレイ終了を検知できず録画時間の上限に達した
    * ことを意味し、リプレイ終盤が録画されていない可能性が高い（fps低下でゲーム内

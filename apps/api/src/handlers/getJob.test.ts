@@ -342,18 +342,6 @@ describe("GET /jobs/{jobId}", () => {
     expect(body.timedOut).toBeNull();
   });
 
-  it("queuePosition・queueEstimatedWaitSecondsは、レコードに待ち行列の値が残っていてもnullを返す(Issue #500)", async () => {
-    const { handler } = await import("./getJob.js");
-    for (const leftover of [{}, { gpuQueuePosition: 2, gpuQueueEtaSeconds: 900 }]) {
-      ddbMock.on(GetCommand).resolves({ Item: { ...doneJob, ...leftover } });
-      const res = await handler(makeEvent("job-1"), {} as never, () => {});
-      const body = parseBody(res as APIGatewayProxyStructuredResultV2);
-
-      expect(body.queuePosition).toBeNull();
-      expect(body.queueEstimatedWaitSeconds).toBeNull();
-    }
-  });
-
   it("ジョブが存在しなければ404を返す", async () => {
     ddbMock.on(GetCommand).resolves({});
     const { handler } = await import("./getJob.js");

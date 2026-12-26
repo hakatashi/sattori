@@ -42,8 +42,6 @@ function buildJob(overrides: Partial<GetJobResponse> = {}): GetJobResponse {
     recordingSpeed: 1,
     desyncDetected: null,
     timedOut: null,
-    queuePosition: null,
-    queueEstimatedWaitSeconds: null,
     ...overrides,
   };
 }

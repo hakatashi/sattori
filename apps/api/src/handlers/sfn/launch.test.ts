@@ -122,7 +122,7 @@ describe("sfn/launch handler", () => {
         expect.objectContaining({ ":nullType": "NULL" }),
         // 誰が実行しているか（Issue #49）。コスト推定がこの値で分岐する。
         expect.objectContaining({ ":w": "ec2" }),
-        expect.objectContaining({ ":step": "cpu-fs-2xl:eu-south-2", ":speed": 1, ":mode": "frameSync" }),
+        expect.objectContaining({ ":step": "cpu-fs-2xl:eu-south-2" }),
       ]),
     );
   });
@@ -377,13 +377,11 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
       .filter((call) => String(call.args[0].input.UpdateExpression).includes(expression));
   }
 
-  /** `setRecordingStep()`で書いた段・速度・録画方式（書いた順）。 */
-  function enteredSteps(): Array<[unknown, unknown, unknown]> {
-    return updateCalls("recordingStepId").map((call) => [
-      call.args[0].input.ExpressionAttributeValues?.[":step"],
-      call.args[0].input.ExpressionAttributeValues?.[":speed"],
-      call.args[0].input.ExpressionAttributeValues?.[":mode"],
-    ]);
+  /** `setRecordingStep()`で書いた段（書いた順）。 */
+  function enteredSteps(): unknown[] {
+    return updateCalls("recordingStepId").map(
+      (call) => call.args[0].input.ExpressionAttributeValues?.[":step"],
+    );
   }
 
   /** `capacityExhaustedTargets`へ書いた値（書いた順）。 */
@@ -427,7 +425,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
     await handler({ jobId: "job-1", attempt: 1, taskToken: "token-xyz" });
 
     // 自宅ワーカーがいなければ自宅の段は書かない。
-    expect(enteredSteps()).toEqual([["cpu-fs-2xl:eu-south-2", 1, "frameSync"]]);
+    expect(enteredSteps()).toEqual(["cpu-fs-2xl:eu-south-2"]);
     expect(userDataOf(0)).toContain("-e CAPTURE_MODE='frame_sync'");
     expect(userDataOf(0)).not.toContain("FPS_LIMIT_TARGET_HZ");
     expect(userDataOf(0)).not.toContain("GPU_WORKER");
@@ -446,13 +444,13 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
     expect(ec2Mock.commandCalls(CreateFleetCommand)).toHaveLength(2);
     expect(exhaustedWrites()).toEqual([["cpu-fs-2xl:eu-south-2"]]);
     expect(enteredSteps()).toEqual([
-      ["cpu-fs-2xl:eu-south-2", 1, "frameSync"],
-      ["cpu-fs-4xl:eu-south-2", 1, "frameSync"],
+      "cpu-fs-2xl:eu-south-2",
+      "cpu-fs-4xl:eu-south-2",
     ]);
     expect(statusValues()).toEqual([expect.objectContaining({ ":s": "launching" })]);
   });
 
-  it("自宅の段もframeSyncとして、CAPTURE_MODE付きの環境変数でオファーする", async () => {
+  it("自宅の段も、CAPTURE_MODE付きの環境変数でオファーする", async () => {
     mockJobStore(job);
     ddbMock.on(ScanCommand).resolves({ Items: [heartbeat()] });
     // オファーの書き込みと同時にclaimされた状態を返す。
@@ -466,7 +464,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
     await handler({ jobId: "job-1", attempt: 1, taskToken: "token-xyz" });
 
     expect(ec2Mock.commandCalls(CreateFleetCommand)).toHaveLength(0);
-    expect(enteredSteps()).toEqual([["home", 1, "frameSync"]]);
+    expect(enteredSteps()).toEqual(["home"]);
     const env = updateCalls("SET homeWorkerOfferState")[0]?.args[0].input.ExpressionAttributeValues?.[":env"];
     expect(env).toMatchObject({ CAPTURE_MODE: "frame_sync" });
     expect(env).not.toHaveProperty("FPS_LIMIT_TARGET_HZ");
@@ -520,7 +518,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
           speed: 2,
         },
       },
-    });
+    } as unknown as JobRecord);
 
     const { handler } = await import("./launch.js");
     await expect(handler({ jobId: "job-1", attempt: 1, taskToken: "token-xyz" })).rejects.toThrow(/使い切りました/);
@@ -621,7 +619,7 @@ describe("sfn/launch handler（録画の段、Issue #315・#317・#387）", () =
       /UnfulfillableCapacity/,
     );
 
-    expect(enteredSteps()).toEqual([["cpu-fs-4xl:eu-south-2", 1, "frameSync"]]);
+    expect(enteredSteps()).toEqual(["cpu-fs-4xl:eu-south-2"]);
     expect(ec2Mock.commandCalls(CreateFleetCommand)).toHaveLength(1);
     expect(exhaustedWrites().at(-1)).toEqual(["cpu-fs-2xl:eu-south-2", "cpu-fs-4xl:eu-south-2"]);
     expect(console.log).toHaveBeenCalledWith(

@@ -1,4 +1,3 @@
-import { recordingWallClockSeconds } from "@sattori/shared";
 import type { GetJobResponse } from "@sattori/shared";
 
 /**
@@ -38,7 +37,7 @@ export const PHASE_OVERRUN_FACTOR = 1.5;
 
 export interface PhaseBudgets {
   launching: number;
-  /** 録画フェーズの悲観バジェット(秒、**実時間**)。倍速録画なら等倍より短くなる。 */
+  /** 録画フェーズの悲観バジェット(秒、**実時間**)。段の実時間効率で伸縮する。 */
   recording: number;
   /**
    * 録画されるコンテンツの長さ(秒) = リプレイの再生時間。ワーカーが報告する進捗
@@ -62,12 +61,11 @@ export interface PhaseBudgets {
  * ジョブ全体(launching + recording + converting + uploading)の悲観的な合計所要時間(秒)を
  * 計算する。
  *
- * recording はリプレイを再生しながら録画するので、通常はリプレイの再生時間そのもの
- * (等倍)に `recordingScale`(`recordingScaleForJob()`)を掛ける。倍速録画
- * (Issue #288)では約1/N倍になる。**これを織り込まないと、残り時間を過大に出し続ける**。
+ * recording はリプレイの再生時間に `recordingScale`(`recordingScaleForJob()`)を掛ける。録画の速さは
+ * 段(CPUの性能)とタイトルで大きく違うので、**これを織り込まないと残り時間が大きく外れる**。
  *
- * converting は録画結果(等倍に戻した後の動画)に対する処理なので、倍速録画でも
- * 尺は変わらない——スケールしてはいけない。最悪ケースでも MIN_CONVERTING_RATE 倍速
+ * converting は録画結果の動画に対する処理で、録画の速さによらず尺は変わらない——
+ * スケールしてはいけない。最悪ケースでも MIN_CONVERTING_RATE 倍速
  * (recordingの1/3の長さ)で終わることを仮定する。
  *
  * uploading(Issue #202フォローアップ)は `uploadTotalBytes` が判明するまで(=launching/
@@ -95,18 +93,12 @@ export function computePhaseBudgets(
 }
 
 /**
- * 録画フェーズの実時間が、リプレイの尺(等倍の秒数)の何倍かかるか。等倍なら1、
- * 倍速録画なら約1.05/N(`recordingWallClockSeconds()`、ロード区間など
- * 実時間で進む部分のぶん理想値の1/Nより少し長い)。
+ * 録画フェーズの実時間が、リプレイの尺の何倍かかるか。割り当てた段の実測した実時間効率
+ * (`estimatedRealtimeFactor`、Issue #390)の逆数。段が未割り当て・実測値が無ければ1。
  */
-export function recordingScaleForJob(
-  job: Pick<GetJobResponse, "recordingSpeed" | "captureMode" | "estimatedRealtimeFactor">,
-): number {
-  // フレーム同期（Issue #390）は倍率が無く、段の実測した実時間効率で伸縮する。
-  if (job.captureMode === "frameSync" && job.estimatedRealtimeFactor !== undefined && job.estimatedRealtimeFactor > 0) {
-    return 1 / job.estimatedRealtimeFactor;
-  }
-  return recordingWallClockSeconds(1, job.recordingSpeed);
+export function recordingScaleForJob(job: Pick<GetJobResponse, "estimatedRealtimeFactor">): number {
+  const factor = job.estimatedRealtimeFactor;
+  return factor !== undefined && factor > 0 ? 1 / factor : 1;
 }
 
 export function computeOverallPercent(

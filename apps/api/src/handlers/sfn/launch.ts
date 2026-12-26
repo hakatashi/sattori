@@ -1,6 +1,5 @@
 import {
   durationSkippedStepIds,
-  recordingSpeedForStep,
   remainingRecordingSteps,
 } from "@sattori/shared";
 import type { Ec2RecordingStep, JobRecord, RecordingStep, WorkerHeartbeat } from "@sattori/shared";
@@ -52,8 +51,7 @@ import { HOME_WORKER_ROUTING_POLICY, selectHomeWorker } from "../../workerRoutin
  *    （Issue #315、`docs/decisions/0063`）。ステートマシンへ戻すと`WaitBeforeCheck`の3分を
  *    待つことになるため。
  *
- * 段ごとに、その段の録画速度を`options.recordingSpeed`へ書いてからワーカーの環境変数を作る。
- * 全段を使い切ったら、待っても在庫が戻る見込みが無いのでその場でジョブを失敗させる。
+ * 段ごとに、その`id`をジョブレコードへ書いてから割り当てる。全段を使い切ったら、待っても在庫が戻る見込みが無いのでその場でジョブを失敗させる。
  */
 export interface LaunchTaskEvent {
   jobId: string;
@@ -168,36 +166,16 @@ async function assignWorker(
 }
 
 /**
- * 段の`id`と録画速度をジョブレコードへ書き、それを反映したジョブを返す（以降の環境変数・
- * 推定はこの値から作る）。緊急停止などで書けなければ例外を投げて割り当てを止める
- * （判断は`HandleFailure`に任せる）。
+ * 段の`id`をジョブレコードへ書き、それを反映したジョブを返す。緊急停止などで書けなければ
+ * 例外を投げて割り当てを止める（判断は`HandleFailure`に任せる）。
  */
 async function enterStep(config: ApiConfig, job: JobRecord, step: RecordingStep): Promise<JobRecord> {
-  const recordingSpeed = recordingSpeedForStep(step);
-  const written = await setRecordingStep(
-    config.jobsTable,
-    job.jobId,
-    step.id,
-    recordingSpeed,
-    step.captureMode,
-  );
+  const written = await setRecordingStep(config.jobsTable, job.jobId, step.id);
   if (!written) {
     throw new Error(`ジョブ ${job.jobId} は停止済みか完了済みのため、段 ${step.id} を割り当てません`);
   }
-  console.log(
-    JSON.stringify({
-      event: "launch_step",
-      jobId: job.jobId,
-      stepId: step.id,
-      recordingSpeed,
-      captureMode: step.captureMode,
-    }),
-  );
-  return {
-    ...job,
-    recordingStepId: step.id,
-    options: { ...job.options, recordingSpeed, captureMode: step.captureMode },
-  };
+  console.log(JSON.stringify({ event: "launch_step", jobId: job.jobId, stepId: step.id }));
+  return { ...job, recordingStepId: step.id };
 }
 
 /** 複数の段の失敗を1つの例外にまとめる。 */

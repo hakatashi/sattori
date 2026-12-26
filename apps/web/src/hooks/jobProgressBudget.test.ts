@@ -96,38 +96,26 @@ describe("computePhaseBudgets（録画スケール）", () => {
     expect(computePhaseBudgets(900, 1).recordingContent).toBe(900);
   });
 
-  it("既定(引数省略)は等倍録画として計算する", () => {
+  it("既定(引数省略)は尺と同じ時間で録画するものとして計算する", () => {
     expect(computePhaseBudgets(900)).toEqual(computePhaseBudgets(900, 1));
   });
 });
 
-describe("recordingScaleForJob（倍速録画、Issue #288）", () => {
-  it("等倍は1", () => {
-    expect(recordingScaleForJob({ recordingSpeed: 1 })).toBe(1);
+describe("recordingScaleForJob（Issue #390）", () => {
+  it("段の実時間効率（尺÷録画の実時間）の逆数", () => {
+    expect(recordingScaleForJob({ estimatedRealtimeFactor: 2 })).toBeCloseTo(0.5);
+    expect(recordingScaleForJob({ estimatedRealtimeFactor: 0.6 })).toBeCloseTo(1 / 0.6);
   });
 
-  it("倍速録画は約1/N(実時間で進む区間のぶん少し長め)", () => {
-    expect(recordingScaleForJob({ recordingSpeed: 2 })).toBeCloseTo(0.525);
-    expect(recordingScaleForJob({ recordingSpeed: 4 })).toBeCloseTo(0.2625);
+  it("実測値が無ければ、尺と同じ時間とみなす", () => {
+    expect(recordingScaleForJob({})).toBe(1);
   });
 
-  it("倍速録画の録画バジェットは短くなるが、変換バジェットは尺のまま", () => {
+  it("録画バジェットは伸縮するが、変換バジェットは尺のまま", () => {
     const native = computePhaseBudgets(900, 1);
-    const speedup = computePhaseBudgets(900, recordingScaleForJob({ recordingSpeed: 3 }));
-    expect(speedup.recording).toBeLessThan(native.recording / 2);
-    expect(speedup.recordingContent).toBe(900);
-    expect(speedup.converting).toBe(native.converting);
-  });
-});
-
-describe("recordingScaleForJob（フレーム同期、Issue #390）", () => {
-  it("フレーム同期の段の実時間効率（尺÷録画の実時間）の逆数", () => {
-    expect(recordingScaleForJob({ recordingSpeed: 1, captureMode: "frameSync", estimatedRealtimeFactor: 2 })).toBeCloseTo(0.5);
-    expect(recordingScaleForJob({ recordingSpeed: 1, captureMode: "frameSync", estimatedRealtimeFactor: 0.6 })).toBeCloseTo(1 / 0.6);
-  });
-
-  it("実測値が無い・実時間の段なら従来の倍率の見積もり", () => {
-    expect(recordingScaleForJob({ recordingSpeed: 1, captureMode: "frameSync" })).toBe(1);
-    expect(recordingScaleForJob({ recordingSpeed: 2, captureMode: "realtime", estimatedRealtimeFactor: 5 })).toBeCloseTo(0.525);
+    const fast = computePhaseBudgets(900, recordingScaleForJob({ estimatedRealtimeFactor: 3 }));
+    expect(fast.recording).toBeLessThan(native.recording / 2);
+    expect(fast.recordingContent).toBe(900);
+    expect(fast.converting).toBe(native.converting);
   });
 });

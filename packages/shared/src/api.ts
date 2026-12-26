@@ -149,16 +149,12 @@ export interface GetJobResponse {
    */
   replayInfo: ReplayInfo | null;
   /**
-   * このジョブの録画速度（Issue #288）。`RecordingOptions.recordingSpeed`を`recordingSpeedOf()`で
-   * 正規化した値（旧ジョブは1）。`Launch`が割り当てる録画の段の速度を書く（Issue #317）ので、常に
-   * 「実際に録る速度」（フレーム同期の段は常に1）。ジョブページは速度の表示と、進捗バー・残り時間推定
-   * （録画フェーズの実時間の伸縮）に使う。段が途中で変わっても、フォールバックしたことは伝えない。
+   * 倍速録画（Issue #288）で録ったジョブの録画速度（`recordingSpeedOf()`で正規化した値）。倍速録画は
+   * 廃止した（`docs/decisions/0099`）ので、新しいジョブは常に1。完了済みの過去のジョブで、変換前の動画が
+   * 早送りであることを断るためにだけ使う。
    */
   recordingSpeed: RecordingSpeed;
-  /**
-   * このジョブの録画方式（Epic #399、Issue #387）。`recordingSpeed`と同じく`Launch`が割り当てる段の値。
-   * `frameSync`のときは速度の概念が無く（`recordingSpeed`は1）、ETAは段の実時間効率で見積もる。
-   */
+  /** このジョブの録画方式（Epic #399、Issue #387）。新しいジョブは常に`frameSync`。 */
   captureMode?: CaptureMode;
   /**
    * `captureMode`が`frameSync`のときの、割り当てた段の実時間効率（尺÷録画の実時間。1なら尺と同じ時間で
@@ -181,14 +177,6 @@ export interface GetJobResponse {
    * `desyncDetected`と同時にtrueになりうる。その場合は両方の注意書きを並べて出す。
    */
   timedOut: boolean | null;
-  /**
-   * かつてのGPU録画の待ち行列での順位。GPUの段の廃止（`docs/decisions/0098`）で**常に null**。
-   * 開いたままの古いフロントが`queuePosition !== null`で待ち行列の表示を出すので、フィールドが
-   * 消えると`queued`の全ジョブに表示が出てしまう。古いフロントが無くなってから型ごと消す（Issue #501）。
-   */
-  queuePosition: number | null;
-  /** 同じく待ち行列の推定待ち秒数。**常に null**（`queuePosition`参照）。 */
-  queueEstimatedWaitSeconds: number | null;
 }
 
 /** APIエラーの統一形。 */

@@ -1,10 +1,10 @@
 import {
+  captureModeOf,
   estimateJobCost,
-  initialCaptureMode,
   isGameId,
-  isRecordingSpeed,
   isSupportedGame,
-  NATIVE_RECORDING_SPEED,
+  RECORDING_CAPTURE_MODE,
+  recordingSpeedOf,
 } from "@sattori/shared";
 import type {
   AdminCreateExperimentRequest,
@@ -51,9 +51,10 @@ function fail(message: string): ParsedExperimentRequest {
 /**
  * `POST /admin/experiments`のボディを検証して`ExperimentSpec`へ変換する。
  *
- * - 管理者向けなので、本番の段の配列に無いインスタンスタイプ・速度の組み合わせも許す（それが検証の目的）。
+ * - 管理者向けなので、本番の段の配列に無いインスタンスタイプも許す（それが検証の目的）。
  *   ただし**実在しない形・シェルに埋め込めない値・起動できない組み合わせ**は弾く。
- * - GPUの段は廃止したので、`platform: "gpu"`は弾く（`docs/decisions/0098`）。
+ * - 廃止したGPUの段（`platform: "gpu"`、`docs/decisions/0098`）・実時間の録画（`captureMode: "realtime"`と
+ *   1以外の`speed`、`docs/decisions/0099`）は弾く。
  * - 検証用イメージ（`workerImageTag`）は、EC2の段でだけ使える（`docs/decisions/0075`）。
  */
 export function parseExperimentRequest(
@@ -85,18 +86,12 @@ export function parseExperimentRequest(
   if (typeof stepReq !== "object" || stepReq === null) {
     return fail("step は必須です");
   }
-  if (stepReq.captureMode !== "realtime" && stepReq.captureMode !== "frameSync") {
-    return fail("step.captureMode は realtime か frameSync です");
+  if (stepReq.captureMode !== RECORDING_CAPTURE_MODE) {
+    return fail(`step.captureMode は ${RECORDING_CAPTURE_MODE} だけです（実時間の録画は廃止しました）`);
   }
-  let speed = stepReq.speed ?? NATIVE_RECORDING_SPEED;
-  if (!isRecordingSpeed(speed)) {
-    return fail("step.speed が不正です（1・2・3・4のいずれか）");
-  }
-  if (stepReq.captureMode === "frameSync") {
-    if (speed !== NATIVE_RECORDING_SPEED) {
-      return fail("frameSync の段の speed は 1 固定です");
-    }
-    speed = NATIVE_RECORDING_SPEED;
+  const { speed } = stepReq as { speed?: unknown };
+  if (speed !== undefined && speed !== 1) {
+    return fail("step.speed は指定できません（倍速録画は廃止しました）");
   }
 
   const workerImageTag = req.workerImageTag;
@@ -115,10 +110,8 @@ export function parseExperimentRequest(
     step = {
       id: experimentStepId({ kind: "home" }),
       kind: "home",
-      ...(stepReq.captureMode === "frameSync"
-        ? { captureMode: "frameSync" as const, speed: 1 as const }
-        : { captureMode: "realtime" as const, speed }),
-    } as RecordingStep;
+      captureMode: RECORDING_CAPTURE_MODE,
+    };
   } else if (stepReq.kind === "ec2") {
     if (stepReq.platform !== "cpu") {
       return fail("step.platform は cpu だけです（GPUの段は廃止しました）");
@@ -141,10 +134,8 @@ export function parseExperimentRequest(
       platform: stepReq.platform,
       region: stepReq.region,
       instanceTypes: [...types],
-      ...(stepReq.captureMode === "frameSync"
-        ? { captureMode: "frameSync" as const, speed: 1 as const }
-        : { captureMode: "realtime" as const, speed }),
-    } as RecordingStep;
+      captureMode: RECORDING_CAPTURE_MODE,
+    };
   } else {
     return fail("step.kind は home か ec2 です");
   }
@@ -192,8 +183,7 @@ export function buildExperimentJob(input: {
       watermark: input.options.watermark,
       th10BugfixMarisaB: input.options.th10BugfixMarisaB,
       th06ncHighResolution: false,
-      recordingSpeed: input.spec.step.speed,
-      captureMode: initialCaptureMode({ game: input.game, ...experiment }),
+      captureMode: RECORDING_CAPTURE_MODE,
     },
     outputPath: null,
     outputPath720p: null,
@@ -251,8 +241,8 @@ export function toExperimentResult(job: JobRecord, now: Date = new Date()): Admi
     workerImageTag: experiment?.workerImageTag ?? null,
     unsupportedGame: experiment?.unsupportedGame === true,
     stepId: job.recordingStepId ?? experiment?.step.id ?? "",
-    captureMode: job.options.captureMode ?? "realtime",
-    speed: job.options.recordingSpeed ?? NATIVE_RECORDING_SPEED,
+    captureMode: captureModeOf(job.options),
+    speed: recordingSpeedOf(job.options),
     workerKind: job.workerKind,
     instanceType: job.instanceType,
     availabilityZone: job.availabilityZone,

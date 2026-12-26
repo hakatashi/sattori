@@ -1,5 +1,5 @@
 import type { GameId } from "./games.js";
-import type { RecordingStep } from "./recordingPlan.js";
+import type { RECORDING_CAPTURE_MODE, RecordingStep } from "./recordingPlan.js";
 import type { RecordingSpeed } from "./recordingSpeed.js";
 
 /**
@@ -28,24 +28,14 @@ export interface ExperimentSpec {
 
 /** 実験ジョブの段の指定（`POST /admin/experiments`）。 */
 export type AdminExperimentStepRequest =
-  | { kind: "home"; captureMode: "realtime"; speed: RecordingSpeed }
-  | { kind: "home"; captureMode: "frameSync"; speed?: 1 }
+  | { kind: "home"; captureMode: typeof RECORDING_CAPTURE_MODE }
   | {
       kind: "ec2";
       platform: "cpu";
       region: string;
       /** 候補のインスタンスタイプ（1回の`CreateFleet`に渡す）。 */
       instanceTypes: string[];
-      captureMode: "realtime";
-      speed: RecordingSpeed;
-    }
-  | {
-      kind: "ec2";
-      platform: "cpu";
-      region: string;
-      instanceTypes: string[];
-      captureMode: "frameSync";
-      speed?: 1;
+      captureMode: typeof RECORDING_CAPTURE_MODE;
     };
 
 /** POST /admin/experiments のリクエスト。 */
@@ -74,8 +64,8 @@ export interface AdminCreateExperimentResponse {
 
 /**
  * 実験ジョブの結果（`GET /admin/experiments`の1件）。検証レポート用に、ジョブレコードと推定コストから
- * 品質・速度・課金時間をまとめる。**品質の判定値は`desyncDetected`・`timedOut`だけ**で、重複フレーム率などの
- * 録画ごとの詳細はワーカーのログ（`GET /admin/jobs/{jobId}/logs`）にある。
+ * 品質・速度・課金時間をまとめる。**品質の判定値は`desyncDetected`・`timedOut`だけ**で、録画ごとの
+ * 詳細はワーカーのログ（`GET /admin/jobs/{jobId}/logs`）にある。
  */
 export interface AdminExperimentResult {
   jobId: string;
@@ -87,6 +77,7 @@ export interface AdminExperimentResult {
   unsupportedGame: boolean;
   stepId: string;
   captureMode: string;
+  /** 廃止前の実時間の実験ジョブの録画速度。今のジョブは常に1。 */
   speed: RecordingSpeed;
   workerKind: string | null;
   instanceType: string | null;

@@ -58,8 +58,7 @@ export interface Config {
   dockerExtraArgs: string[];
   /**
    * 終了シグナルを受けてから実行中ジョブの完走を待つ上限（秒）。既定は
-   * **録画タイムアウト（等倍60分）＋変換の余裕に、廃止した低速録画（Issue #68、録画120分）の旧ジョブ分を見込んだ値**
-   * で、Step Functions 側のフェイルセーフ（`taskTimeout`、150分）と一致させてある。
+   * **録画タイムアウト（120分）＋変換の余裕を見込んだ値**で、Step Functions 側のフェイルセーフ（`taskTimeout`、150分）と一致させてある。
    * ここが短いと、AWS側がまだ待っているジョブをデーモンが先に打ち切ることになる。
    */
   drainTimeoutSec: number;

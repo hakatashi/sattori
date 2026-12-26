@@ -159,7 +159,6 @@ describe("POST /admin/experiments", () => {
           region: "us-east-1",
           instanceTypes: ["c7i.2xlarge"],
           captureMode: "frameSync",
-          speed: 1,
         },
         unsupportedGame: true,
       },

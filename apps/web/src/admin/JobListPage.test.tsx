@@ -101,7 +101,6 @@ describe("JobListPage", () => {
           region: "eu-south-2",
           instanceTypes: ["c7i.2xlarge"],
           captureMode: "frameSync",
-          speed: 1,
         },
       },
     };
@@ -117,7 +116,6 @@ describe("JobListPage", () => {
           region: "eu-south-2",
           instanceTypes: ["c7i.2xlarge"],
           captureMode: "frameSync",
-          speed: 1,
         },
         unsupportedGame: true,
       },

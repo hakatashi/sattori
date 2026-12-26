@@ -54,10 +54,6 @@
 
 /* 倍速録画(Issue #288)で走っていることの表示。異常ではないので retryHint と違い
    斜体にはせず、事実の注記として控えめに出す。 */
-.speedupHint {
-  color: var(--text-muted);
-}
-
 .grid {
   display: grid;
   grid-template-columns: 400px 1fr;

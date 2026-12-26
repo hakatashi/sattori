@@ -86,7 +86,6 @@ describe("buildRetryJob", () => {
       watermark: false,
       th10BugfixMarisaB: false,
       th06ncHighResolution: false,
-      recordingSpeed: 1,
       captureMode: "frameSync",
     });
     expect(retried.email).toBe("user@example.com");
@@ -134,7 +133,7 @@ describe("buildRetryJob", () => {
     expect("gpuQueueState" in retried).toBe(false);
   });
 
-  it("段の状態を引き継がず、速度を最初の段の速度へ戻して再実行する(Issue #317)", () => {
+  it("段の状態と、廃止した倍速・実時間の指定を引き継がずに再実行する(Issue #317・#501)", () => {
     const gpuJob: JobRecord = {
       ...failedJob,
       game: "th07",
@@ -148,7 +147,7 @@ describe("buildRetryJob", () => {
 
     const retried = buildRetryJob(gpuJob, "job-2", new Date("2026-08-01T00:00:00.000Z"));
 
-    expect(retried.options.recordingSpeed).toBe(1);
+    expect("recordingSpeed" in retried.options).toBe(false);
     expect(retried.options.captureMode).toBe("frameSync");
     expect("recordingStepId" in retried).toBe(false);
     expect("requestedRecordingSpeed" in retried).toBe(false);
