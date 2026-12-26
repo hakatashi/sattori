@@ -20,7 +20,7 @@ Sattori（東方リプレイ録画ウェブサービス）の全体設計。着�
 
 **リージョンは `eu-south-2`（スペイン）**。**SESとCloudFront用ACM証明書だけ`us-east-1`に
 残している**（`SattoriEdgeStack`、[`0001`](docs/decisions/0001-region-eu-south-2-ses-us-east-1.md)）。録画ワーカーのEC2も`eu-south-2`だけで
-起動する（GPUの`eu-north-1`へのフォールバックは撤去済み、[`0093`](docs/decisions/0093-remove-gpu-fallback-region.md)）。
+起動する。
 
 ```
 [ブラウザ: React/Vite SPA]
@@ -64,16 +64,17 @@ Sattori（東方リプレイ録画ウェブサービス）の全体設計。着�
   **進捗はポーリング**（[`decisions/0006`](docs/decisions/0006-progress-polling-not-websocket.md)）。
 - **配信は必ず CloudFront 経由**（S3 直リンク禁止）。永年無料枠で egress を実質ゼロにできる。
 - **録画ワーカーは EC2 Fleet と自宅サーバーの2種類あり、どちらも同じ ECR イメージ・同じ taskToken
-  契約で動く**（Issue #49。自宅へは段に自宅ワーカーがあるときだけ来る。GPUの段は別ECRイメージを使う、
-  [`0046`](docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md)〜[`0048`](docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md)）。自宅マシンは NAT 配下で
+  契約で動く**（Issue #49。自宅へは段に自宅ワーカーがあるときだけ来る）。自宅マシンは NAT 配下で
   到達できないため割り当ては**Pull 型**（[`0018`](docs/decisions/0018-home-worker-pull-assignment.md)）。**ワーカーの中に「自宅かEC2か」
   の分岐を作らないこと** —— 環境差分は起動側が渡す環境変数（`apps/api/src/workerEnv.ts`）で表す。
 - **録画速度・インスタンスタイプ・リージョンは、タイトルごとの「録画の段」の配列が決める**
   （`packages/shared/src/recordingPlan.ts`。ユーザーは速度を選ばない）。段を先頭から試し、使い切った段は
   `capacityExhaustedTargets`へ記録して飛ばす——**ジョブの速度は途中で変わりうる**。**フォールバックを変える
   ときは配列だけを書き換え、起動側に段やタイトルの分岐を書かないこと**（[`0066`](docs/decisions/0066-recording-fallback-plan-as-config.md)）。
-  ワーカーへは `FPS_LIMIT_TARGET_HZ` と `GPU_WORKER=1` を渡すだけで、**ワーカー側に倍率やタイトルの
-  分岐を作らない**（[`0010`](docs/decisions/0010-slow-motion-no-worker-side-branching.md)・[`0058`](docs/decisions/0058-speedup-recording-on-gpu-instances.md)）。
+  ワーカーへは環境変数（`CAPTURE_MODE` など）を渡すだけで、**ワーカー側に段やタイトルの
+  分岐を作らない**（[`0010`](docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
+- **録画はCPUのフレーム同期（`captureMode: "frameSync"`）だけで行う**。GPUの段は廃止した。過去のジョブの記録に残る
+  `gpu:`で始まる段の`id`を別の意味で使い回さないこと（[`0098`](docs/decisions/0098-remove-gpu-steps.md)）。
 - **Spot在庫の枯渇はジョブの中で永続エラーとして扱う**。その段は同じ`Launch`の中で飛ばし、リトライでも試さない。全段が尽きたら直ちに失敗させる（[`0063`](docs/decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。
 - **録画ワーカー（`worker/`）だけ Python**。**この例外は録画パイプラインに限る**（自宅ワーカーの
   常駐デーモン`home-worker/`は TypeScript、[`decisions/0003`](docs/decisions/0003-worker-python-home-worker-typescript.md)）。

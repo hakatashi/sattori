@@ -78,8 +78,8 @@
 
 ### 3.1 ポーリング（`hooks/useJobPolling.ts`）
 
-倍速録画（Issue #288）のジョブは録画フェーズが実時間で約1/N倍で終わる。進捗バジェット
-（`hooks/jobProgressBudget.ts`）はこれを`GetJobResponse.recordingSpeed`から織り込む
+フレーム同期の録画は、段によって尺より速くも遅くもなる。進捗バジェット
+（`hooks/jobProgressBudget.ts`）は録画の実時間を尺から換算して見積もる
 （織り込まないと「残り約○分」を過大に出し続ける）。ワーカーが報告する`progress`は実時間ではなく**コンテンツ秒数**
 なので、バジェット（実時間）と突き合わせる箇所では`recordingContent`を換算係数に使う。
 変換フェーズは等倍に戻した後の動画が対象なのでスケールしない。

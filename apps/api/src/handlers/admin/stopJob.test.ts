@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { DescribeInstancesCommand, EC2Client, TerminateInstancesCommand } from "@aws-sdk/client-ec2";
 import {
   DescribeExecutionCommand,
@@ -19,14 +19,11 @@ const REQUIRED_ENV: Record<string, string> = {
   CDN_DOMAIN: "cdn.example.net",
   JOBS_TABLE: "sattori-jobs",
   WORKER_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker:latest",
-  WORKER_GPU_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker-gpu:latest",
   WORKER_EXPERIMENTAL_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  WORKER_EXPERIMENTAL_GPU_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   TITLE_ASSETS_BUCKET: "title-assets-bucket",
   WORKER_LOG_GROUP: "/sattori/worker",
   WORKER_SUBNET_IDS: "subnet-xxxx,subnet-yyyy",
   WORKER_LAUNCH_TEMPLATE_ID: "lt-xxxx",
-  GPU_WORKER_LAUNCH_TEMPLATE_ID: "lt-gpu-xxxx",
   EMAIL_RATE_LIMIT_TABLE: "email-rate-limit",
   SETTINGS_TABLE: "sattori-settings",
   WORKERS_TABLE: "sattori-workers",
@@ -35,7 +32,6 @@ const REQUIRED_ENV: Record<string, string> = {
   SES_CONFIGURATION_SET: "sattori-config-set",
   WEB_BASE_URL: "https://sattori.hakatashi.com",
   ANALYTICS_EVENTS_TABLE: "sattori-analytics-events",
-  GPU_SLOTS_TABLE: "sattori-gpu-slots",
   STATE_MACHINE_ARN: "arn:aws:states:us-east-1:123456789012:stateMachine:RecordingStateMachine",
 };
 
@@ -374,86 +370,5 @@ describe("POST /admin/jobs/{jobId}/stop", () => {
 
   it("jobIdが無ければ400を返す", async () => {
     expect((await invoke()).statusCode).toBe(400);
-  });
-});
-
-describe("POST /admin/jobs/{jobId}/stop（GPU vCPU容量リースの返却、Issue #270）", () => {
-  beforeEach(() => {
-    ddbMock.reset();
-    ec2Mock.reset();
-    sfnMock.reset();
-    for (const [key, value] of Object.entries(REQUIRED_ENV)) {
-      vi.stubEnv(key, value);
-    }
-    vi.stubEnv("AWS_REGION", "us-east-1");
-    sfnMock.on(DescribeExecutionCommand).resolves({ status: "RUNNING" });
-    ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
-    sfnMock.on(StopExecutionCommand).resolves({});
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-  });
-
-  it("terminate後にGPU vCPU容量リースを返却する", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: recordingJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({
-      Item: {
-        slotKey: "gpu",
-        itemKey: "job#job-1",
-        jobId: "job-1",
-        vcpu: 4,
-        acquiredAt: "a",
-        expiresAt: "b",
-        expectedFinishAt: "c",
-      },
-    });
-    ddbMock.on(TransactWriteCommand).resolves({});
-    ddbMock.on(UpdateCommand).resolves({});
-
-    const res = await invoke("job-1");
-
-    expect(res.statusCode).toBe(200);
-    expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(1);
-    // 待機列（GpuQueueIndexのキー属性を含む）も剥がす。
-    const removeCall = ddbMock
-      .commandCalls(UpdateCommand)
-      .find((call) => String(call.args[0].input.UpdateExpression).includes("REMOVE gpuQueueState"));
-    expect(removeCall).toBeDefined();
-  });
-
-  it("待ち行列状態の後始末(clearGpuQueueState)が失敗しても停止処理を打ち切らない(200のまま)", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: recordingJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
-    // UpdateCommandの呼び出し順は
-    // markJobStopRequested → clearGpuQueueState → releaseHomeWorkerAssignment →
-    // 最終status確定。2番目(clearGpuQueueState)だけ失敗させる。
-    ddbMock
-      .on(UpdateCommand)
-      .resolvesOnce({})
-      .rejectsOnce(new Error("throttled"))
-      .resolves({});
-
-    const res = await invoke("job-1");
-
-    expect(res.statusCode).toBe(200);
-  });
-
-  it("リースが存在しない(非GPUジョブ)場合も200で成功する", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: recordingJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
-    ddbMock.on(UpdateCommand).resolves({});
-
-    const res = await invoke("job-1");
-
-    expect(res.statusCode).toBe(200);
-    expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(0);
-  });
-
-  it("GPUリース返却の失敗は停止処理を打ち切らない(200のまま)", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: recordingJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).rejects(new Error("throttled"));
-    ddbMock.on(UpdateCommand).resolves({});
-
-    const res = await invoke("job-1");
-
-    expect(res.statusCode).toBe(200);
   });
 });

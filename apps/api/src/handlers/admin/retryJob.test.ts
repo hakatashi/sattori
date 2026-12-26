@@ -7,7 +7,6 @@ import { mockClient } from "aws-sdk-client-mock";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import type { AdminRetryJobResponse, JobRecord } from "@sattori/shared";
 import { buildRetryJob } from "./retryJob.js";
-import { useLegacyGpuFirstPlans } from "../../testSupport/frameSyncPlan.js";
 import { createJobRecord } from "../../testSupport/jobRecord.js";
 
 const REQUIRED_ENV: Record<string, string> = {
@@ -16,14 +15,11 @@ const REQUIRED_ENV: Record<string, string> = {
   CDN_DOMAIN: "cdn.example.net",
   JOBS_TABLE: "sattori-jobs",
   WORKER_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker:latest",
-  WORKER_GPU_IMAGE: "123456789012.dkr.ecr.us-east-1.amazonaws.com/sattori-worker-gpu:latest",
   WORKER_EXPERIMENTAL_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  WORKER_EXPERIMENTAL_GPU_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   TITLE_ASSETS_BUCKET: "title-assets-bucket",
   WORKER_LOG_GROUP: "/sattori/worker",
   WORKER_SUBNET_IDS: "subnet-xxxx,subnet-yyyy",
   WORKER_LAUNCH_TEMPLATE_ID: "lt-xxxx",
-  GPU_WORKER_LAUNCH_TEMPLATE_ID: "lt-gpu-xxxx",
   EMAIL_RATE_LIMIT_TABLE: "email-rate-limit",
   SETTINGS_TABLE: "sattori-settings",
   WORKERS_TABLE: "sattori-workers",
@@ -32,7 +28,6 @@ const REQUIRED_ENV: Record<string, string> = {
   SES_CONFIGURATION_SET: "sattori-config-set",
   WEB_BASE_URL: "https://sattori.hakatashi.com",
   ANALYTICS_EVENTS_TABLE: "sattori-analytics-events",
-  GPU_SLOTS_TABLE: "sattori-gpu-slots",
   STATE_MACHINE_ARN: "arn:aws:states:us-east-1:123456789012:stateMachine:RecordingStateMachine",
 };
 
@@ -73,7 +68,7 @@ async function invoke(jobId?: string): Promise<APIGatewayProxyStructuredResultV2
 describe("buildRetryJob", () => {
   it("容量不足で使い切った段は引き継がない(Issue #315)", () => {
     const retried = buildRetryJob(
-      { ...failedJob, capacityExhaustedTargets: ["gpu:eu-south-2"] },
+      { ...failedJob, capacityExhaustedTargets: ["cpu-fs-2xl:eu-south-2"] },
       "job-2",
       new Date("2026-08-01T00:00:00.000Z"),
     );
@@ -116,7 +111,7 @@ describe("buildRetryJob", () => {
     expect(retried.retriedToJobId).toBeNull();
   });
 
-  it("GPU vCPU容量リースの待ち行列関連フィールドを引き継がない(Issue #270、忘れると新ジョブが待機中のまま他のGPUジョブの列を塞ぐ)", () => {
+  it("過去のジョブに残るGPUの待ち行列のフィールドを引き継がない(Issue #270)", () => {
     const waitingGpuJob: JobRecord = {
       ...failedJob,
       game: "th15",
@@ -140,28 +135,24 @@ describe("buildRetryJob", () => {
   });
 
   it("段の状態を引き継がず、速度を最初の段の速度へ戻して再実行する(Issue #317)", () => {
-    // 本物の計画は全タイトルがフレーム同期（等倍）なので、最初の段がGPUの3倍速の旧計画へ差し替えて確かめる。
-    const restoreLegacyPlans = useLegacyGpuFirstPlans();
-    try {
-      const fellBackJob: JobRecord = {
-        ...failedJob,
-        game: "th07",
-        options: { ...failedJob.options, recordingSpeed: 1 },
-        recordingStepId: "cpu:eu-south-2",
-        // 段の導入前のフォールバックの記録も捨てる。
-        requestedRecordingSpeed: 3,
-        speedupFallbackReason: "gpu_queue_wait",
-      };
+    const gpuJob: JobRecord = {
+      ...failedJob,
+      game: "th07",
+      options: { ...failedJob.options, recordingSpeed: 3, captureMode: "realtime" },
+      // 廃止したGPUの段（Issue #500）で録画した過去のジョブ。
+      recordingStepId: "gpu:eu-south-2",
+      // 段の導入前のフォールバックの記録も捨てる。
+      requestedRecordingSpeed: 3,
+      speedupFallbackReason: "gpu_queue_wait",
+    };
 
-      const retried = buildRetryJob(fellBackJob, "job-2", new Date("2026-08-01T00:00:00.000Z"));
+    const retried = buildRetryJob(gpuJob, "job-2", new Date("2026-08-01T00:00:00.000Z"));
 
-      expect(retried.options.recordingSpeed).toBe(3);
-      expect("recordingStepId" in retried).toBe(false);
-      expect("requestedRecordingSpeed" in retried).toBe(false);
-      expect("speedupFallbackReason" in retried).toBe(false);
-    } finally {
-      restoreLegacyPlans();
-    }
+    expect(retried.options.recordingSpeed).toBe(1);
+    expect(retried.options.captureMode).toBe("frameSync");
+    expect("recordingStepId" in retried).toBe(false);
+    expect("requestedRecordingSpeed" in retried).toBe(false);
+    expect("speedupFallbackReason" in retried).toBe(false);
   });
 });
 

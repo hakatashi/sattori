@@ -31,7 +31,7 @@ regex = '''\b(?:i|ami|sg|vpc|subnet|eni|snap|vol|key|rtb|igw|nat|eipalloc|lt|fl|
 tags = ["aws", "resource-id"]
 
 [rules.allowlist]
-description = "テストのダミー値。infra/cdk.json はGPU用AMI IDを設定として持つ(AMIは認証情報ではない)"
+description = "テストのダミー値。過去のコミットの infra/cdk.json にGPU用AMI IDが残っている(AMIは認証情報ではない。履歴も走査するので外さないこと)"
 paths = ['''(?i)\.test\.(ts|py)$''', '''^infra/cdk\.json$''']
 
 [[rules]]

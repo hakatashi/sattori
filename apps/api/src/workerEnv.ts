@@ -24,11 +24,6 @@ export interface WorkerEnvOptions {
    * 割り当て先に応じて決める。
    */
   spotInterruptionWatch: boolean;
-  /**
-   * GPU系インスタンスで起動するか（録画の段の`platform`、`recordingPlan.ts`）。自宅ワーカーは
-   * 常に false。
-   */
-  gpuWorker: boolean;
 }
 
 /**
@@ -94,19 +89,12 @@ export function buildWorkerEnv(
     // 割り当て先で分岐しない（`docs/decisions/0010`・`0066`）。
     env.CAPTURE_MODE = "frame_sync";
   } else if (recordingSpeed !== NATIVE_RECORDING_SPEED) {
-    // 倍速録画（Issue #288。GPUの段の実時間録画）。MOD（QPC偽装・Present上限・音声周波数）と
+    // 倍速録画（Issue #288）。今は実時間の段が無く（`docs/decisions/0098`）、実験ジョブでだけ使う。MOD（QPC偽装・Present上限・音声周波数）と
     // 録画スクリプトの実時間依存パラメータが、この1つの値（60×倍率）から同じ比率でスケールする。
     // QPC偽装の倍率（`SPEED_HACK_MULTIPLIER`）はワーカーがここから導出するので渡さない
     // （2つの値が食い違う余地を作らないため、`worker/recording/config.py`）。
     // 速度は`Launch`が割り当てる段（`recordingPlan.ts`）の速度を書いてからこの関数を呼ぶ。
     env.FPS_LIMIT_TARGET_HZ = String(recordingTargetHz(recordingSpeed));
-  }
-  if (options.gpuWorker) {
-    // GPU系インスタンスで起動する段。ワーカーはGPU描画必須でないタイトルもGPU描画
-    // （Xorg+nvidia）で録り、録画・変換ともNVENCでエンコードする
-    // （`worker/recording/timing.py`の`gpu_worker()`）。「どこで動くか」ではなく
-    // 「何が使えるか」を表す値（`docs/decisions/0010`）。
-    env.GPU_WORKER = "1";
   }
   if (options.spotInterruptionWatch) {
     env.SPOT_INTERRUPTION_WATCH = "1";

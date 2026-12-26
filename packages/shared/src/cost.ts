@@ -129,8 +129,8 @@ export const CLOUDFRONT_USD_PER_GB = 0.085;
  * での再計測がまだのため、実際の値とは数%ずれうる。次にこの定数を見直す際は
  * TWAで再計測すること。
  *
- * `gpu`はGPU必須のジョブ（`requiresGpuRecording()`: th06nc・th15と倍速録画、Issue #241・#288）
- * が使うGPU系インスタンス（`g6f.2xlarge`）の帯。CPU系とは全く別のハードウェア（NVIDIA L4
+ * `gpu`は廃止したGPUの段（`docs/decisions/0098`）が使っていた`g6f.2xlarge`の帯。過去のジョブの
+ * 表示・集計のために残してある（`gpuFull`も同じ）。CPU系とは全く別のハードウェア（NVIDIA L4
  * スライス搭載）で価格体系も異なるため、同じ`xlarge`/`2xlarge`に混ぜると誤差が大きい
  * （`sizeClassOf()`は末尾一致だけでは`g6f.2xlarge`と`c7i.2xlarge`を区別できないため、
  * 専用の帯として分離する必要がある）。2026-08-30〜09-29の本番で記録された`g6f.2xlarge`の
@@ -222,7 +222,7 @@ export interface CostBreakdown {
   misc: number;
   /**
    * リージョン間データ転送料（Issue #296）。`COST_PRICING_REGION`以外のリージョンで
-   * 起動したワーカー（GPUの容量不足フォールバック）だけが計上する。
+   * 起動したワーカー（過去のGPUの容量不足フォールバック）だけが計上する。
    */
   interRegionTransfer: number;
 }
@@ -350,8 +350,8 @@ function sizeClassOf(instanceType: string): keyof typeof FALLBACK_SPOT_PRICE_USD
  *
  * 最後に割り当てを試みた段（`recordingStepId`）、無ければ次に試す段（`recordingPlan.ts`）の
  * 第一候補のインスタンスタイプから決める。自宅ワーカーの段なら、その次のEC2の段で見積もる。
- * GPUの段は`id`だけで決める——配列から外した段（`gpu:eu-north-1`、`docs/decisions/0093`）で動いた
- * 過去のジョブも、GPUの単価で見積もるため。
+ * GPUの段は`id`だけで決める——GPUの段はすべて配列から外した（`docs/decisions/0093`・`0098`）ので、
+ * 過去のジョブをGPUの単価で見積もるには`id`を見るしかない。
  */
 function sizeClassOfJob(
   job: Pick<JobCostInput, "game" | "capacityExhaustedTargets" | "recordingStepId" | "experiment">,

@@ -28,7 +28,7 @@ export function SettingsPage() {
   const { data, loading, error, reload } = useAdminResource((t) => fetchAdminSettings(t), []);
 
   const [limitInput, setLimitInput] = useState("");
-  const [saving, setSaving] = useState<"killSwitch" | "limit" | "gpuTiers" | null>(null);
+  const [saving, setSaving] = useState<"killSwitch" | "limit" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // サーバー側の値が届いたら入力欄を初期化する（再取得のたびに上書きされないよう、
@@ -88,30 +88,6 @@ export function SettingsPage() {
     setSaving("limit");
     setActionError(null);
     updateAdminSettings(token, { monthlyCostLimitUsd: parsed })
-      .then(() => reload())
-      .catch((err: unknown) => {
-        if (err instanceof AdminUnauthorizedError) {
-          onUnauthorized();
-          return;
-        }
-        setActionError(err instanceof Error ? err.message : "不明なエラーが発生しました");
-      })
-      .finally(() => setSaving(null));
-  };
-
-  const handleToggleSkipGpuSteps = () => {
-    const next = !data.skipGpuSteps;
-    const confirmed = window.confirm(
-      next
-        ? "以降のジョブでGPUの段を試しません（自宅ワーカー・CPUの段から試し、GPU以外の段が無いタイトルは失敗します）。実機検証のための設定です。検証が終わったら必ず解除してください。よろしいですか？"
-        : "GPUジョブの起動を通常どおりに戻します。よろしいですか？",
-    );
-    if (!confirmed) {
-      return;
-    }
-    setSaving("gpuTiers");
-    setActionError(null);
-    updateAdminSettings(token, { skipGpuSteps: next })
       .then(() => reload())
       .catch((err: unknown) => {
         if (err instanceof AdminUnauthorizedError) {
@@ -194,33 +170,6 @@ export function SettingsPage() {
           </button>
         </div>
         <p className={styles.cardNote}>既定値は ${DEFAULT_MONTHLY_COST_LIMIT_USD} です。</p>
-      </div>
-
-      <div className={styles.card}>
-        <h2 className={styles.cardHeading}>GPUの段を飛ばす</h2>
-        <p className={styles.cardNote}>
-          これを有効にすると、録画の段のうちGPUの段をすべて飛ばし、自宅ワーカー・CPUの段から試します。
-          GPU以外の段を持たないタイトルは全段を使い切った扱いで失敗します。GPU以外の段の実機検証
-          （Issue #316・#317）用の設定で、検証後は必ず解除してください。
-        </p>
-        <p className={styles.status}>
-          現在の状態:{" "}
-          <span className={data.skipGpuSteps ? styles.statusStopped : styles.statusOk}>
-            {data.skipGpuSteps ? "GPUの段を飛ばしている" : "通常（最初の段から試す）"}
-          </span>
-        </p>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={handleToggleSkipGpuSteps}
-          disabled={saving !== null}
-        >
-          {saving === "gpuTiers"
-            ? "更新中…"
-            : data.skipGpuSteps
-              ? "通常の起動に戻す"
-              : "GPUの段を飛ばす"}
-        </button>
       </div>
 
       {actionError && <p className={styles.error}>{actionError}</p>}

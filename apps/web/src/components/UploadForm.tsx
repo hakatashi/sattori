@@ -6,7 +6,6 @@ import {
   DEFAULT_TH06NC_LANGUAGE,
   estimateRecordingCompletionSeconds,
   GAME_TITLES,
-  isGpuStep,
   isSupportedGame,
   isThpracPracticeReplay,
   isTh06ncLanguage,
@@ -71,7 +70,6 @@ function estimatedCompletionMinutes(
   const seconds = estimateRecordingCompletionSeconds(
     durationSeconds,
     speed,
-    isGpuStep(first),
     first.captureMode === "frameSync" ? first.estimatedRealtimeFactor : undefined,
   );
   return Math.max(1, Math.round(seconds / 60));

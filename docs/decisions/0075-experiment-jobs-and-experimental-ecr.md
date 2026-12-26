@@ -1,6 +1,6 @@
 # 0075. 技術検証は「実験ジョブ」と検証用ECRで本番パイプラインに乗せる
 
-- **状態**: 有効
+- **状態**: 有効（ただしGPU用の検証用ECRと`platform: "gpu"`は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-11-21
 - **対象**: apps/api / packages/shared / infra / docs
 - **関連**: Issue #397、Epic #399、#72（ステージング環境）、[`0002`](0002-ec2-launch-at-runtime-not-iac.md)、

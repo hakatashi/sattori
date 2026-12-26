@@ -1,6 +1,6 @@
 # 0048. GPU描画必須タイトル専用の別ECRリポジトリ（worker-gpu）を新設する
 
-- **状態**: 有効
+- **状態**: [`0098`](0098-remove-gpu-steps.md) によって置き換え済み（GPUの段ごと廃止した）
 - **決定日**: 2026-09-12
 - **対象**: infra / worker / apps/api
 - **関連**: Issue #241、`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`

@@ -9,8 +9,7 @@ export const GAME_IDS = [
   // th06 とは互換性が無い（Classic のリプレイは 1.02h では読み込めない）ため、
   // 別タイトルとして扱う。両方とも `SUPPORTED_GAME_IDS` に入っている（録画対応済み）。
   "th06c", // 東方紅魔郷: Classic
-  "th06nc", // 東方紅魔郷: New Classic。GPU描画必須のためth06/th06cとは別系統の
-            // EC2インスタンス（g6f.xlarge）で録画する（`apps/api/src/ec2.ts`、Issue #241）。
+  "th06nc", // 東方紅魔郷: New Classic
   "th07", // 東方妖々夢
   "th08", // 東方永夜抄
   "th09", // 東方花映塚
@@ -255,13 +254,11 @@ export const GAME_TITLES: Record<GameId, GameTitleInfo> = {
  * th06c（東方紅魔郷: Classic。th06の完全な再実装でth06c.exeがPE32+/x86-64、
  * Steamworks APIスタブ必須、GetProcAddressフックによる入力注入、touhou-recorder
  * reports/74〜77、Issue #240）に続き、th06nc（東方紅魔郷: New Classic。th06cと同系統
- * だがGPU描画が必須——Xvfb+wined3d+llvmpipeのソフトウェア描画では60fpsに遠く届かず、
- * Xorg+NVIDIA GRIDドライバ+DXVK(D3D11→Vulkan)によるGPUインスタンス（g6f.xlarge）
- * でのみ録画できる、touhou-recorder reports/78〜81、Issue #241）を追加し、
+ * だがテクスチャがBC7圧縮で、CPU描画ではMODがロード時に展開する、
+ * touhou-recorder reports/78〜81・96、Issue #241）を追加し、
  * th15（東方紺珠伝。th20と同世代（960p相当・%APPDATA%配下のcfg/replay）だが
- * 入力ポーリング方式はth06/07/08/10と同じGetDeviceState、Extraステージの
- * 高負荷演出のみCPUでは解消しない処理落ちがありGPU（wined3d+OpenGL、DXVKは
- * 不使用）のg6f系インスタンスで録画する、touhou-recorder reports/82、Issue #82）
+ * 入力ポーリング方式はth06/07/08/10と同じGetDeviceState、
+ * touhou-recorder reports/82、Issue #82）
  * を追加した。
  * th13（東方神霊廟。ver1.00cの非Steam版——Steam版はDRMで起動できない。%APPDATA%配下の
  * cfg/replay・DIK経由の入力注入・VsyncPatch不要、touhou-recorder reports/100、Issue #79）

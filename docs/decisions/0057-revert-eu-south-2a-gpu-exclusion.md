@@ -1,6 +1,6 @@
 # 0057. GPUジョブの`eu-south-2a`除外（[0055](0055-exclude-eu-south-2a-from-gpu-fleet.md)）を撤回する
 
-- **状態**: 有効
+- **状態**: [`0098`](0098-remove-gpu-steps.md) によって置き換え済み（GPUの段ごと廃止した）
 - **決定日**: 2026-09-22
 - **対象**: apps/api / infra
 - **関連**: Issue #281、[0055](0055-exclude-eu-south-2a-from-gpu-fleet.md)（Issue #267）

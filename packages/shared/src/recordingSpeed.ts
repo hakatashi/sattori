@@ -17,10 +17,11 @@ import type { GameId } from "./games.js";
  * フレームレート・監視のタイムアウト・変換（等倍への戻し）すべてへ一貫して適用する
  * （`worker/README.md` §5、`docs/decisions/0010`）。
  *
- * ## GPU必須
+ * ## 今は倍速の段が無い
  *
- * **2倍速以上は必ずGPUの段で録画する**。CPU描画（Xvfb+llvmpipe）では2倍速を維持できない
- * （touhou-recorder reports/89）。
+ * 倍速はGPUの段でだけ使っていたが、GPUの段を廃止した（`docs/decisions/0098`）ため、通常のジョブは
+ * すべて等倍（フレーム同期）になる。旧レコードの読み取りと、ワーカーに残る実時間の経路（Issue #501で
+ * 撤去予定）のために型と換算を残している。
  *
  * ## 低速録画は廃止した（Issue #391）
  *
@@ -86,41 +87,31 @@ export function recordingWallClockSeconds(contentSeconds: number, speed: Recordi
 /**
  * 録画開始から完了までの所要時間の見積もりに使う係数。**実測に基づく概算**で、2026-08-30〜
  * 09-29の本番ジョブの課金時間（`launchedAt`→`doneAt`）を「固定オーバーヘッド＋尺×係数」で
- * 近似した値（Issue #288）。GPU系（g6f.2xlarge）とCPU系（c7i-flex.xlarge等・自宅ワーカー）で
- * 変換速度が違うため分けて持つ。倍速録画の係数は本番検証で見直すこと。
+ * 近似した値（Issue #288、CPU系: c7i-flex.xlarge等・自宅ワーカー）。
  */
 export const COMPLETION_ESTIMATE = {
-  gpu: {
-    /** インスタンス起動・タイトル資産取得・ゲーム起動・アップロード等の固定分（秒）。 */
-    overheadSeconds: 180,
-    /** 配信用変換の所要時間（尺に対する比）。 */
-    convertRatio: 0.08,
-  },
-  cpu: {
-    overheadSeconds: 180,
-    convertRatio: 0.22,
-  },
+  /** インスタンス起動・タイトル資産取得・ゲーム起動・アップロード等の固定分（秒）。 */
+  overheadSeconds: 180,
+  /** 配信用変換の所要時間（尺に対する比）。 */
+  convertRatio: 0.22,
 } as const;
 
 /**
- * 録画の開始から完了（ダウンロード可能になる）までの推定秒数。待ち行列での待ち時間は含まない。
- * UIの「推定時間」表示と、GPU待ち行列のETA（`gpuQueue.ts`）が共有する。
+ * 録画の開始から完了（ダウンロード可能になる）までの推定秒数。UIの「推定時間」表示に使う。
  */
 export function estimateRecordingCompletionSeconds(
   contentSeconds: number,
   speed: RecordingSpeed,
-  gpu: boolean,
   /** フレーム同期の段の実時間効率（`RecordingStepLimits.estimatedRealtimeFactor`）。あれば倍率`speed`の代わりに使う。 */
   frameSyncRealtimeFactor?: number,
 ): number {
-  const profile = gpu ? COMPLETION_ESTIMATE.gpu : COMPLETION_ESTIMATE.cpu;
   const recording =
     frameSyncRealtimeFactor !== undefined && frameSyncRealtimeFactor > 0
       ? contentSeconds / frameSyncRealtimeFactor
       : recordingWallClockSeconds(contentSeconds, speed);
   return (
-    profile.overheadSeconds +
+    COMPLETION_ESTIMATE.overheadSeconds +
     recording +
-    contentSeconds * profile.convertRatio
+    contentSeconds * COMPLETION_ESTIMATE.convertRatio
   );
 }

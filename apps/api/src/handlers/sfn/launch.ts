@@ -1,9 +1,7 @@
 import {
   durationSkippedStepIds,
-  isGpuStep,
   recordingSpeedForStep,
   remainingRecordingSteps,
-  vcpusForInstanceType,
 } from "@sattori/shared";
 import type { Ec2RecordingStep, JobRecord, RecordingStep, WorkerHeartbeat } from "@sattori/shared";
 import { loadConfig } from "../../config.js";
@@ -14,7 +12,6 @@ import {
   launchTierFor,
   SPOT_CAPACITY_ERROR_CODES,
 } from "../../ec2.js";
-import { getGpuLease, releaseGpuSlot, shrinkGpuLease } from "../../gpuSlots.js";
 import {
   getHomeWorkerAssignment,
   listWorkerHeartbeats,
@@ -32,7 +29,6 @@ import {
   updateJobStatus,
   updateJobWorkerKind,
 } from "../../jobs.js";
-import { loadRecordingStepFilter } from "../../recordingSteps.js";
 import { CAPACITY_EXHAUSTED_MESSAGE } from "../../retryPolicy.js";
 import { buildWorkerEnv } from "../../workerEnv.js";
 import { HOME_WORKER_ROUTING_POLICY, selectHomeWorker } from "../../workerRouting.js";
@@ -90,15 +86,11 @@ async function assignWorker(
   job: JobRecord,
   event: LaunchTaskEvent,
 ): Promise<void> {
-  const excluded = await loadRecordingStepFilter(config, event.jobId);
   const exhausted = [...(job.capacityExhaustedTargets ?? [])];
   const failures: FleetLaunchError[] = [];
   // 試した段のうち、Spot在庫の枯渇以外の理由（一部のサブネットのクォータ超過など）で
   // 起動できなかった段があるか。あればリトライの余地があるので、失敗させずに例外を投げる。
   let retryable = false;
-  // この呼び出しでGPUの段を試したか。GPUの段を試した後でGPU以外の段へ進むならリースはもう要らない
-  // （GPUの段が最後の計画では、GPUの段の後に段が無いので返却は`HandleFailure`・`ReleaseGpuSlot`に任せる）。
-  let triedGpu = false;
 
   // 推定尺が段の`maxEstimatedDurationSeconds`を超えるジョブはその段を飛ばす（Issue #387）。
   // `remainingRecordingSteps()`が除外済みなので、ここでは記録とログだけを行う。
@@ -117,18 +109,11 @@ async function assignWorker(
     );
   }
 
-  const steps = remainingRecordingSteps(job, excluded);
+  const steps = remainingRecordingSteps(job);
   console.log(
     JSON.stringify({ event: "launch_steps", jobId: job.jobId, steps: steps.map((step) => step.id), exhausted }),
   );
   for (const step of steps) {
-    if (isGpuStep(step)) {
-      triedGpu = true;
-    } else if (triedGpu) {
-      triedGpu = false;
-      await releaseGpuLease(config, event.jobId);
-    }
-
     if (step.kind === "home") {
       if (await tryOfferToHomeWorker(config, job, step, event)) {
         return;
@@ -236,30 +221,11 @@ async function failForCapacity(
   event: LaunchTaskEvent,
   exhausted: FleetLaunchError,
 ): Promise<never> {
-  await releaseGpuLease(config, event.jobId);
   await updateJobStatus(config.jobsTable, event.jobId, "failed", CAPACITY_EXHAUSTED_MESSAGE, {
     unlessDone: true,
     errorCode: "capacity_exhausted",
   });
   throw exhausted;
-}
-
-/**
- * GPUの段を離れるジョブのリースを返却する。失敗しても録画は止めない
- * （`HandleFailure`と同じく、取りこぼしはリコンサイラが期限切れで回収する）。
- */
-async function releaseGpuLease(config: ApiConfig, jobId: string): Promise<void> {
-  try {
-    await releaseGpuSlot(config.gpuSlotsTable, jobId);
-  } catch (err) {
-    console.error(
-      JSON.stringify({
-        event: "release_gpu_slot_failed",
-        jobId,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-  }
 }
 
 /** 使い切った段の記録。失敗してもリトライで同じ段をもう一度試すだけなので起動は続ける。 */
@@ -282,8 +248,8 @@ async function recordExhaustedSteps(
 }
 
 /**
- * EC2の段を1台起動する。起動できたら true。一次リージョン以外の段は解決できないので
- * false を返し、呼び出し側は次の段へ進む。
+ * EC2の段を1台起動する。起動できたら true。一次リージョン以外の段と廃止したGPUの段は
+ * 解決できないので false を返し、呼び出し側は次の段へ進む。
  */
 async function launchOnEc2(
   config: ApiConfig,
@@ -291,29 +257,16 @@ async function launchOnEc2(
   event: LaunchTaskEvent,
   step: Ec2RecordingStep,
 ): Promise<boolean> {
-  const isGpuJob = step.platform === "gpu";
-  let maxVcpu: number | undefined;
-  if (isGpuJob) {
-    // GPU vCPU容量リース（Issue #270）。`AcquireGpuSlot`ステートが既に確保済みの
-    // はずだが、SFnのペイロードには乗せず自分のjobIdで読み直す（デプロイ中の
-    // 飛行中の実行との互換性・「リースが実在すること」の直前再確認を兼ねる。
-    // 詳細は `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`）。
-    const lease = await getGpuLease(config.gpuSlotsTable, event.jobId);
-    if (!lease) {
-      // GPUの段がCPUの段より後ろにある計画で、CPUの段を使い切ってここへ来た場合（`AcquireGpuSlot`は
-      // まだGPUの段を「次の段」と見なしていなかった）。待ち行列を経由するため、リトライで戻す。
-      // 失敗として`HandleFailure`へ渡り、通常のリトライ（`WaitBeforeCheck`の3分と試行回数を1つ消費する）で
-      // `AcquireGpuSlot`へ戻る。CPUの段は使い切りとして記録済みなので、戻った`AcquireGpuSlot`は
-      // GPUの段を次のEC2の段として待ち行列へ入れる（`docs/decisions/0073`）。
-      throw new Error(`GPUジョブ ${event.jobId} のvCPUリースが見つかりません`);
-    }
-    maxVcpu = lease.vcpu;
-  }
-
-  const tier = launchTierFor(config, step, { maxVcpu }, job.experiment);
+  const tier = launchTierFor(config, step, job.experiment);
   if (tier === null) {
     console.warn(
-      JSON.stringify({ event: "launch_step_unresolvable", jobId: job.jobId, stepId: step.id, region: step.region }),
+      JSON.stringify({
+        event: "launch_step_unresolvable",
+        jobId: job.jobId,
+        stepId: step.id,
+        region: step.region,
+        platform: step.platform,
+      }),
     );
     return false;
   }
@@ -330,24 +283,6 @@ async function launchOnEc2(
   await updateJobWorkerKind(config.jobsTable, event.jobId, "ec2");
   // コスト推定の課金起点（Issue #60）。リトライで再入しても最初の1回しか記録されない。
   await markJobLaunched(config.jobsTable, event.jobId);
-
-  // 実際に確保できたインスタンスタイプに合わせてリースを縮小する（例:
-  // 8vCPU仮予約→g6f.xlargeが取れたので4へ）。これにより残ったvCPUで別のジョブが
-  // 並列に走れる（ADR 0046「2台分の並列運用余地」）。縮小の失敗はジョブを
-  // 落とす理由にならない（`shrinkGpuLease`内でログのみに残し、リコンサイラが補正する）。
-  if (isGpuJob && maxVcpu !== undefined && instance.instanceType) {
-    const actualVcpu = vcpusForInstanceType(instance.instanceType);
-    if (actualVcpu !== null) {
-      await shrinkGpuLease(
-        config.gpuSlotsTable,
-        event.jobId,
-        maxVcpu,
-        actualVcpu,
-        instance.instanceType,
-        instance.instanceId,
-      );
-    }
-  }
   return true;
 }
 
@@ -398,7 +333,6 @@ async function tryOfferToHomeWorker(
   // （有効にすると`interruption_watcher.py`が7秒周期でタイムアウトし続ける）。
   const env = buildWorkerEnv(config, stepJob, event.taskToken, {
     spotInterruptionWatch: false,
-    gpuWorker: false,
   });
   try {
     const offered = await offerJobToHomeWorker({

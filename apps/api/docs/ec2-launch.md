@@ -1,7 +1,7 @@
 # EC2 ワーカーの起動（`ec2.ts` / `sfn/launch.ts`）
 
-EC2 Fleet でワーカーを起動する部分の参照仕様。候補インスタンスタイプ、GPU 系の別系統、
-起動の段とリージョンのフォールバック、UserData の中身を扱う。インスタンスタイプ・起動経路・
+EC2 Fleet でワーカーを起動する部分の参照仕様。候補インスタンスタイプ、
+起動の段のフォールバック、UserData の中身を扱う。インスタンスタイプ・起動経路・
 UserData を変える前に読むこと。[`apps/api/README.md`](../README.md) §4・§7 から分けた。
 
 ## 1. EC2 Fleet インスタンスタイプの分散配置（`ec2.ts`, Issue #29）
@@ -16,42 +16,26 @@ UserData を変える前に読むこと。[`apps/api/README.md`](../README.md) �
 | --- | --- | --- |
 | フレーム同期の`.2xlarge`帯（全タイトル、段の`id`は`cpu-fs-2xl:<region>`） | `FRAME_SYNC_2XLARGE_INSTANCE_TYPES` | `c7i.2xlarge` / `c7a.2xlarge` / `m7i.2xlarge`（運用実績あり。フレーム同期はタイプが品質に影響しないので、足すときの検証は簡単な速度確認だけ、[`decisions/0078`](../../../docs/decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)） |
 | フレーム同期の`.4xlarge`帯（全タイトル、`cpu-fs-4xl:<region>`） | `FRAME_SYNC_4XLARGE_INSTANCE_TYPES` | `c7i.4xlarge` |
-| 全タイトルのGPUの段（最後の段。倍速、th15・th20の等倍。th13は持たない） | `GPU_INSTANCE_TYPES` | `g6f.2xlarge`のみ（Issue #241・#82・#288、[`decisions/0058`](../../../docs/decisions/0058-speedup-recording-on-gpu-instances.md)）。GPUリースのvCPU量で`getCandidateInstanceTypes(step, { maxVcpu })`が絞る |
 
 > **候補を足す・変える前に
 > [`docs/decisions/0016`](../../../docs/decisions/0016-ec2-fleet-instance-type-diversification.md)
-> を必ず読むこと**（各候補の実機検証の裏付け・GPU帯が1タイプしかない理由・
+> を必ず読むこと**（各候補の実機検証の裏付け・
 > 「同スペック帯だから安全」が繰り返し裏切られている経緯）。インスタンスの起動を
 > CDK側へ移さない理由は [`0002`](../../../docs/decisions/0002-ec2-launch-at-runtime-not-iac.md)。
 > `CreateLaunchTemplateVersion`の`SourceVersion`に`$Default`ではなく`$Latest`を使う
 > 理由（CDKでLaunch Templateを変更してもジョブ起動に反映されないバグの修正）は
 > [`0051`](../../../docs/decisions/0051-launch-template-source-version-latest-not-default.md)。
 
-**GPUの段（`platform: "gpu"`）だけは別系統**——GPU用の
-Launch Template（`config.ec2.gpuLaunchTemplateId`、AMIはSSM動的解決ではなく
-事前構築したカスタムAMIを固定参照）・別ECRイメージ（`config.workerGpuImage`）を
-使い、`buildUserData()`が`docker run`に`--gpus all`を追加する
-（[`docs/decisions/0046`](../../../docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md)〜
-[`0048`](../../../docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md)）。
-ホストのNVIDIA Xorgドライバ（`nvidia_drv.so`・`libglxserver_nvidia.so*`）・32bit
-クライアントライブラリ（`libGLX_nvidia.so*`等）はファイル単位で個別マウントする必要が
-ある。ディレクトリごとマウントするとコンテナ自身の`xserver-xorg-core`由来モジュール
-（`libwfb.so`等）や32bit版Mesaを隠してしまい、前者はXorg起動不能、後者は32bitタイトル
-(th15)がGPUを使えずllvmpipeへ静かにフォールバックする（nvidia-container-toolkitは
-32bit互換ライブラリを自動マウントしないため。[`0052`](../../../docs/decisions/0052-gpu-xorg-driver-file-level-mount-not-directory.md)・
-[`0053`](../../../docs/decisions/0053-mount-32bit-nvidia-client-libraries-for-wine.md)）。
-
 **起動手段は録画の段（`recordingPlan.ts`）で、Spot在庫の枯渇ならその場で次へ進む**（Issue #315・#317、
 [`docs/decisions/0063`](../../../docs/decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)・[`0066`](../../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
 段を試すループは`launch.ts`の`assignWorker()`、段をLaunch Template・サブネット・イメージへ解決するのは`ec2.ts`の
 `launchTierFor()`、1段の起動は`launchRecordingInstance()`。Launch Templateは一次リージョンにしか無いので、
-それ以外のリージョンの段は解決できず飛ばす（[`0093`](../../../docs/decisions/0093-remove-gpu-fallback-region.md)）。
+それ以外のリージョンの段と、廃止したGPUの段（過去の実験ジョブに残る`platform: "gpu"`）は解決できず飛ばす
+（[`0093`](../../../docs/decisions/0093-remove-gpu-fallback-region.md)・[`0098`](../../../docs/decisions/0098-remove-gpu-steps.md)）。
 枯渇した段（全サブネット×全候補が枯渇、`isTierCapacityExhausted()`）は`JobRecord.capacityExhaustedTargets`へ
 記録し、リトライでは飛ばす。全段が尽きたら`launch.ts`が`capacity_exhausted`で直ちに失敗させる。クォータ超過は
 従来どおりリトライ。`FleetLaunchError`のメッセージは`handleFailure.ts`の容量不足判定（部分一致）が使うので
-形式を崩さないこと。試行ごとに作るLaunch Templateのバージョンは結果によらず消す。管理設定
-`skipGpuSteps`（`settings.ts`）は段の除外として読む（`recordingSteps.ts`、本番での
-実機検証用）。
+形式を崩さないこと。試行ごとに作るLaunch Templateのバージョンは結果によらず消す。
 
 起動したリージョンは`JobRecord.workerRegion`に記録し、terminateはそのリージョンへ送る（`ec2ClientFor(region)`）。
 今は常に一次リージョンだが、撤去したeu-north-1で動いた過去のジョブの記録が残っている。タグでの探索

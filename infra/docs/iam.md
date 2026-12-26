@@ -13,13 +13,8 @@ Lambda やワーカーに権限を足す・絞るときに読むこと。[`infra
   `ses:SendEmail`。SESサンドボックス中は送信先IDも権限チェック対象になるため、
   Resourceはアカウント配下のSES identity全体`identity/*`に絞っている）、
   SweepOrphanInstances Lambdaロール（`ec2:DescribeInstances`/`ec2:TerminateInstances`
-  ＋`states:DescribeExecution`＋`JobsTable`読み取り、Issue #23。GPU vCPU容量リースの
-  リコンサイラ（Issue #270）も同居するため`GpuSlotsTable`の読み書き＋
-  `dynamodb:TransactWriteItems`も持つ）、SweepStalledJobs
+  ＋`states:DescribeExecution`＋`JobsTable`読み取り、Issue #23）、SweepStalledJobs
   Lambdaロール（`states:DescribeExecution`＋`JobsTable`読み書き、Issue #132）、
-  AcquireGpuSlot/ReleaseGpuSlot Lambdaロール（`GpuSlotsTable`読み書き＋
-  `dynamodb:TransactWriteItems`。前者のみ`JobsTable`読み書きも持つ。**EC2権限は
-  一切持たない**——枠取りはDynamoDBの会計のみで完結する。Issue #270）、
   **`HomeWorkerRole`**（自宅サーバーの常駐デーモンがassumeする最小権限ロール、
   Issue #49。信頼ポリシーはアカウント内プリンシパル、`maxSessionDuration`は4時間
   ＝ジョブ1本の最長所要時間より確実に長い値。実際に誰が使えるかは、手動で作る

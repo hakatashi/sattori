@@ -18,14 +18,13 @@ import {
   fetchSpotPrice,
   findJobInstances,
   FleetLaunchError,
-  getCandidateInstanceTypes,
   isTierCapacityExhausted,
   launchRecordingInstance,
   launchTierFor,
   listTaggedInstances,
   terminateInstance,
 } from "./ec2.js";
-import type { LaunchConstraints, LaunchTier } from "./ec2.js";
+import type { LaunchTier } from "./ec2.js";
 import type { ApiConfig } from "./config.js";
 
 const ec2Mock = mockClient(EC2Client);
@@ -40,10 +39,7 @@ const config: ApiConfig = {
   cdnDomain: "cdn.example.net",
   jobsTable: "sattori-jobs",
   workerImage: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker:latest",
-  workerGpuImage: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-gpu:latest",
   workerExperimentalRepo: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  workerExperimentalGpuRepo:
-    "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   titleAssetsBucket: "title-assets-bucket",
   logGroup: "/sattori/worker",
   maxReplayBytes: 5 * 1024 * 1024,
@@ -55,12 +51,10 @@ const config: ApiConfig = {
   sesConfigurationSetName: "sattori-config-set",
   webBaseUrl: "https://sattori.hakatashi.com",
   analyticsEventsTable: "sattori-analytics-events",
-  gpuSlotsTable: "sattori-gpu-slots",
   ec2: {
     subnetIds: ["subnet-aaaa", "subnet-bbbb"],
     region: "eu-south-2",
     launchTemplateId: "lt-xxxx",
-    gpuLaunchTemplateId: "lt-gpu-xxxx",
   },
 };
 
@@ -174,42 +168,13 @@ describe("buildUserData", () => {
     expect(() => execFileSync("bash", ["-n"], { input: decoded })).not.toThrow();
   });
 
-  it("GPUの段はGPU系ECRイメージ・--gpus allを使う（Issue #241）", () => {
-    const decoded = Buffer.from(
-      buildUserData(config, { ...job, game: "th06nc" }, "task-token-abc", { gpu: true }),
-      "base64",
-    ).toString("utf-8");
-    expect(decoded).toContain(config.workerGpuImage);
-    expect(decoded).not.toContain(config.workerImage);
-    expect(decoded).toContain("docker run --rm --gpus all --ipc=host -e NVIDIA_DRIVER_CAPABILITIES=all -e NVIDIA_VISIBLE_DEVICES=all -e VK_LOADER_DEBUG=all $GPU_NVIDIA_MOUNTS -v /tmp/.X11-unix:/tmp/.X11-unix -v /etc/vulkan/icd.d:/etc/vulkan/icd.d:ro");
-    expect(decoded).toContain("for d in /dev/nvidia*; do");
-    expect(decoded).toContain("--device $d");
-    // ディレクトリ丸ごとマウントするとコンテナ自身のxserver-xorg-core由来モジュール
-    // （wfb等）が隠れてXorgが起動できなくなる（Issue #82実機検証で判明）ため、
-    // 個別ファイルだけをシェル側で動的に列挙してマウントする。
-    expect(decoded).not.toContain("-v /usr/lib/xorg/modules:/usr/lib/xorg/modules:ro");
-    expect(decoded).toContain("/usr/lib/xorg/modules/drivers/nvidia_drv.so");
-    expect(decoded).toContain("/usr/lib/xorg/modules/extensions/libglxserver_nvidia.so*");
-    // 32bitタイトル(th15)のwineプロセスがGPUクライアントライブラリを見つけられず
-    // llvmpipeへ静かにフォールバックする不具合(Issue #82実機検証で判明)への対応。
-    // nvidia-container-toolkitは64bitライブラリしか自動マウントしないため、
-    // 32bit版は個別にファイル単位でマウントする。
-    expect(decoded).not.toContain("-v /usr/lib/i386-linux-gnu:/usr/lib/i386-linux-gnu:ro");
-    expect(decoded).toContain("/usr/lib/i386-linux-gnu/libGLX_nvidia.so*");
-    expect(decoded).toContain("/usr/lib/i386-linux-gnu/libnvidia-*.so*");
-    expect(decoded).toContain("-e GPU_WORKER='1'");
-    // GPU用カスタムAMIはECS基盤ではないため、ECSエージェント停止処理は行わない。
-    expect(decoded).not.toContain("systemctl disable --now ecs");
-  });
-
-  it("CPUの段は--gpus allを付けず、ECSエージェント停止処理も行う（th06ncでも同じ）", () => {
+  it("GPU用のオプション（--gpus・GPU_WORKER）を付けず、ECSエージェント停止処理を行う（th06ncでも同じ）", () => {
     for (const game of ["th07", "th06nc"] as const) {
-      const decoded = Buffer.from(
-        buildUserData(config, { ...job, game }, "task-token-abc", { gpu: false }),
-        "base64",
-      ).toString("utf-8");
+      const decoded = Buffer.from(buildUserData(config, { ...job, game }, "task-token-abc"), "base64").toString(
+        "utf-8",
+      );
       expect(decoded).toContain(config.workerImage);
-      expect(decoded).not.toContain("--gpus all");
+      expect(decoded).not.toContain("--gpus");
       expect(decoded).not.toContain("GPU_WORKER");
       expect(decoded).toContain("systemctl disable --now ecs");
     }
@@ -226,72 +191,45 @@ function stepOf(game: GameId, id: string): Ec2RecordingStep {
 }
 
 /** 段を解決した`LaunchTier`（解決できない段はテストの書き間違いなので失敗させる）。 */
-function tierOf(
-  game: GameId,
-  id: string,
-  cfg: ApiConfig = config,
-  constraints: LaunchConstraints = {},
-): LaunchTier {
-  const tier = launchTierFor(cfg, stepOf(game, id), constraints);
+function tierOf(game: GameId, id: string): LaunchTier {
+  const tier = launchTierFor(config, stepOf(game, id));
   if (tier === null) {
     throw new Error(`${game} の段 ${id} を解決できない`);
   }
   return tier;
 }
 
-describe("getCandidateInstanceTypes", () => {
-  it("段の候補をそのまま返す", () => {
-    expect(getCandidateInstanceTypes(stepOf("th15", "gpu:eu-south-2"))).toEqual(["g6f.2xlarge"]);
-    expect(getCandidateInstanceTypes(stepOf("th11", "cpu-fs-2xl:eu-south-2"))).toEqual([
-      "c7i.2xlarge",
-      "c7a.2xlarge",
-      "m7i.2xlarge",
-    ]);
-  });
-
-  it("maxVcpu=8ならGPUの段はg6f.2xlargeを返す", () => {
-    expect(getCandidateInstanceTypes(stepOf("th15", "gpu:eu-south-2"), { maxVcpu: 8 })).toEqual([
-      "g6f.2xlarge",
-    ]);
-  });
-
-  it("CPUの段はmaxVcpuを渡されても一切変わらない(GPUリース制約が漏れない)", () => {
-    const step = stepOf("th11", "cpu-fs-2xl:eu-south-2");
-    expect(getCandidateInstanceTypes(step, { maxVcpu: 4 })).toEqual(getCandidateInstanceTypes(step));
-  });
-
-  it("候補が空になる制約(理屈上到達不能)は例外を投げる", () => {
-    expect(() => getCandidateInstanceTypes(stepOf("th15", "gpu:eu-south-2"), { maxVcpu: 4 })).toThrow(
-      /GPUリース/,
-    );
-  });
-});
-
 describe("launchTierFor", () => {
-  it("一次リージョンのCPUの段はCPU系Launch Template・一次リージョンのサブネット", () => {
+  it("一次リージョンの段は候補タイプ・Launch Template・一次リージョンのサブネットへ解決する", () => {
     const tier = tierOf("th07", "cpu-fs-2xl:eu-south-2");
     expect(tier).toMatchObject({
       id: "cpu-fs-2xl:eu-south-2",
       region: "eu-south-2",
-      gpu: false,
+      candidateInstanceTypes: ["c7i.2xlarge", "c7a.2xlarge", "m7i.2xlarge"],
       launchTemplateId: "lt-xxxx",
       subnetIds: ["subnet-aaaa", "subnet-bbbb"],
       workerImage: undefined,
     });
   });
 
-  it("一次リージョンのGPUの段はGPU系Launch Template", () => {
-    expect(tierOf("th08", "gpu:eu-south-2")).toMatchObject({
-      gpu: true,
-      launchTemplateId: "lt-gpu-xxxx",
-      candidateInstanceTypes: ["g6f.2xlarge"],
-    });
+  it("一次リージョン以外の段は解決できない（撤去したeu-north-1、Issue #472）", () => {
+    expect(
+      launchTierFor(config, { ...stepOf("th08", "cpu-fs-2xl:eu-south-2"), region: "eu-north-1" }),
+    ).toBeNull();
   });
 
-  it("一次リージョン以外の段は解決できない（撤去したeu-north-1、Issue #472）", () => {
-    for (const id of ["cpu-fs-2xl:eu-south-2", "gpu:eu-south-2"]) {
-      expect(launchTierFor(config, { ...stepOf("th08", id), region: "eu-north-1" })).toBeNull();
-    }
+  it("廃止したGPUの段は解決できない（過去の実験ジョブの再実行、Issue #500）", () => {
+    expect(
+      launchTierFor(config, {
+        id: "experiment:gpu:eu-south-2",
+        kind: "ec2",
+        platform: "gpu",
+        region: "eu-south-2",
+        instanceTypes: ["g6f.2xlarge"],
+        captureMode: "realtime",
+        speed: 2,
+      }),
+    ).toBeNull();
   });
 
   it("全タイトルの段が本番相当の構成で解決できる", () => {
@@ -391,42 +329,6 @@ describe("launchRecordingInstance", () => {
     expect(instance.availabilityZone).toBeNull();
   });
 
-  it("GPUの段はGPU専用Launch Template・g6f.2xlarge・worker-gpuイメージで起動する（Issue #241・#288）", async () => {
-    ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
-      LaunchTemplateVersion: { VersionNumber: 5 },
-    });
-    ec2Mock.on(CreateFleetCommand).resolves({
-      Instances: [{ InstanceIds: ["i-0123456789abcdef0"], InstanceType: "g6f.2xlarge" }],
-    });
-
-    await launchRecordingInstance(
-      config,
-      { ...job, game: "th07", options: { ...job.options, recordingSpeed: 3 } },
-      "task-token-abc",
-      tierOf("th07", "gpu:eu-south-2", config, { maxVcpu: 8 }),
-    );
-
-    const versionCall = ec2Mock.commandCalls(CreateLaunchTemplateVersionCommand)[0];
-    expect(versionCall?.args[0].input.LaunchTemplateId).toBe("lt-gpu-xxxx");
-    const fleetCall = ec2Mock.commandCalls(CreateFleetCommand)[0];
-    expect(fleetCall?.args[0].input.LaunchTemplateConfigs?.[0]).toMatchObject({
-      LaunchTemplateSpecification: { LaunchTemplateId: "lt-gpu-xxxx", Version: "5" },
-    });
-    // GPUの段もCPUと同じ全AZ(subnet-aaaa・subnet-bbbb)を候補にする
-    // (`eu-south-2a`除外[Issue #267/decisions#0055]はIssue #281で撤回済み)。
-    expect(fleetCall?.args[0].input.LaunchTemplateConfigs?.[0]?.Overrides).toEqual([
-      { SubnetId: "subnet-aaaa", InstanceType: "g6f.2xlarge" },
-      { SubnetId: "subnet-bbbb", InstanceType: "g6f.2xlarge" },
-    ]);
-    const userData = Buffer.from(
-      versionCall?.args[0].input.LaunchTemplateData?.UserData ?? "",
-      "base64",
-    ).toString("utf-8");
-    expect(userData).toContain("--gpus all");
-    expect(userData).toContain("-e FPS_LIMIT_TARGET_HZ='180'");
-    expect(userData).toContain("-e GPU_WORKER='1'");
-  });
-
   it("インスタンスが起動できなかった場合は Errors を含めて例外を投げる", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     ec2Mock.on(CreateLaunchTemplateVersionCommand).resolves({
@@ -465,7 +367,7 @@ describe("launchRecordingInstance", () => {
       config,
       { ...job, game: "th08" },
       "task-token-abc",
-      tierOf("th08", "gpu:eu-south-2"),
+      tierOf("th08", "cpu-fs-2xl:eu-south-2"),
     ).catch((e: unknown) => e);
 
     expect(err).toBeInstanceOf(FleetLaunchError);
@@ -516,13 +418,13 @@ describe("launchRecordingInstance", () => {
       .resolves({ Instances: [{ InstanceIds: ["i-ok"] }] });
 
     await launchRecordingInstance(config, job, "t", tierOf("th07", "cpu-fs-2xl:eu-south-2")).catch(() => {});
-    await launchRecordingInstance(config, job, "t", tierOf("th07", "gpu:eu-south-2"));
+    await launchRecordingInstance(config, job, "t", tierOf("th07", "cpu-fs-4xl:eu-south-2"));
 
     expect(
       ec2Mock.commandCalls(DeleteLaunchTemplateVersionsCommand).map((call) => call.args[0].input),
     ).toEqual([
       { LaunchTemplateId: "lt-xxxx", Versions: ["7"] },
-      { LaunchTemplateId: "lt-gpu-xxxx", Versions: ["7"] },
+      { LaunchTemplateId: "lt-xxxx", Versions: ["7"] },
     ]);
     errorSpy.mockRestore();
   });
@@ -547,15 +449,15 @@ describe("isTierCapacityExhausted（Issue #315）", () => {
   const capacityError = (SubnetId: string, InstanceType: string, ErrorCode = "UnfulfillableCapacity") => ({
     ErrorCode,
     LaunchTemplateAndOverrides: {
-      Overrides: { SubnetId, InstanceType: InstanceType as "g6f.2xlarge" },
+      Overrides: { SubnetId, InstanceType: InstanceType as "c7i.2xlarge" },
     },
   });
-  const types = ["g6f.2xlarge"] as "g6f.2xlarge"[];
+  const types = ["c7i.2xlarge"] as "c7i.2xlarge"[];
 
   it("全サブネットが容量不足なら使い切りと判定する", () => {
     expect(
       isTierCapacityExhausted(
-        [capacityError("a", "g6f.2xlarge"), capacityError("b", "g6f.2xlarge")],
+        [capacityError("a", "c7i.2xlarge"), capacityError("b", "c7i.2xlarge")],
         ["a", "b"],
         types,
       ),
@@ -563,7 +465,7 @@ describe("isTierCapacityExhausted（Issue #315）", () => {
   });
 
   it("報告の無いサブネットがあれば使い切りと判定しない", () => {
-    expect(isTierCapacityExhausted([capacityError("a", "g6f.2xlarge")], ["a", "b"], types)).toBe(false);
+    expect(isTierCapacityExhausted([capacityError("a", "c7i.2xlarge")], ["a", "b"], types)).toBe(false);
   });
 
   it("報告の無い候補タイプがあれば使い切りと判定しない", () => {
@@ -574,7 +476,7 @@ describe("isTierCapacityExhausted（Issue #315）", () => {
   it("クォータ超過が1件でも混ざれば使い切りと判定しない", () => {
     expect(
       isTierCapacityExhausted(
-        [capacityError("a", "g6f.2xlarge"), capacityError("b", "g6f.2xlarge", "MaxSpotInstanceCountExceeded")],
+        [capacityError("a", "c7i.2xlarge"), capacityError("b", "c7i.2xlarge", "MaxSpotInstanceCountExceeded")],
         ["a", "b"],
         types,
       ),
@@ -673,7 +575,6 @@ describe("listTaggedInstances", () => {
             {
               InstanceId: "i-aaa",
               LaunchTime: launchTime,
-              InstanceType: "g6f.xlarge",
               Tags: [
                 { Key: "Name", Value: "sattori-recorder" },
                 { Key: "sattori:jobId", Value: "job-1" },
@@ -694,10 +595,10 @@ describe("listTaggedInstances", () => {
     });
 
     await expect(listTaggedInstances()).resolves.toEqual([
-      { instanceId: "i-aaa", region: "eu-south-2", jobId: "job-1", launchTime, instanceType: "g6f.xlarge" },
-      // LaunchTime・InstanceTypeが返らなかった場合はnull
-      // （判定側が「たった今起動した」扱いにする。GPUリコンサイラも同様に扱う）。
-      { instanceId: "i-bbb", region: "eu-south-2", jobId: "job-2", launchTime: null, instanceType: null },
+      { instanceId: "i-aaa", region: "eu-south-2", jobId: "job-1", launchTime },
+      // LaunchTimeが返らなかった場合はnull
+      // （判定側が「たった今起動した」扱いにする）。
+      { instanceId: "i-bbb", region: "eu-south-2", jobId: "job-2", launchTime: null },
     ]);
     expect(ec2Mock.commandCalls(DescribeInstancesCommand)[0]?.args[0].input.Filters).toEqual([
       { Name: "tag-key", Values: ["sattori:jobId"] },
@@ -781,13 +682,9 @@ describe("launchTierFor の検証用イメージ（Issue #397）", () => {
   } as const;
 
   it("workerImageTagがあれば検証用リポジトリのイメージを使い、無ければ既定（undefined）", () => {
-    expect(launchTierFor(config, cpuStep, {}, { workerImageTag: "exp-1" })?.workerImage).toBe(
+    expect(launchTierFor(config, cpuStep, { workerImageTag: "exp-1" })?.workerImage).toBe(
       "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental:exp-1",
     );
-    expect(launchTierFor(config, cpuStep, {}, {})?.workerImage).toBeUndefined();
-    expect(
-      launchTierFor(config, { ...cpuStep, platform: "gpu", instanceTypes: ["g6f.2xlarge"] }, {}, { workerImageTag: "x" })
-        ?.workerImage,
-    ).toBe("123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu:x");
+    expect(launchTierFor(config, cpuStep, {})?.workerImage).toBeUndefined();
   });
 });

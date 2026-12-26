@@ -9,7 +9,6 @@ export * from "./th06ncLanguage.js";
 export * from "./recordingPlan.js";
 export * from "./experiment.js";
 export * from "./gpuRecording.js";
-export * from "./gpuQueue.js";
 export * from "./job.js";
 export * from "./api.js";
 export * from "./download.js";

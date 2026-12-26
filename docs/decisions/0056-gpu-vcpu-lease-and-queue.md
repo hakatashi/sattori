@@ -1,6 +1,6 @@
 # 0056. GPU録画ジョブのvCPU容量をDynamoDBでリースし、`Launch`の手前で待たせる
 
-- **状態**: 有効
+- **状態**: [`0098`](0098-remove-gpu-steps.md) によって置き換え済み（GPUの段ごと廃止した）
 - **決定日**: 2026-09-19
 - **対象**: apps/api / infra
 - **関連**: Issue #270、`docs/decisions/0018-home-worker-pull-assignment.md`、

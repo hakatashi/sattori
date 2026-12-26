@@ -1,9 +1,10 @@
 # th06nc（東方紅魔郷: New Classic）対応の技術的背景（Issue #241、touhou-recorder reports/78〜81）
 
+> **GPUの段は廃止した**（[`decisions/0098`](../../../docs/decisions/0098-remove-gpu-steps.md)）。今はCPU描画の
+> フレーム同期だけで録る。以下のGPUインスタンス・AMI・専用イメージの記述は、廃止前の技術的背景。
+
 GPU EC2導入・カスタムAMI固定方式の根拠は
 [`decisions/0046`](../../../docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md)。
-自宅ワーカーへオファーしない理由は
-[`decisions/0047`](../../../docs/decisions/0047-no-gpu-titles-for-home-worker.md)。
 GPU系専用ECRリポジトリを新設した理由は
 [`decisions/0048`](../../../docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md)。
 
@@ -16,10 +17,7 @@ th06とはリプレイ形式のバージョンが非互換なため、**th06と�
 
 ## GPU描画が必須（既存9タイトルとの最大の違い）
 
-> **2026-12-18現在、th06ncの録画プランはGPUの段を持たない**（`packages/shared/src/recordingPlan.ts`）。
-> ver 1.0.8のゲームデータはGPUインスタンスの枯渇でGPU描画（DXVK）を実機検証できていないため、
-> 未検証の組み合わせとして外した。GPUの段を戻すときは、ver 1.0.8でGPU描画の録画を実機検証してから。
-> 以下はGPUの段があった頃の技術的背景。
+> 以下はGPUの段があった頃の技術的背景。ver 1.0.8のゲームデータでは、GPU描画（DXVK）を実機検証していない。
 
 `g6f.2xlarge`が全リージョンで枯渇したら、CPU描画（BC7展開、`c7i.2xlarge`）の1/2倍速で録る
 （[`decisions/0067`](../../../docs/decisions/0067-th06nc-cpu-slow-motion-and-drop-1080p.md)。下の「CPU描画」の節）。
@@ -52,7 +50,7 @@ amdgpu固有の可能性が高い）があり、**本番はAWSのNVIDIA GPUイ�
   AMI側に導入し、`docker run --gpus all`（nvidia-container-toolkit）経由でコンテナへ
   マウントする想定。AMIのドライババージョンとコンテナが期待するバージョンが
   食い違うとXorg/DXVKが起動しない可能性が高い。AMI更新時は必ずworker-gpuイメージの
-  動作確認をセットで行うこと（`build-gpu-worker-ami` skill）。
+  動作確認をセットで行うこと（AMIの構築手順は git の履歴にある）。
 
 ## CPU描画（BC7展開。かつては1/2倍速の低速録画、現在はフレーム同期）
 
@@ -208,11 +206,6 @@ touhou-recorder側の初期実装が踏んだ地雷は、sattori側の共通実�
   ゲーム更新時は`verify-game-update` skillで必ず再確認すること。
 - ステージ番号・残機・グレイズのRVAは未特定。
 
-## 自宅ワーカーはスコープ外
-
-- 自宅ワーカーには常にオファーしない。CPU描画は自宅の環境では本番相当の検証をしていない（`apps/api/src/workerRouting.ts`の
-  `GAME_ROUTING_POLICIES.th06nc.offerToHomeWorker = false`、`decisions/0047`）。
-
 ## GPU実行時のx11grabキャプチャ競合（`poll_side_stream`）
 
 終了検知・進捗スクショ用の定期ポーリング（`vision.grab_frame()`）は毎回新規の
@@ -258,7 +251,7 @@ g6f.xlargeで起動しうる**ままにするとユーザー判断で決定し�
   素のUbuntu 24.04 AMIではOSSの`nouveau`ドライバが先にGPU（vGPU）を掴んでおり、
   `nvidia`ドライバがデバイスへアタッチできず`nvidia-smi`が`No devices were
   found`を返す。`/etc/modprobe.d/blacklist-nouveau.conf`で`nouveau`をブラック
-  リストし再起動することで解決する（`build-gpu-worker-ami` skillに手順追記済み）。
+  リストし再起動することで解決する。
 - **初回起動時のwineserverコールドスタート**: 新規EC2インスタンスでは1本目の
   録画がwineserverの初回起動遅延で失敗しやすい（reports/81 §10.1）。タイトル資産
   （WINEPREFIX）はS3から実行時ダウンロードする既存方式のため、AMI側にウォームアップ

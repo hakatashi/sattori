@@ -1,6 +1,6 @@
 # 0066. 録画速度・インスタンス・リージョンはタイトルごとの段の配列で決め、ユーザーに速度を選ばせない
 
-- **状態**: 有効
+- **状態**: 有効（ただしGPUの段と、待ち30分・クォータ超過で段を飛ばす契機、`skipGpuSteps`は[`0098`](0098-remove-gpu-steps.md)で廃止）
 - **決定日**: 2026-11-08
 - **対象**: packages/shared / apps/api / home-worker / apps/web / infra
 - **関連**: Issue #317、#315、#316、[`0010`](0010-slow-motion-no-worker-side-branching.md)・

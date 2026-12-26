@@ -13,8 +13,8 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
 
 > リージョン移設の経緯・SESとACMだけをus-east-1に残す判断・受け入れたトレードオフは
 > [`docs/decisions/0001`](../docs/decisions/0001-region-eu-south-2-ses-us-east-1.md)。
-> 以前あったGPUのフォールバック先スタック（eu-north-1）は撤去した
-> （[`docs/decisions/0093`](../docs/decisions/0093-remove-gpu-fallback-region.md)）。
+> 以前あったGPU用のリソース（フォールバック先のeu-north-1のスタックを含む）は撤去した
+> （[`docs/decisions/0098`](../docs/decisions/0098-remove-gpu-steps.md)・[`0093`](../docs/decisions/0093-remove-gpu-fallback-region.md)）。
 
 全スタックは`bin/sattori.ts`から起こし、`pnpm run deploy`（＝`cdk deploy --all`）で
 まとめてデプロイする。順序は`SattoriEdgeStack`→`SattoriStack`。
@@ -81,17 +81,7 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
   `HomeWorkerOfferIndex`（PK=`homeWorkerOfferState`, SK=`homeWorkerOfferExpiresAt`）
   がある。オファー中のジョブだけがこの属性を持つ（claim・撤回時にREMOVEする）ので、
   インデックス自体が「いまオファー中のジョブ一覧」になり、自宅デーモンは
-  `JobsTable`全体をScanせずにポーリングできる。同じパターンで**sparse GSI**
-  `GpuQueueIndex`（PK=`gpuQueueState`, SK=`gpuQueuedAt`）も持つ——GPU vCPU容量
-  リースの投入順（FIFO、Issue #270）を守るためのもので、待機中のジョブだけが
-  属性を持つ（枠取得・タイムアウト確定・緊急停止時にREMOVE）。
-  `GpuSlotsTable`（PK=`slotKey`固定値・SK=`itemKey`、TTLあり）はGPU録画ジョブ
-  （th06nc・th15）のvCPU容量リース台帳（Issue #270）。カウンタアイテムと
-  リースアイテムが同一パーティションに同居し、確保・縮小・返却はすべて
-  `TransactWriteItems`で行う（`Table.grantReadWriteData()`は
-  `dynamodb:TransactWriteItems`を含まないため、書き込むLambdaには`grant()`で
-  個別付与している）。詳細は
-  [`docs/decisions/0056`](../docs/decisions/0056-gpu-vcpu-lease-and-queue.md)。
+  `JobsTable`全体をScanせずにポーリングできる。
 - **SES・運用アラート**: `EmailIdentity`・`ConfigurationSet`は**`SattoriEdgeStack`
   （us-east-1）側**にあり、`SattoriStack`のLambdaは`SES_REGION`でリージョンを明示して呼ぶ。
   DKIM・MAIL FROM・DMARCのDNSレコードは手動で追加する（下記「デプロイ手順」4）。
@@ -101,11 +91,8 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
   [`docs/runbooks/ops-alerts.md`](../docs/runbooks/ops-alerts.md)。
 - **ECR**: `sattori-worker`（`maxImageCount: 2`でストレージコストを抑制。
   ワーカーイメージはタイトル数に依存しない共通部分のみで構成するため、Issue #22で
-  タイトル固有アセットをS3側へ分離済み）。GPU描画必須タイトル（th06nc等、Issue #241）
-  専用に`sattori-worker-gpu`をもう1本持つ（別Dockerfile・別ベースイメージのため分離、
-  [`docs/decisions/0048`](../docs/decisions/0048-separate-ecr-repo-for-gpu-workers.md)）。
-  実験ジョブ（Issue #397）の検証用イメージ置き場として`sattori-worker-experimental`・
-  `sattori-worker-experimental-gpu`も持つ（4世代保持・タグ無しは1日で削除。ワーカーのEC2ロールにだけpull権限、
+  タイトル固有アセットをS3側へ分離済み）。
+  実験ジョブ（Issue #397）の検証用イメージ置き場として`sattori-worker-experimental`も持つ（4世代保持・タグ無しは1日で削除。ワーカーのEC2ロールにだけpull権限、
   自宅ワーカーのロールには付けない。
   [`docs/decisions/0075`](../docs/decisions/0075-experiment-jobs-and-experimental-ecr.md)）。本番のリポジトリは
   2世代しか保持しないので、検証用タグを押さないこと。
@@ -116,31 +103,16 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
   除外していたが（Issue #29。VPCの`availabilityZones`明示指定での除外は
   CloudFormationのサブネット差し替えでCIDR重複エラーになり不可だったための対応）、
   eu-south-2にはレガシーAZが無いため現在はCDK側でのフィルタリングは行っていない。
-  GPUジョブ（`g6f`系）も`eu-south-2a`を一時除外していたが（Wineクラッシュ率が有意に
-  高い、[`docs/decisions/0055`](../docs/decisions/0055-exclude-eu-south-2a-from-gpu-fleet.md)）、
-  起動失敗（Spot容量不足）の増加が実害化したため撤回し、GPUジョブもCPU系と同じ全AZを
-  候補にしている（[`docs/decisions/0057`](../docs/decisions/0057-revert-eu-south-2a-gpu-exclusion.md)）。
 - **EC2 Launch Template**: ワーカー起動の基点（AMI/インスタンスタイプ/IAM/SG固定）。
   ジョブ固有のUserDataは**CDKではなく実行時にAWS SDKで**`CreateLaunchTemplateVersion`
   により上書きする（ここでのUserDataはプレースホルダで実際に使われることはない）。
   **この分離を崩さないこと** ——
   [`docs/decisions/0002`](../docs/decisions/0002-ec2-launch-at-runtime-not-iac.md)。
-  GPU必須のジョブ（th06nc・th15と倍速録画）専用にもう1本`GpuWorkerLaunchTemplate`を持つ
-  （`g6f.2xlarge`固定——Issue #288で起動候補を`g6f.2xlarge`だけにした、AMIはSSM動的解決ではなく事前構築したカスタムAMIをコンテキスト値
-  `gpuWorkerAmiIds`（リージョン→AMI IDの対応表）で固定参照する。**未設定のままsynthすると例外で失敗する**——`cdk.json`の`context`に設定するか、一時的には
-  `-c 'gpuWorkerAmiIds={"eu-south-2":"ami-…"}'`で指定すること、
-  AMI構築手順は`build-gpu-worker-ami` skill、
-  [`docs/decisions/0046`](../docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md)）。
-- **Step Functions**: `RecordingStateMachine`（Standard）。開始状態は`AcquireGpuSlot`
-  （GPU vCPU容量リース、Issue #270。非GPUジョブは即通過し空きが無ければ
-  `WaitForGpuSlot`→自分自身へ戻るループ、待機はリトライ回数を消費しない）→
-  `GpuSlotAcquired?`が`Launch`
-  （`waitForTaskToken`、150分タイムアウト+**15分のハートビートタイムアウト**）へ
-  進める。`Launch`成功後は`ReleaseGpuSlot`でリースを返却してから完了する。
+- **Step Functions**: `RecordingStateMachine`（Standard）。開始状態は`Launch`
+  （`waitForTaskToken`、150分タイムアウト+**15分のハートビートタイムアウト**）。
   失敗時 `WaitBeforeCheck`（3分）→
   `HandleFailure` → `ShouldRetry?`（`shouldRetry`なら`IncrementAttempt`して
-  **`Launch`ではなく`AcquireGpuSlot`へ**、そうでなければ`Fail`）。詳細・設計根拠は
-  [`docs/decisions/0056`](../docs/decisions/0056-gpu-vcpu-lease-and-queue.md)。
+  `Launch`へ戻り、そうでなければ`Fail`）。
   Spot在庫の枯渇はこのループを使わない（[`0063`](../docs/decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。
   `HandleFailure`自体が例外を投げても
   （DynamoDB/EC2 APIの一時的なスロットリング等）実行全体を即失敗させず、
@@ -151,9 +123,8 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
   ——自宅マシンの停電・回線断はAWS側から一切観測できず、これが無いとジョブが
   タスクタイムアウト（150分）まで「録画中」で固まる。EC2ワーカーにとっても
   ハング時の失敗検知が150分→15分に縮まる。
-  **タスクタイムアウトが150分なのは、低速録画（録画が最大120分）に変換・アップロードの30分を
-  足した値**（[`0064`](../docs/decisions/0064-cpu-slow-motion-and-g6-fallback-on-gpu-shortage.md)）。録画自体のタイムアウト
-  （`worker/recording/pipeline.py`の`TIMEOUT_SEC`）は等倍で60分（倍速録画ではさらに短い）。
+  **タスクタイムアウトが150分なのは、録画の上限（フレーム同期で実時間120分）に変換・アップロードの30分を
+  足した値**。
   実際の死活監視はハートビート（15分）が担っており、ワーカーが黙ればそちらが先に発火する。
   自宅デーモンの`HOME_WORKER_DRAIN_TIMEOUT_SEC`も同じ150分に揃えてある
   （`home-worker/README.md`）。**ハートビートを送らない古いワーカー
@@ -179,13 +150,13 @@ AWS CDK（TypeScript）による Sattori のインフラ定義。**2スタック
   （dockerデーモンにAWS認証情報を持たせないため）、いずれも`{jobId}`という同じ
   ストリーム名で書き込む。重複フレーム診断のため失敗時も残す。
 - **Lambda**（`NodejsFunction`、CJS出力。ESM出力だとAWS SDK内部の動的
-  `require("node:https")`がLambda(ESM)で失敗するため）× 25: createUpload /
+  `require("node:https")`がLambda(ESM)で失敗するため）× 24: createUpload /
   parseReplay / requestMagicLink / startJob / getJob /
   recordAnalyticsEvent / sendCompletionEmail / sfn.launch / sfn.handleFailure /
-  sfn.acquireGpuSlot / sfn.releaseGpuSlot（Issue #270）/
   sweepOrphanInstances / sweepStalledJobs（Issue #132）/ admin.authorizer /
   admin.listJobs / admin.getJobDetail / admin.getExecution / admin.getLogs /
-  admin.stopJob / admin.retryJob / admin.getCosts / admin.getAnalytics（Issue #149）/
+  admin.stopJob / admin.retryJob / admin.createExperiment /
+  admin.listExperiments / admin.getCosts / admin.getAnalytics（Issue #149）/
   admin.getSettings / admin.updateSettings。HTTP APIをトリガー
   としないものが3本あり、`sendCompletionEmail`は`JobsTable`のDynamoDB Streams
   （`eventName: MODIFY`・`NewImage.status: "done"`にフィルタ）、`sweepOrphanInstances`・
@@ -220,9 +191,6 @@ COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm run deploy                # ルートの 
 0. （初回のみ）管理画面用トークンをSSMへ手動で作成する（[`docs/admin.md`](docs/admin.md)参照。
    CDKでは作成できないSecureStringのため、忘れると`/admin/*`が403になり続ける。
    `--region eu-south-2`を指定すること）
-0.5. （初回のみ）GPU描画必須タイトル（th06nc等）用カスタムAMIを構築し、
-   `infra/cdk.json`の`context.gpuWorkerAmiIds`へAMI IDを設定する（`build-gpu-worker-ami` skill）。**未設定のままsynth/deployすると例外で
-   失敗する**（誤ってCPU系AMIのままGPU系を起動する事故を防ぐための意図的な設計）。
 1. `pnpm build`（`apps/web/dist`が無いと`BucketDeployment`はスキップされる）
 2. `cdk bootstrap`（初回のみ。`SattoriEdgeStack`用にus-east-1でも必要。
    `cdk bootstrap aws://<account>/us-east-1 aws://<account>/eu-south-2`）→
@@ -232,8 +200,7 @@ COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm run deploy                # ルートの 
    ECRリポジトリはeu-south-2側）。**`Launch`のハートビートタイムアウト（Issue #49）を
    追加・変更するデプロイでは、この手順を`cdk deploy`より先に行うこと**
    ——ハートビートを送らない古いイメージが残っていると全ジョブが15分で
-   タイムアウトする。th06nc等を変更した場合は`worker/Dockerfile.gpu`から
-   `sattori-worker-gpu`イメージも同様にpushする（`deploy-sattori` skill）。
+   タイムアウトする。
 4. ACM証明書のDNS検証用CNAME・SESのDKIM用CNAME・MAIL FROM用MX/TXT
    （`SesMailFromMxRecord`・`SesMailFromSpfRecord`）を、`cdk deploy`完了後の
    `SattoriEdgeStack`のCfnOutputを確認して外部DNSへ手動追加する

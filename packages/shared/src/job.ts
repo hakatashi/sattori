@@ -233,8 +233,8 @@ export interface JobRecord {
   workerRegion?: string;
   /**
    * このジョブで使い切った録画の段（`RecordingStep.id`、`recordingPlan.ts`、Issue #315・#317、
-   * `docs/decisions/0063`・`0066`）。Spot在庫の枯渇のほか、GPU枠の長時間待ち・クォータ超過で
-   * GPUの段を飛ばしたときも書く。同じジョブのリトライ（Spot中断後など）では試さない。
+   * `docs/decisions/0063`・`0066`）。Spot在庫の枯渇のほか、推定尺が長すぎて段を飛ばしたときも書く。
+   * 旧レコードには廃止したGPUの段（`gpu:*`）も残っている。同じジョブのリトライ（Spot中断後など）では試さない。
    * 記録の無いジョブには属性自体が無い。
    */
   capacityExhaustedTargets?: string[];
@@ -396,30 +396,9 @@ export interface JobRecord {
    */
   stopRequestedAt?: string;
   /**
-   * GPU vCPU容量リース（Issue #270）の待ち行列に関するフィールド一式。
-   * `homeWorkerOfferState`等と同じ理由で `| null` ではなく optional にしてある
-   * （DynamoDBのNULL型はGSIキー属性として不適合。属性の有無を
-   * `attribute_not_exists()`で表現したいため）。詳細は
-   * `docs/decisions/0056-gpu-vcpu-lease-and-queue.md`。
-   *
-   * - `gpuQueueState`: 待機中であることを示すマーカー。sparse GSI
-   *   `GpuQueueIndex`のパーティションキー（値は`"waiting"`のみ）。枠を確保した
-   *   時点・タイムアウト確定時にこの一式ごと`REMOVE`する。
-   * - `gpuQueuedAt`: **投入順（FIFO）の基準**。GSIのソートキー。ジョブにつき
-   *   1回だけセットし、枠を確保した時点でも消さない（`gpuQueueState`が消えれば
-   *   sparse GSIからは外れる）。リトライで一度枠を得てから失敗し再度待機列に
-   *   入っても、元の投入順のまま並び直せる。
-   * - `gpuQueueEnteredAt`: **待機のタイムアウト判定の起点**。待機エピソードごとに
-   *   リセットする。`gpuQueuedAt`とは意図的に分離している——投入順を保つ
-   *   `gpuQueuedAt`をタイムアウト起点にも使うと「100分待って起動→失敗→再入」で
-   *   即座にタイムアウトしてしまうため、待機エピソードごとに
-   *   `GPU_QUEUE_MAX_WAIT_MINUTES`の猶予をリセットする。
-   * - `gpuQueueHeartbeatAt`: `AcquireGpuSlot`が呼ばれるたびに更新する生存証明。
-   *   これが陳腐化した待機者は先頭判定・順位計算から除外される
-   *   （head-of-line blocking対策）。
-   * - `gpuQueuePosition` / `gpuQueueEtaSeconds`: 表示用。待機中は
-   *   `AcquireGpuSlot`が毎回計算して書き込む（`progress`と同じ「ワーカー/枠取り
-   *   ループが書き、`getJob`は転記するだけ」というパターン）。
+   * かつてのGPU vCPU枠の待ち行列（Issue #270、`docs/decisions/0056`）のフィールド。GPUの段の廃止
+   * （`docs/decisions/0098`）で書き手はいなくなり、旧レコードにだけ残っている。新しいジョブには
+   * 書かず、再実行でも引き継がない（`apps/api/src/handlers/admin/retryJob.ts`）。
    */
   gpuQueueState?: "waiting";
   gpuQueuedAt?: string;

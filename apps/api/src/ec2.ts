@@ -12,7 +12,6 @@ import {
   TerminateInstancesCommand,
 } from "@aws-sdk/client-ec2";
 import type { Ec2RecordingStep, ExperimentSpec, JobRecord } from "@sattori/shared";
-import { vcpusForInstanceType } from "@sattori/shared";
 import type { ApiConfig } from "./config.js";
 import { workerRegion } from "./config.js";
 import { buildWorkerEnv } from "./workerEnv.js";
@@ -37,8 +36,7 @@ function ec2ClientFor(region?: string): EC2Client {
 /**
  * Spot在庫そのものの枯渇を表す`CreateFleet`のエラーコード（Issue #296）。段の容量不足の判定と、
  * 次の段へ進むかの判定に使う。`VcpuLimitExceeded`/`MaxSpotInstanceCountExceeded`
- * （クォータ超過）は台帳（`gpuSlots.ts`）とAWS側の実使用量のずれが原因で、在庫の枯渇ではないため
- * 含めない。
+ * （クォータ超過）は在庫の枯渇ではないため含めない。
  */
 export const SPOT_CAPACITY_ERROR_CODES = [
   "InsufficientInstanceCapacity",
@@ -76,46 +74,6 @@ export const JOB_ID_TAG_KEY = "sattori:jobId";
 const LIVE_INSTANCE_STATES = ["pending", "running", "stopping", "stopped"];
 
 /**
- * `launchRecordingInstance()` の候補タイプ絞り込みに使う制約。GPU vCPU容量リース
- * （Issue #270、`docs/decisions/0056-gpu-vcpu-lease-and-queue.md`）専用の値で、
- * CPUの段の候補には一切影響しない。
- */
-export interface LaunchConstraints {
-  /**
-   * 確保済みリースのvCPU上限。GPUの段でのみ意味を持ち、これを超えるvCPU数の
-   * インスタンスタイプ（`GPU_INSTANCE_TYPE_VCPUS`）を候補から除外する。
-   * `undefined` なら制約なし（段の全候補）。
-   */
-  maxVcpu?: number;
-}
-
-/**
- * 段の候補インスタンスタイプ（`recordingPlan.ts`）を、GPUリースのvCPU上限で絞り込む。
- * module-privateではなくexportする（`ec2.test.ts`から直接検証するため）。
- */
-export function getCandidateInstanceTypes(
-  step: Ec2RecordingStep,
-  constraints: LaunchConstraints = {},
-): InstanceType[] {
-  const base = step.instanceTypes as InstanceType[];
-  if (constraints.maxVcpu === undefined || step.platform !== "gpu") {
-    return [...base];
-  }
-  const filtered = base.filter(
-    (instanceType) => (vcpusForInstanceType(instanceType) ?? Infinity) <= constraints.maxVcpu!,
-  );
-  if (filtered.length === 0) {
-    // 理屈上到達不能(GPU候補の最小vCPU数はacquireGpuSlotの最小確保量と一致させて
-    // あるため、リースが実在すれば必ず1つは残る)。黙って全候補へフォールバックせず、
-    // 設計の前提が崩れたことをそのまま失敗させる。
-    throw new Error(
-      `GPUリースのvCPU上限(${constraints.maxVcpu})に収まる候補インスタンスタイプが無い`,
-    );
-  }
-  return filtered;
-}
-
-/**
  * 値をシェルの単一引用符で安全に囲む。値の中に `'` があっても
  * `'\''`（一旦引用符を閉じ、エスケープしたシングルクォート文字を足し、
  * また開く）で表現するため、シェルメタ文字（`$(`・`;`・改行等）が混ざっていても
@@ -143,15 +101,10 @@ export function buildUserData(
   config: ApiConfig,
   job: JobRecord,
   taskToken: string,
-  options: { workerImage?: string; gpu?: boolean } = {},
+  options: { workerImage?: string } = {},
 ): string {
-  // GPUの段（`recordingPlan.ts`）は別ECRイメージ（`worker-gpu`）・GPU用カスタムAMI
-  // （Launch Templateはこの関数の外、`launchTierFor()`側で分岐する）を使う。AMIにNVIDIA
-  // GRIDドライバ・nvidia-container-toolkitを事前導入済みのため、`docker run`にGPUを渡す
-  // `--gpus all`を追加するだけでよい（`docs/decisions/0046-gpu-ec2-instance-and-fixed-ami.md`）。
-  const isGpuJob = options.gpu ?? false;
   // 実験ジョブの検証用イメージは呼び出し側が渡す。
-  const workerImage = options.workerImage ?? (isGpuJob ? config.workerGpuImage : config.workerImage);
+  const workerImage = options.workerImage ?? config.workerImage;
   const registry = workerImage.split("/")[0] ?? "";
 
   // 環境変数の中身は自宅ワーカー（Issue #49）と共有する（`workerEnv.ts`）。
@@ -161,86 +114,10 @@ export function buildUserData(
   // Spot中断監視（Issue #96）はIMDSが存在するEC2でのみ有効にする。
   // 録画速度は`buildWorkerEnv()`が`job.options`から読む（`Launch`が段の速度を書いてから呼ぶ）。
   const envFlags = Object.entries(
-    buildWorkerEnv(config, job, taskToken, {
-      spotInterruptionWatch: true,
-      gpuWorker: isGpuJob,
-    }),
+    buildWorkerEnv(config, job, taskToken, { spotInterruptionWatch: true }),
   ).map(([key, value]) =>
     key === "TASK_TOKEN" ? `-e TASK_TOKEN="$TASK_TOKEN"` : `-e ${key}=${shellEscape(value)}`,
   );
-
-  // ECS 最適化 AMI（CPU系ワーカー専用）は docker を含むが、プレーンな docker ホストと
-  // して使う。常駐する ECS エージェントが 4vCPU を消費し、高負荷区間(弾幕)で ffmpeg の
-  // x11grab キャプチャと CPU コンテンションを起こしてフレーム取りこぼし(処理落ち)を
-  // 増やすため停止する（検証: 八雲藍(Extra ボス)戦の重複フレーム率が
-  // 15-26%(有効時) → 4.8%(停止時) に改善）。GPU用カスタムAMIはECS基盤ではなく
-  // このエージェント自体が存在しないため、この処理自体を行わない。
-  const ecsDisableStep = isGpuJob
-    ? ""
-    : `
-# ECS 最適化 AMI は docker を含むが、プレーンな docker ホストとして使う。常駐する
-# ECS エージェントが 4vCPU を消費し、高負荷区間(弾幕)で ffmpeg の x11grab キャプチャと
-# CPU コンテンションを起こしてフレーム取りこぼし(処理落ち)を増やすため停止する。
-# 検証: 八雲藍(Extra ボス)戦の重複フレーム率が 15-26%(有効時) → 4.8%(停止時) に改善。
-systemctl disable --now ecs >/dev/null 2>&1 || true`;
-
-  // GPU用カスタムAMIはnvidia-container-toolkit導入済み前提で、コンテナへGPUを
-  // 渡すために`--gpus all`が必要（CPU系では付けない）。
-  // またホスト側のXorg NVIDIAドライバ(nvidia_drv.so・libglxserver_nvidia.so)・
-  // 32bitクライアントライブラリ(libGLX_nvidia.so等)・Vulkan ICD設定をコンテナへ
-  // マウントし、X11共有メモリ・PulseAudioのために--ipc=hostを付与する。
-  //
-  // 【重要】ディレクトリ丸ごとマウントしてはいけない（旧実装のバグ、Issue #82実機
-  // 検証で判明）。bind mountはマウント先の既存内容を隠すため、コンテナ自身が
-  // 提供するファイル（`xserver-xorg-core`の`libwfb.so`・32bit版Mesa等）がホスト側の
-  // 内容（NVIDIA関連ファイルのみ）で丸ごと隠れてしまう
-  // （`docs/decisions/0052-gpu-xorg-driver-file-level-mount-not-directory.md`）。
-  // 個々のファイルだけを実行時にシェル側で列挙してマウントすることで、コンテナの
-  // 標準ファイルを維持したままNVIDIA用ファイルだけを追加する。
-  //
-  // 【重要】nvidia-container-toolkit(`--gpus all`)は64bit版のNVIDIAユーザー
-  // スペースライブラリ(`libnvidia-*.so`等、`/usr/lib/x86_64-linux-gnu/`)は自動で
-  // コンテナへマウントするが、**32bit互換ライブラリの自動マウントには対応していない**
-  // （既知の制約）。th15のような32bitタイトルではwineの32bitプロセスが
-  // `/usr/lib/i386-linux-gnu/libGLX_nvidia.so.0`等を見つけられず、エラーにはならずに
-  // Mesaのソフトウェアレンダラ(llvmpipe)へ静かにフォールバックする
-  // （GPU描画が効いているように見えて実際は効いていない状態になる。
-  // `docs/decisions/0053-mount-32bit-nvidia-client-libraries-for-wine.md`）。
-  // ホストAMI側に32bit互換ドライバ(`--compat32-libdir`)を導入したうえで、
-  // 該当ファイルを個別マウントすることで解消する（th06nc等64bit専用タイトルは
-  // 32bitプロセスを持たないため実害が無く、このマウントも空になるだけで無害）。
-  const gpuXorgMountSetup = isGpuJob
-    ? `
-# NVIDIA関連ファイルだけを個別にコンテナへマウントする準備（理由は docker run
-# 呼び出し部のコメント参照）。バージョン番号を含むファイル名は決め打ちにせず
-# グロブで拾う。ファイルが存在しない（64bit専用タイトル・32bit互換ドライバ未導入の
-# ホスト等）場合は単に無視する。
-GPU_NVIDIA_MOUNTS=""
-for f in \\
-  /usr/lib/xorg/modules/drivers/nvidia_drv.so \\
-  /usr/lib/xorg/modules/extensions/libglxserver_nvidia.so* \\
-  /usr/lib/i386-linux-gnu/libnvidia-*.so* \\
-  /usr/lib/i386-linux-gnu/libGLX_nvidia.so* \\
-  /usr/lib/i386-linux-gnu/libEGL_nvidia.so* \\
-  /usr/lib/i386-linux-gnu/libGLESv1_CM_nvidia.so* \\
-  /usr/lib/i386-linux-gnu/libGLESv2_nvidia.so*; do
-  if [ -e "$f" ]; then
-    GPU_NVIDIA_MOUNTS="$GPU_NVIDIA_MOUNTS -v $f:$f:ro"
-  fi
-done
-# /dev/nvidia* を --device で明示的に渡す。--gpus all だけだとホストの systemctl
-# daemon-reload（起動後数分で走る）でコンテナのcgroupデバイス許可が失われ、録画途中から
-# NVML/CUDAが "Unknown Error"/CUDA_ERROR_NO_DEVICE になり配信用NVENC変換が失敗する
-# （NVIDIA/nvidia-container-toolkit 既知の問題、Issue #288 th15本番ジョブで再現）。
-for d in /dev/nvidia*; do
-  if [ -e "$d" ]; then
-    GPU_NVIDIA_MOUNTS="$GPU_NVIDIA_MOUNTS --device $d"
-  fi
-done`
-    : "";
-  const dockerRunFlags = isGpuJob
-    ? "--rm --gpus all --ipc=host -e NVIDIA_DRIVER_CAPABILITIES=all -e NVIDIA_VISIBLE_DEVICES=all -e VK_LOADER_DEBUG=all $GPU_NVIDIA_MOUNTS -v /tmp/.X11-unix:/tmp/.X11-unix -v /etc/vulkan/icd.d:/etc/vulkan/icd.d:ro"
-    : "--rm";
 
   // trap EXIT で必ず shutdown する（Spot 終了 = 課金停止）。ECR ログインや
   // docker 実行が失敗しても、インスタンスを起動したまま残さない（孤児防止）。
@@ -260,8 +137,10 @@ notify_bootstrap_failure() {
     --error "WorkerBootstrapFailure" \\
     --cause "$1" >/dev/null 2>&1 || true
 }
-${ecsDisableStep}
-${gpuXorgMountSetup}
+# ECS 最適化 AMI は docker を含むが、プレーンな docker ホストとして使う。常駐する
+# ECS エージェントは CPU を消費し、録画と取り合いになるため停止する。
+# 検証(4vCPU・x11grab): 八雲藍(Extra ボス)戦の重複フレーム率が 15-26%(有効時) → 4.8%(停止時) に改善。
+systemctl disable --now ecs >/dev/null 2>&1 || true
 # プレーンな docker ホストとして使うため docker のみ明示起動。
 systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || true
 # aws CLI が無い環境向けのフォールバック導入。
@@ -295,7 +174,7 @@ if [ "$pull_ok" -ne 1 ]; then
   exit 1
 fi
 
-docker run ${dockerRunFlags} \\
+docker run --rm \\
   --log-driver awslogs \\
   --log-opt awslogs-region=${config.ec2.region} \\
   --log-opt awslogs-group=${config.logGroup} \\
@@ -347,8 +226,7 @@ export async function fetchSpotPrice(
       new DescribeSpotPriceHistoryCommand({
         InstanceTypes: [instanceType as InstanceType],
         AvailabilityZone: availabilityZone,
-        // CPU系ワーカーAMIはAmazon Linux系（ECS最適化AL2023）、GPU系ワーカーAMI
-        // （Issue #241）もUbuntu系のためいずれも Linux/UNIX 帯。
+        // ワーカーAMIはAmazon Linux系（ECS最適化AL2023）なので Linux/UNIX 帯。
         ProductDescriptions: ["Linux/UNIX"],
         StartTime: new Date(),
         MaxResults: 1,
@@ -379,7 +257,6 @@ export interface LaunchTier {
   /** 段の`id`（`JobRecord.capacityExhaustedTargets`に記録する識別子）。 */
   id: string;
   region: string;
-  gpu: boolean;
   launchTemplateId: string;
   subnetIds: string[];
   /** 省略時は`buildUserData()`の既定（一次リージョンのECR）。 */
@@ -388,36 +265,34 @@ export interface LaunchTier {
 }
 
 /** 検証用ECRリポジトリのイメージURI（実験ジョブの`workerImageTag`、`docs/decisions/0075`）。 */
-export function experimentalWorkerImage(config: ApiConfig, gpu: boolean, tag: string): string {
-  return `${gpu ? config.workerExperimentalGpuRepo : config.workerExperimentalRepo}:${tag}`;
+export function experimentalWorkerImage(config: ApiConfig, tag: string): string {
+  return `${config.workerExperimentalRepo}:${tag}`;
 }
 
 /**
  * 段をLaunch Template・サブネット・ワーカーイメージへ解決する。Launch Template・AMIは一次
  * リージョンにしか無いので、それ以外のリージョンの段（撤去したeu-north-1を指定した過去の実験ジョブの
- * 再実行など、`docs/decisions/0093`）は起動できず null。
+ * 再実行など、`docs/decisions/0093`）は起動できず null。廃止したGPUの段（過去のGPU実験ジョブの再実行、
+ * `docs/decisions/0098`）も同じく null——CPU用のAMI・イメージで起動してしまわないようにする。
  */
 export function launchTierFor(
   config: ApiConfig,
   step: Ec2RecordingStep,
-  constraints: LaunchConstraints = {},
   experiment?: Pick<ExperimentSpec, "workerImageTag">,
 ): LaunchTier | null {
-  const gpu = step.platform === "gpu";
   const experimentalImage = experiment?.workerImageTag
-    ? experimentalWorkerImage(config, gpu, experiment.workerImageTag)
+    ? experimentalWorkerImage(config, experiment.workerImageTag)
     : undefined;
-  if (step.region !== config.ec2.region) {
+  if (step.region !== config.ec2.region || step.platform !== "cpu") {
     return null;
   }
   return {
     id: step.id,
     region: step.region,
-    gpu,
-    launchTemplateId: gpu ? config.ec2.gpuLaunchTemplateId : config.ec2.launchTemplateId,
+    launchTemplateId: config.ec2.launchTemplateId,
     subnetIds: config.ec2.subnetIds,
     workerImage: experimentalImage,
-    candidateInstanceTypes: getCandidateInstanceTypes(step, constraints),
+    candidateInstanceTypes: [...step.instanceTypes] as InstanceType[],
   };
 }
 
@@ -480,11 +355,7 @@ export async function launchRecordingInstance(
 ): Promise<LaunchedInstance> {
   const { candidateInstanceTypes, subnetIds } = target;
   const ec2 = ec2ClientFor(target.region);
-  const userData = buildUserData(config, job, taskToken, {
-    workerImage: target.workerImage,
-    gpu: target.gpu,
-  });
-  const isGpuJob = target.gpu;
+  const userData = buildUserData(config, job, taskToken, { workerImage: target.workerImage });
 
   const version = await ec2.send(
     new CreateLaunchTemplateVersionCommand({
@@ -495,9 +366,9 @@ export async function launchRecordingInstance(
       // 明示呼び出しが要る、CDK側にその仕組みは無い)。"$Default"のままだと、
       // スタック作成時点の最初のバージョンが永久にデフォルトのまま固定され、
       // 以降のCDKデプロイでAMIを変えてもジョブ起動には一切反映されない
-      // (Issue #82実機検証で発覚。GPU用AMIを更新したがジョブが古いAMIのまま
-      // 起動し続けていた)。"$Latest"なら直前のCDKデプロイが作った最新バージョンを
-      // 毎回確実に継承する(`docs/decisions/0051-launch-template-source-version-latest-not-default.md`)。
+      // (Issue #82実機検証で発覚。AMIを更新したがジョブが古いAMIのまま起動し続けていた)。
+      // "$Latest"なら直前のCDKデプロイが作った最新バージョンを毎回確実に継承する
+      // (`docs/decisions/0051-launch-template-source-version-latest-not-default.md`)。
       SourceVersion: "$Latest",
       LaunchTemplateData: { UserData: userData },
     }),
@@ -558,7 +429,7 @@ export async function launchRecordingInstance(
     const reason = result.Errors?.map((e) => `${e.ErrorCode}: ${e.ErrorMessage}`).join("; ");
     // 失敗理由をCloudWatch Logsへ構造化して残す（Issue #270）。`errorCodes`は
     // `InsufficientInstanceCapacity`（Spot在庫の一時的な枯渇）と
-    // `VcpuLimitExceeded`/`MaxSpotInstanceCountExceeded`（G系スポットのvCPUクオータ
+    // `VcpuLimitExceeded`/`MaxSpotInstanceCountExceeded`（スポットのvCPUクオータ
     // 超過）を区別するためのもの。例外メッセージ自体にも含めているが、
     // CloudWatch Logs Insightsで集計・アラート判定するには構造化されたフィールドが要る。
     console.error(
@@ -567,7 +438,6 @@ export async function launchRecordingInstance(
         jobId: job.jobId,
         game: job.game,
         region: target.region,
-        isGpuJob,
         candidateInstanceTypes,
         errorCodes,
       }),
@@ -696,12 +566,6 @@ export interface TaggedInstance {
    * `orphanInstances.ts` 参照）。
    */
   launchTime: Date | null;
-  /**
-   * インスタンスタイプ。GPUリースのリコンサイラ（Issue #270、
-   * `handlers/sweepOrphanInstances.ts`）が実在インスタンスのvCPU合計を計算するために
-   * 使う。`DescribeInstances` が返さなかった場合のみ null。
-   */
-  instanceType: string | null;
 }
 
 /**
@@ -741,7 +605,6 @@ export async function listTaggedInstances(): Promise<TaggedInstance[]> {
           region,
           jobId,
           launchTime: instance.LaunchTime ?? null,
-          instanceType: instance.InstanceType ?? null,
         });
       }
     }

@@ -230,18 +230,18 @@ CloudWatchにまだデータが無い等）は`null`——`GET /admin/costs`自�
 一致を確かめる）のどちらか一方。`game`の検証は`SUPPORTED_GAME_IDS`ではなく`GAME_IDS`で行い、リプレイ解析も
 `parseReplayInfo(..., { skipSupportCheck: true })`で通すため、`SUPPORTED_GAME_IDS`へ追加する前の未対応
 タイトルもオプション不要で検証できる（Issue #431）。`step`は`kind`（`home`/`ec2`）・
-`platform`（`cpu`/`gpu`）・`region`・`instanceTypes`・`captureMode`（`realtime`/`frameSync`）・`speed`。ほかに
+`platform`（`cpu`のみ）・`region`・`instanceTypes`・`captureMode`（`realtime`/`frameSync`）・`speed`。ほかに
 `workerImageTag`・`note`・`options`（`watermark`・`th10BugfixMarisaB`）。検証（`parseExperimentRequest()`）:
 
-- `region`は一次リージョンのみ。GPUのインスタンスタイプは
-  `GPU_INSTANCE_TYPE_VCPUS`に載っているものだけ。`frameSync`のspeedは1固定。
+- `region`は一次リージョンのみ。`platform: "gpu"`は400（GPUの段は廃止した、
+  [`0098`](../../../docs/decisions/0098-remove-gpu-steps.md)）。`frameSync`のspeedは1固定。
 - `workerImageTag`はEC2の段でだけ使える（自宅は400）。タグの存在は**確かめない**
   （存在しないタグはワーカーのpull失敗になる。pushしてから投げること）。
 
 レスポンスは`{jobId, status: "queued", stepId}`。作られるジョブは`JobRecord.experiment`（`ExperimentSpec`。
 未対応タイトルの検証なら`unsupportedGame: true`を自動記録）を持ち、**タイトルの段の代わりにその1段だけ**を試す
 （`recordingPlanOf()`）。`email`はnullで完了メールは送られない。マジックリンクのレート制限・月間コストガードは
-通らず、キルスイッチは`Launch`側で効く。GPUの待ち行列は通常のジョブと同じFIFO。緊急停止・再実行・ログ・
+通らず、キルスイッチは`Launch`側で効く。緊急停止・再実行・ログ・
 コスト集計は通常のジョブと共通（再実行は`experiment`を引き継ぐ）。
 
 **`GET /admin/experiments`**（`AdminExperimentListResponse`）: 実験ジョブだけを新しい順に全件返す

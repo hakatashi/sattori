@@ -115,9 +115,9 @@ WINEPREFIX="$(pwd)/prefixes/th06c-wined3d-gl" wine reg add \
 ### th06nc（64bitプレフィックス + DXVK配置）
 
 th06cと同じ手順で64bitプレフィックスを作成したうえで、**DXVK（D3D11→Vulkan）を
-追加配置する**（GPU描画必須タイトルのみの手順、`worker/docs/titles/th06nc.md`参照。
-wined3dよりDXVKの方が重複フレーム率が一貫して優位だったため、th06ncは既定でDXVKを
-使う——`record_th06nc.py`が`WINEDLLOVERRIDES=d3d11,dxgi,d3d10core=n`を設定する）。
+追加配置する**（`worker/docs/titles/th06nc.md`参照）。GPU描画で録っていた頃の構成で、いまのCPU描画では
+`record_th06nc.py`が`WINEDLLOVERRIDES`でDXVKを無効にし、wineビルトインのwined3dで描画する。本番の資産は
+この構成で検証済みなので、配置したまま作ること。
 
 ```bash
 cd worker

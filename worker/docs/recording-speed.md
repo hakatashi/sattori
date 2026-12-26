@@ -16,6 +16,9 @@
 > 掛かっており**、1つでも据え置くと誤リトライ・誤終了検知・音ズレが起きる
 > ([`decisions/0014`](../../docs/decisions/0014-slow-motion-scaling-across-pipeline.md))。
 
+> **GPUの段の廃止により、倍速録画は本番では使われていない**
+> ([`decisions/0098`](../../docs/decisions/0098-remove-gpu-steps.md)。コードの撤去は #501)。
+
 倍速録画(touhou-recorder reports/84〜90で技術検証)は**GPUワーカー(`GPU_WORKER=1`、
 g6f.2xlarge)専用**。CPU描画(llvmpipe)では2倍速を維持できない。倍速時にパイプラインが
 変えることは次のとおり(実装は `recording/timing.py` に集約):

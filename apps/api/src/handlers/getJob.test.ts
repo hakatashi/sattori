@@ -12,14 +12,11 @@ const REQUIRED_ENV: Record<string, string> = {
   CDN_DOMAIN: "cdn.example.net",
   JOBS_TABLE: "sattori-jobs",
   WORKER_IMAGE: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker:latest",
-  WORKER_GPU_IMAGE: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-gpu:latest",
   WORKER_EXPERIMENTAL_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  WORKER_EXPERIMENTAL_GPU_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   TITLE_ASSETS_BUCKET: "title-assets-bucket",
   WORKER_LOG_GROUP: "/sattori/worker",
   WORKER_SUBNET_IDS: "subnet-xxxx,subnet-yyyy",
   WORKER_LAUNCH_TEMPLATE_ID: "lt-xxxx",
-  GPU_WORKER_LAUNCH_TEMPLATE_ID: "lt-gpu-xxxx",
   EMAIL_RATE_LIMIT_TABLE: "email-rate-limit",
   SETTINGS_TABLE: "sattori-settings",
   WORKERS_TABLE: "sattori-workers",
@@ -28,7 +25,6 @@ const REQUIRED_ENV: Record<string, string> = {
   SES_CONFIGURATION_SET: "sattori-config-set",
   WEB_BASE_URL: "https://sattori.hakatashi.com",
   ANALYTICS_EVENTS_TABLE: "sattori-analytics-events",
-  GPU_SLOTS_TABLE: "sattori-gpu-slots",
 };
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
@@ -346,28 +342,16 @@ describe("GET /jobs/{jobId}", () => {
     expect(body.timedOut).toBeNull();
   });
 
-  it("GPU録画の待ち行列で待機中のジョブはqueuePosition・queueEstimatedWaitSecondsを返す(Issue #270)", async () => {
-    ddbMock.on(GetCommand).resolves({
-      Item: { ...doneJob, status: "queued", game: "th15", gpuQueuePosition: 2, gpuQueueEtaSeconds: 900 },
-    });
-
+  it("queuePosition・queueEstimatedWaitSecondsは、レコードに待ち行列の値が残っていてもnullを返す(Issue #500)", async () => {
     const { handler } = await import("./getJob.js");
-    const res = await handler(makeEvent("job-1"), {} as never, () => {});
-    const body = parseBody(res as APIGatewayProxyStructuredResultV2);
+    for (const leftover of [{}, { gpuQueuePosition: 2, gpuQueueEtaSeconds: 900 }]) {
+      ddbMock.on(GetCommand).resolves({ Item: { ...doneJob, ...leftover } });
+      const res = await handler(makeEvent("job-1"), {} as never, () => {});
+      const body = parseBody(res as APIGatewayProxyStructuredResultV2);
 
-    expect(body.queuePosition).toBe(2);
-    expect(body.queueEstimatedWaitSeconds).toBe(900);
-  });
-
-  it("待機していない・このフィールド追加より前の旧ジョブはqueuePosition・queueEstimatedWaitSecondsにnullを返す", async () => {
-    ddbMock.on(GetCommand).resolves({ Item: doneJob });
-
-    const { handler } = await import("./getJob.js");
-    const res = await handler(makeEvent("job-1"), {} as never, () => {});
-    const body = parseBody(res as APIGatewayProxyStructuredResultV2);
-
-    expect(body.queuePosition).toBeNull();
-    expect(body.queueEstimatedWaitSeconds).toBeNull();
+      expect(body.queuePosition).toBeNull();
+      expect(body.queueEstimatedWaitSeconds).toBeNull();
+    }
   });
 
   it("ジョブが存在しなければ404を返す", async () => {

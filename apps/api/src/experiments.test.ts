@@ -70,28 +70,28 @@ describe("parseExperimentRequest", () => {
     expect(home).toMatchObject({ ok: false });
   });
 
-  it("シェルに埋め込めないタグ・不正なインスタンスタイプ・未知のGPUタイプを弾く", () => {
+  it("シェルに埋め込めないタグ・不正なインスタンスタイプを弾く", () => {
     expect(parseExperimentRequest(ec2Request({ workerImageTag: "a;rm -rf /" }), REGION).ok).toBe(false);
     const base = ec2Request();
     expect(
       parseExperimentRequest({ ...base, step: { ...base.step, instanceTypes: ["c7i 4xlarge"] } }, REGION).ok,
     ).toBe(false);
-    expect(
-      parseExperimentRequest(
-        { ...base, step: { ...base.step, platform: "gpu", instanceTypes: ["g99.huge"] } },
-        REGION,
-      ).ok,
-    ).toBe(false);
   });
 
   it("一次リージョン以外は指定できない（Issue #472）", () => {
     const base = ec2Request();
-    for (const step of [
-      { ...base.step, region: "eu-north-1" },
-      { ...base.step, platform: "gpu", instanceTypes: ["g6f.2xlarge"], region: "eu-north-1" },
-    ]) {
-      expect(parseExperimentRequest({ ...base, step }, REGION).ok).toBe(false);
-    }
+    expect(
+      parseExperimentRequest({ ...base, step: { ...base.step, region: "eu-north-1" } }, REGION).ok,
+    ).toBe(false);
+  });
+
+  it("廃止したGPUの段は指定できない（Issue #500）", () => {
+    const base = ec2Request();
+    const gpu = parseExperimentRequest(
+      { ...base, step: { ...base.step, platform: "gpu", instanceTypes: ["g6f.2xlarge"] } },
+      REGION,
+    );
+    expect(gpu.ok).toBe(false);
   });
 
   it("リプレイの出どころは sourceJobId か replayKey+game のどちらか一方", () => {
@@ -146,7 +146,7 @@ describe("buildExperimentJob", () => {
     expect(job.status).toBe("queued");
     expect(job.email).toBeNull();
     expect(job.options.recordingSpeed).toBe(2);
-    // th15の本番の段（GPU→CPU）ではなく、指定した1段だけ。
+    // th15の本番の段（自宅→CPU）ではなく、指定した1段だけ。
     expect(remainingRecordingSteps(job).map((step) => step.id)).toEqual(["experiment:cpu:eu-south-2"]);
     expect(remainingRecordingSteps({ ...job, capacityExhaustedTargets: ["experiment:cpu:eu-south-2"] })).toEqual(
       [],

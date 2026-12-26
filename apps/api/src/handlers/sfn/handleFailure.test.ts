@@ -1,15 +1,14 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
 import {
   DescribeInstancesCommand,
   EC2Client,
   TerminateInstancesCommand,
 } from "@aws-sdk/client-ec2";
-import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
-import { GPU_QUOTA_STEP_SKIP_ATTEMPT, type JobRecord } from "@sattori/shared";
+import type { JobRecord } from "@sattori/shared";
 import { MAX_ATTEMPTS, MAX_ATTEMPTS_DETERMINISTIC } from "../../retryPolicy.js";
-import { useFrameSyncPlan, useLegacyGpuFirstPlans } from "../../testSupport/frameSyncPlan.js";
 import { createJobRecord } from "../../testSupport/jobRecord.js";
 
 const REQUIRED_ENV: Record<string, string> = {
@@ -18,14 +17,11 @@ const REQUIRED_ENV: Record<string, string> = {
   CDN_DOMAIN: "cdn.example.net",
   JOBS_TABLE: "sattori-jobs",
   WORKER_IMAGE: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker:latest",
-  WORKER_GPU_IMAGE: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-gpu:latest",
   WORKER_EXPERIMENTAL_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental",
-  WORKER_EXPERIMENTAL_GPU_REPO: "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sattori-worker-experimental-gpu",
   TITLE_ASSETS_BUCKET: "title-assets-bucket",
   WORKER_LOG_GROUP: "/sattori/worker",
   WORKER_SUBNET_IDS: "subnet-aaaa,subnet-bbbb",
   WORKER_LAUNCH_TEMPLATE_ID: "lt-xxxx",
-  GPU_WORKER_LAUNCH_TEMPLATE_ID: "lt-gpu-xxxx",
   EMAIL_RATE_LIMIT_TABLE: "email-rate-limit",
   SETTINGS_TABLE: "sattori-settings",
   WORKERS_TABLE: "sattori-workers",
@@ -34,25 +30,12 @@ const REQUIRED_ENV: Record<string, string> = {
   SES_CONFIGURATION_SET: "sattori-config-set",
   WEB_BASE_URL: "https://sattori.hakatashi.com",
   ANALYTICS_EVENTS_TABLE: "sattori-analytics-events",
-  GPU_SLOTS_TABLE: "sattori-gpu-slots",
 };
 
 const ec2Mock = mockClient(EC2Client);
 const ddbMock = mockClient(DynamoDBDocumentClient);
 
-// th07・th08は旧計画（GPU先頭→自宅→CPU実時間）へ差し替えて、GPUの段が先頭にある計画の汎用的な挙動を確かめる
-// （本物の計画はフレーム同期へ切り替え済み、Issue #390）。
-let restoreLegacyPlans: () => void;
-beforeAll(() => {
-  restoreLegacyPlans = useLegacyGpuFirstPlans();
-});
-afterAll(() => {
-  restoreLegacyPlans();
-});
-
-/** GPUの段を使い切ったth07（CPUの段で動いている、Issue #317）。 */
 const baseJob: JobRecord = createJobRecord({
-  capacityExhaustedTargets: ["gpu:eu-south-2"],
   status: "launching",
   createdAt: "2026-07-17T00:00:00.000Z",
   updatedAt: "2026-07-17T00:00:00.000Z",
@@ -91,8 +74,6 @@ beforeEach(() => {
   }
   ec2Mock.reset();
   ddbMock.reset();
-  // 管理設定（段の除外、Issue #317）は既定値。個々のテストの`GetCommand`より優先される。
-  ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.SETTINGS_TABLE }).resolves({});
 });
 
 afterEach(() => {
@@ -468,121 +449,11 @@ describe("sfn/handleFailure handler", () => {
   });
 });
 
-describe("sfn/handleFailure handler（GPU vCPU容量リースの返却、Issue #270）", () => {
-  describe("クォータ超過が続くときのGPUの段の飛ばし(Issue #289・#317)", () => {
-    // 段の導入後に作られ、まだGPUの段にいるth07。
-    const { capacityExhaustedTargets: _exhausted, ...withoutExhausted } = baseJob;
-    const speedupJob: JobRecord = {
-      ...withoutExhausted,
-      game: "th07",
-      options: { ...baseJob.options, recordingSpeed: 3 },
-    };
-    const capacityError = {
-      Error: "Error",
-      Cause: JSON.stringify({
-        errorType: "Error",
-        errorMessage:
-          "EC2 Fleet でのインスタンス起動に失敗しました（InstanceId 不明）: VcpuLimitExceeded: quota exceeded",
-      }),
-    };
-
-    function fallbackUpdates() {
-      return ddbMock
-        .commandCalls(UpdateCommand)
-        .filter((call) => String(call.args[0].input.UpdateExpression).includes("capacityExhaustedTargets"));
-    }
-
-    it("容量不足が規定の試行回数目以降ならGPUの段を使い切ったものとして記録しリトライする", async () => {
-      ddbMock.on(GetCommand).resolves({ Item: speedupJob });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      const result = await handler({
-        jobId: "job-1",
-        attempt: GPU_QUOTA_STEP_SKIP_ATTEMPT,
-        error: capacityError,
-      });
-
-      expect(result).toEqual({ shouldRetry: true });
-      expect(fallbackUpdates()[0]?.args[0].input.ExpressionAttributeValues?.[":targets"]).toEqual([
-        "gpu:eu-south-2",
-      ]);
-      expect(statusUpdates(ddbMock)).toHaveLength(0);
-    });
-
-    it("試行回数の上限に達していてもフォールバックした直後は1回リトライする", async () => {
-      ddbMock.on(GetCommand).resolves({ Item: speedupJob });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      const result = await handler({ jobId: "job-1", attempt: MAX_ATTEMPTS, error: capacityError });
-
-      expect(result).toEqual({ shouldRetry: true });
-      expect(statusUpdates(ddbMock)).toHaveLength(0);
-    });
-
-    it("規定の試行回数に満たなければフォールバックせずGPUで再試行する", async () => {
-      ddbMock.on(GetCommand).resolves({ Item: speedupJob });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      const result = await handler({
-        jobId: "job-1",
-        attempt: GPU_QUOTA_STEP_SKIP_ATTEMPT - 1,
-        error: capacityError,
-      });
-
-      expect(result).toEqual({ shouldRetry: true });
-      expect(fallbackUpdates()).toHaveLength(0);
-    });
-
-    it("容量不足以外の失敗ではフォールバックしない", async () => {
-      ddbMock.on(GetCommand).resolves({ Item: speedupJob });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      await handler({ jobId: "job-1", attempt: GPU_QUOTA_STEP_SKIP_ATTEMPT });
-
-      expect(fallbackUpdates()).toHaveLength(0);
-    });
-
-    it("th08もGPUの段を飛ばしてリトライする（次は自宅・CPUの段、Issue #316）", async () => {
-      ddbMock.on(GetCommand).resolves({ Item: { ...speedupJob, game: "th08" } });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      const result = await handler({
-        jobId: "job-1",
-        attempt: GPU_QUOTA_STEP_SKIP_ATTEMPT,
-        error: capacityError,
-      });
-
-      expect(result).toEqual({ shouldRetry: true });
-      expect(fallbackUpdates()).toHaveLength(1);
-    });
-
-    it("後ろのGPU以外の段を使い切っていれば飛ばさず従来どおりcapacity_exhaustedで失敗させる", async () => {
-      ddbMock.on(GetCommand).resolves({
-        Item: { ...speedupJob, game: "th08", capacityExhaustedTargets: ["home", "cpu:eu-south-2"] },
-      });
-      ddbMock.on(UpdateCommand).resolves({});
-
-      const { handler } = await import("./handleFailure.js");
-      const result = await handler({ jobId: "job-1", attempt: MAX_ATTEMPTS, error: capacityError });
-
-      expect(result).toEqual({ shouldRetry: false });
-      expect(fallbackUpdates()).toHaveLength(0);
-      expect(statusUpdates(ddbMock)[0]?.args[0].input.ExpressionAttributeValues).toMatchObject({
-        ":ec": "capacity_exhausted",
-      });
-    });
-  });
-
+describe("sfn/handleFailure handler（既に`failed`のジョブ、Issue #315）", () => {
   it("Launchが全段の容量不足で失敗させたジョブは試行回数が残っていてもリトライせず、状態も書き直さない(Issue #315)", async () => {
     ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({
       Item: { ...baseJob, status: "failed", errorCode: "capacity_exhausted" },
     });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
     ec2Mock.on(TerminateInstancesCommand).resolves({});
     ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
 
@@ -599,7 +470,6 @@ describe("sfn/handleFailure handler（GPU vCPU容量リースの返却、Issue #
     ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({
       Item: { ...baseJob, status: "failed", errorCode: "recording_failed" },
     });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
     ec2Mock.on(TerminateInstancesCommand).resolves({});
     ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
 
@@ -611,111 +481,5 @@ describe("sfn/handleFailure handler（GPU vCPU容量リースの返却、Issue #
     });
 
     expect(result).toEqual({ shouldRetry: true });
-  });
-
-  it("失敗時にGPU vCPU容量リースを返却する", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: baseJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({
-      Item: {
-        slotKey: "gpu",
-        itemKey: "job#job-1",
-        jobId: "job-1",
-        vcpu: 4,
-        acquiredAt: "a",
-        expiresAt: "b",
-        expectedFinishAt: "c",
-      },
-    });
-    ddbMock.on(TransactWriteCommand).resolves({});
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-
-    const { handler } = await import("./handleFailure.js");
-    await handler({ jobId: "job-1", attempt: 1 });
-
-    expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(1);
-  });
-
-  it("リースが存在しない(非GPUジョブ)場合も安全に呼べる", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: baseJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).resolves({});
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-
-    const { handler } = await import("./handleFailure.js");
-    const result = await handler({ jobId: "job-1", attempt: 1 });
-
-    expect(result).toEqual({ shouldRetry: true });
-    expect(ddbMock.commandCalls(TransactWriteCommand)).toHaveLength(0);
-  });
-
-  it("GPUリース返却の失敗はリトライ判定を妨げない", async () => {
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.JOBS_TABLE }).resolves({ Item: baseJob });
-    ddbMock.on(GetCommand, { TableName: REQUIRED_ENV.GPU_SLOTS_TABLE }).rejects(new Error("throttled"));
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-
-    const { handler } = await import("./handleFailure.js");
-    await expect(handler({ jobId: "job-1", attempt: 1 })).resolves.toEqual({ shouldRetry: true });
-  });
-});
-
-describe("sfn/handleFailure handler（GPUの段が最後にある計画、Issue #387）", () => {
-  let restorePlan: () => void;
-  beforeEach(() => {
-    restorePlan = useFrameSyncPlan("th12");
-  });
-  afterEach(() => {
-    restorePlan();
-  });
-
-  const cpuExhausted = ["cpu-fs-2xl:eu-south-2", "cpu-fs-4xl:eu-south-2"];
-  const frameSyncJob: JobRecord = {
-    ...baseJob,
-    game: "th12",
-    capacityExhaustedTargets: cpuExhausted,
-    instanceType: "g6f.2xlarge",
-  };
-
-  it("GPUの段でリースが無かった失敗(CPUの段は使い切り済み)は、後始末をして通常どおりリトライさせる", async () => {
-    ddbMock.on(GetCommand).resolves({ Item: frameSyncJob });
-    ddbMock.on(UpdateCommand).resolves({});
-    ddbMock.on(TransactWriteCommand).resolves({});
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-    ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
-
-    const { handler } = await import("./handleFailure.js");
-    const result = await handler({
-      jobId: "job-1",
-      attempt: 1,
-      error: {
-        Error: "Error",
-        Cause: JSON.stringify({ errorType: "Error", errorMessage: "GPUジョブ job-1 のvCPUリースが見つかりません" }),
-      },
-    });
-
-    expect(result).toEqual({ shouldRetry: true });
-    expect(statusUpdates(ddbMock)).toHaveLength(0);
-  });
-
-  it("GPUの段が最後なら、クォータ超過が続いてもGPUの段を飛ばさない（後ろに段が無い）", async () => {
-    ddbMock.on(GetCommand).resolves({ Item: frameSyncJob });
-    ddbMock.on(UpdateCommand).resolves({});
-    ddbMock.on(TransactWriteCommand).resolves({});
-    ec2Mock.on(TerminateInstancesCommand).resolves({});
-    ec2Mock.on(DescribeInstancesCommand).resolves({ Reservations: [] });
-
-    const { handler } = await import("./handleFailure.js");
-    const result = await handler({
-      jobId: "job-1",
-      attempt: GPU_QUOTA_STEP_SKIP_ATTEMPT,
-      error: {
-        Error: "Error",
-        Cause: JSON.stringify({ errorType: "Error", errorMessage: "VcpuLimitExceeded: quota exceeded" }),
-      },
-    });
-
-    expect(result).toEqual({ shouldRetry: true });
-    const skipWrites = ddbMock
-      .commandCalls(UpdateCommand)
-      .filter((call) => String(call.args[0].input.UpdateExpression).includes("capacityExhaustedTargets"));
-    expect(skipWrites).toHaveLength(0);
   });
 });
