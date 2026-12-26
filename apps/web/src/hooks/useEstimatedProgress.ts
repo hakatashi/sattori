@@ -4,18 +4,17 @@ import type { GetJobResponse, JobStatus } from "@sattori/shared";
 import { MIN_CONVERTING_RATE, MIN_UPLOAD_BYTES_PER_SECOND, recordingScaleForJob } from "./jobProgressBudget.ts";
 
 /**
- * 録画フェーズはリプレイを再生しながら録画するため、進捗(コンテンツ秒数)の進む速度は
- * 実時間1秒あたり1秒で確定している。ただし倍速録画(Issue #288)では実時間1秒あたり約N/1.05秒進む
- * (`recordingRate()`)。
+ * 録画中、実時間1秒あたりに進むコンテンツ秒数。割り当てた段の実時間効率そのもの
+ * (`recordingScaleForJob()`)。
+ */
+function recordingRate(job: Pick<GetJobResponse, "estimatedRealtimeFactor">): number {
+  return 1 / recordingScaleForJob(job);
+}
+
+/**
  * 変換フェーズはサーバースペックに応じて4〜6倍速程度で進む想定だが、個々のジョブでどの速度に
  * なるかは事前に分からないため、実測データが集まるまでの初期値として保守的な下限寄りの値を使う。
  */
-/** 録画中、実時間1秒あたりに進むコンテンツ秒数(倍速録画は約N/1.05)。 */
-function recordingRate(
-  job: Pick<GetJobResponse, "recordingSpeed" | "captureMode" | "estimatedRealtimeFactor">,
-): number {
-  return 1 / recordingScaleForJob(job);
-}
 const DEFAULT_CONVERTING_RATE = 4;
 const MAX_CONVERTING_RATE = 8;
 

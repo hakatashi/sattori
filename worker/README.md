@@ -5,7 +5,7 @@
 コンテナとして実行される。**ここには「今どうなっているか」だけを書く** ——
 タイトル別の背景は [`docs/titles/`](docs/titles/README.md)、録画パイプライン・MOD・タイトル資産の
 詳細は [`docs/recording-package.md`](docs/recording-package.md)・[`docs/mods.md`](docs/mods.md)・
-[`docs/title-assets.md`](docs/title-assets.md)・[`docs/output-files.md`](docs/output-files.md)・[`docs/recording-speed.md`](docs/recording-speed.md)、
+[`docs/title-assets.md`](docs/title-assets.md)・[`docs/output-files.md`](docs/output-files.md)、
 横断的な設計判断の根拠は
 [`docs/decisions/`](../docs/decisions/README.md) にある。
 
@@ -15,7 +15,7 @@
 - [2. 構成](#2-構成)
 - [3. 実行時の環境変数](#3-実行時の環境変数)
 - [4. 出力ファイル](#4-出力ファイル)
-- [5. 録画速度(倍速録画 Issue #288)](#5-録画速度倍速録画-issue-288)
+- [5. 録画方式(フレーム同期)](#5-録画方式フレーム同期)
 - [6. Spot中断時のリトライと再開(Issue #11)](#6-spot中断時のリトライと再開issue-11)
 - [7. ジョブレコードへの書き込み規約](#7-ジョブレコードへの書き込み規約)
 - [8. リポジトリに含まれない資産とタイトル資産アーカイブ(Issue #22)](#8-リポジトリに含まれない資産とタイトル資産アーカイブissue-22)
@@ -57,16 +57,14 @@
 | `entrypoint.py` | ジョブ全体の制御。チェックポイント確認 → (再開でなければ)S3 DL → 録画 →
   生動画のS3へのUPと配信用変換を並列に実行 → (status: uploading、Issue #202) → 残りのS3 UP →
   DynamoDB/taskToken 通知。`GAME` 環境変数で `record_thNN.py` を呼び分ける |
-| `recording/` | 全タイトル共通の録画パイプライン本体。責務ごとに12モジュールへ分割してあり、
-  Xvfb起動・クロップ座標の確定・録画・終了検知・自動リトライ・映像と音声の
-  別プロセス録画・音声のジョブ専用sinkへの分離を担う。**モジュール一覧と、どの挙動がどの決定
-  記録に基づくかは [`docs/recording-package.md`](docs/recording-package.md)**(分割の経緯は
-  [`0041`](../docs/decisions/0041-worker-recording-package-split.md)) |
-| `pulse.py` | ジョブ専用のPulseAudio null-sinkの作成・破棄(Issue #48) |
+| `recording/` | 全タイトル共通の録画パイプライン本体(フレーム同期、§5)。責務ごとにモジュールへ分割してあり、
+  Xvfbとゲームの起動・フレームと音声の取り込み・終了検知・合否の判定・カット範囲の決定を担う。
+  **モジュール一覧と、どの挙動がどの決定記録に基づくかは
+  [`docs/recording-package.md`](docs/recording-package.md)** |
+| `pulse.py` | ジョブ専用のPulseAudio null-sinkの作成・破棄(Issue #48)。録音には使わないが、ゲームの起動に音声デバイスが要る(§5) |
 | `record_thNN.py` | **そのタイトルでしか成り立たない `GameConfig` の値だけ**を持つシム(25〜36行)。CLI と録画の呼び出しは `recording/cli.py` に集約してある。タイトル固有の背景は [`docs/titles/thNN.md`](docs/titles/README.md) |
-| `convert.py` | 録画結果を配信用に変換する後処理。**録画後の再エンコードはどのタイトル・
-  どの録画速度でもこの1パスだけ**で、リプレイ再生区間外のカット・等倍への戻し(§5)・解像度合わせ・
-  ウォーターマーク合成を1つのfilter_complexにまとめてある(§4) |
+| `convert.py` | 録画結果を配信用に変換する後処理。**録画後の再エンコードはどのタイトルでも
+  この1パスだけ**で、リプレイ再生区間外のカット・解像度合わせ・ウォーターマーク合成を1つのfilter_complexにまとめてある(§4) |
 | `raw_upload.py` | 録画の生データを変換と並列にS3へ上げるバックグラウンドスレッド(Issue #263、§4) |
 | `status.py` | DynamoDB へのジョブ状態・進捗反映、チェックポイント確認用のジョブ取得(§7) |
 | `interruption_watcher.py` / `progress_reporter.py` | バックグラウンドスレッド。Spot中断通知
@@ -77,7 +75,7 @@
 | `title_assets.py` | `GAME`環境変数に応じたタイトル固有アセットをS3からダウンロード・展開する(§8) |
 | `Dockerfile` / `requirements*.txt` | 実行イメージ定義とPython依存ロック(`requirements-docker.txt`→`requirements.txt`→`requirements-dev.txt`、[`0068`](../docs/decisions/0068-supply-chain-cooldown-and-dependabot.md)) |
 | `mods/` | ゲームプロセスへ注入するフック DLL(`thNN_hook.dll`)とインジェクタ(`injector.exe`)の
-  ソース(C++)。共通フック・タイトル別フック・倍速録画(§5)のPresentフック・スコア監視(デシンクの
+  ソース(C++)。共通フック・タイトル別フック・フレーム同期(§5)の取り込みと仮想音声・スコア監視(デシンクの
   事後検知)の内訳は **[`docs/mods.md`](docs/mods.md)**。ビルドは §9 |
 
 ## 3. 実行時の環境変数
@@ -99,9 +97,7 @@
 | `EXPECTED_SCORE` | リプレイファイルの記録スコア(画面表示値)。リプレイずれの事後検証(Issue #103、
   [`docs/mods.md`](docs/mods.md)の`score_monitor`)に使う。`replayInfo.score`が取得できていなければ省略される |
 | `EXPECTED_FINAL_STAGE_SCORE` | リプレイの最終ステージのステージ記録のスコア(画面表示値)。ヘッダのスコアと食い違うリプレイ(th06系)で、どちらに一致してもずれ無しとみなす([`decisions/0086`](../docs/decisions/0086-desync-check-tolerates-known-false-positives.md))。値が面の開始時のスコアであるth10以降でも渡されるが、照合には使わない([`0094`](../docs/decisions/0094-desync-final-stage-score-only-for-stage-end-titles.md))。`replayInfo.finalStageScore`が無ければ省略される |
-| `FPS_LIMIT_TARGET_HZ` | 録画速度(§5)の目標fps。**省略時は等倍**(既定60)。倍速録画では`60×倍率`(2倍速なら`120`)。60未満(廃止した低速録画の値)は等倍として扱う。MODへ渡す`SPEED_HACK_MULTIPLIER`(倍率)と`SYNC_MARKER_TRIGGER`(同期マーカー)はワーカーがここから導出するので、起動側は渡さない |
-| `CAPTURE_MODE` | `frame_sync`ならフレーム同期キャプチャ(`recording/framesync.py`、Issue #389)で録画する。**経路の分岐はこの値だけ**(タイトル・自宅/EC2・GPUの有無では分けない)。MODがゲームのPresentごとにバックバッファをFIFOへ書き、音声も仮想ミキサがPCMで書くので、`FPS_LIMIT_TARGET_HZ`・`GPU_WORKER`とは併用しない(渡されても`FPS_LIMIT_TARGET_HZ`は使わず`time_scale`は常に1.0)。未設定・それ以外の値は従来の実時間の経路。起動側が録画の段の`captureMode`から渡す(`apps/api/src/workerEnv.ts`)。**この経路はワーカーの中でリトライせず、重複フレーム率の判定を使わない**([`decisions/0077`](../docs/decisions/0077-worker-frame-sync-recording-path.md)) |
-| `GPU_WORKER` | `1`ならGPU(NVIDIA)搭載ワーカー。GPU描画が必須でないタイトルもGPU描画(Xorg+nvidia)で録画し、録画・変換とも映像をNVENCでエンコードする(§5)。**GPUの段は廃止したので、起動側はもう渡さない**([`0098`](../docs/decisions/0098-remove-gpu-steps.md)。経路の撤去は #501) |
+| `CAPTURE_MODE` | **今のワーカーは読まない**(録画方式はフレーム同期だけ、§5)。#501より前のイメージは`frame_sync`を渡さないと実時間で録画するため、起動側(`apps/api/src/workerEnv.ts`)は常に`frame_sync`を渡し続けている([`decisions/0099`](../docs/decisions/0099-remove-realtime-recording-path.md)) |
 | `THPRAC_ATTACH_TIMEOUT_SEC` / `_CONFIRM_SEC` / `_ATTEMPTS` | th20 の thprac アタッチの予算([`titles/th20.md`](docs/titles/th20.md)) |
 | `TH10_BUGFIX_MARISA_B` | `1` で th10 の VsyncPatch(`vpatch.ini`の`BugFixTh10Power3`)を有効にして録画する
   (魔理沙Bの「バグマリ」修正、Issue #75)。**リプレイ記録時と同じ設定で録画しないとリプレイずれが
@@ -111,31 +107,32 @@
 | `TITLE_ASSETS_CACHE_DIR` | 自宅ワーカーのみが渡す(§8、Issue #104)。設定時はタイトル資産を
   直接ダウンロードせず、このディレクトリ配下のキャッシュを使う。EC2は渡さないため常に
   直接ダウンロードする |
-| `TH06NC_RESOLUTION` | `1080p`でth06nc(GPU描画必須)を1080pで録画する(Issue #241、
+| `TH06NC_RESOLUTION` | `1080p`でth06ncを1080pで録画する(Issue #241、受付は廃止済み、
   [`titles/th06nc.md`](docs/titles/th06nc.md))。省略時・それ以外の値は720p。
   th06nc以外では読まれない |
 | `TH06NC_LANGUAGE` | th06ncの表示言語(Issue #378)。Steamの言語名(`japanese`・`english`・`schinese`・`tchinese`・`koreana`・`french`・`german`・`spanish`・`latam`・`russian`・`brazilian`・`italian`)。`record_th06nc.py`が検証してSteamworks APIスタブ向けの`STEAM_GAME_LANGUAGE`へ渡す([`titles/th06nc.md`](docs/titles/th06nc.md))。省略時・不正値は日本語。th06nc以外では読まれない |
 
 ## 4. 出力ファイル
 録画完了後に `convert.py` が**1回の ffmpeg 呼び出し**で配信用に変換する(リプレイ再生区間外の
-カット・等倍への戻し・解像度の引き上げ・ウォーターマーク合成・0秒始まりへの整列)。
+カット・解像度の引き上げ・ウォーターマーク合成・0秒始まりへの整列)。
 並行して録画の生データをそのままS3へ上げ、「変換前の動画」としても配信する。**変換の中身・
 並列化の約束事・S3キーごとの中身と保持は[`docs/output-files.md`](docs/output-files.md)、
 なぜ生データをそのまま配信し、変換と並列に上げるのかは
 [`decisions/0097`](../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)。**
 
-## 5. 録画速度(倍速録画 Issue #288)
-ゲームを2〜4倍速で走らせて録画し、後処理(`convert.py`)で等倍へ戻す(GPUワーカー専用)。
-**GPUの段の廃止により、本番では使われていない**([`decisions/0098`](../docs/decisions/0098-remove-gpu-steps.md)。撤去は #501)。
-CPUの実時間低速録画(Issue #316)は廃止した(Issue #391、[`decisions/0083`](../docs/decisions/0083-remove-cpu-slow-motion-code.md))。
-有効・無効は起動側が渡す `FPS_LIMIT_TARGET_HZ` の有無だけで決まる。**倍速時に各段が変える
-こと・同期マーカーによるA/V同期補正は [`docs/recording-speed.md`](docs/recording-speed.md)。**
+## 5. 録画方式(フレーム同期)
+MODがゲームのPresentごとにバックバッファをFIFOへ書き、ffmpegがそれを読む。音声もMODの仮想ミキサが
+映像の1フレームにつき735サンプルを書く。描画とエンコードの遅いほうが律速になるので、**録画の速さはCPU性能で
+変わるが、落ちフレームは原理的に起きない**。画面(Xvfb)と音声デバイス(PulseAudio)への出力は録画に使わないが、ゲームと
+Wineの起動に要る。実装は`recording/framesync.py`、根拠は
+[`decisions/0077`](../docs/decisions/0077-worker-frame-sync-recording-path.md)。
 
-> **ここにワーカー側の分岐を足さないこと**
+実時間の録画(x11grab・倍速・低速)とGPU描画は廃止した
+([`decisions/0099`](../docs/decisions/0099-remove-realtime-recording-path.md))。MODにはそのためのコードがまだ残るが、
+環境変数を渡さないので働かない(撤去は #502)。
+
+> **ここにタイトル・段・「自宅かEC2か」の分岐を足さないこと**
 > ([`decisions/0010`](../docs/decisions/0010-slow-motion-no-worker-side-branching.md))。
-> また**倍率はフック・監視のタイムアウト・変換・品質チェックの閾値・進捗のすべてへ一貫して
-> 掛かっており**、1つでも据え置くと誤リトライ・誤終了検知・音ズレが起きる
-> ([`decisions/0014`](../docs/decisions/0014-slow-motion-scaling-across-pipeline.md))。
 
 ## 6. Spot中断時のリトライと再開(Issue #11)
 
@@ -143,17 +140,16 @@ CPUの実時間低速録画(Issue #316)は廃止した(Issue #391、[`decisions/
 確認**し、在れば「変換から再開」する。Step Functions がSpot中断/タイムアウトを検知して
 新しいワーカーインスタンスでリトライした場合、これにより録画をやり直さずに済む(録画
 フェーズ自体の途中再開は非対応で、中断時はそのフェーズを最初からやり直す)。起動時点で
-ジョブが既に`done`なら何もせず成功として通知する。録画時の実時間スケールは生データの
-S3オブジェクトメタデータ(`sattori-time-scale`)として、配信版のカット範囲(§4)も同じく
-`sattori-cut-start`・`sattori-cut-end`(録画の時間軸の秒数。カットしない側はキーごと無い)として運ぶ。また `interruption_watcher.py`
+ジョブが既に`done`なら何もせず成功として通知する。配信版のカット範囲(§4)は生データの
+S3オブジェクトメタデータ`sattori-cut-start`・`sattori-cut-end`(録画の時間軸の秒数。カットしない側は
+キーごと無い)として運ぶ。また `interruption_watcher.py`
 がIMDS経由でSpot中断通知/リバランス推奨(いずれも2分前通知)を監視し、検知次第 taskToken
-経由で早期失敗通知する(60分のタスクタイムアウトを待たずにリトライを開始させるため)。
+経由で早期失敗通知する(タスクタイムアウトを待たずにリトライを開始させるため)。
 
 > **再開の判定材料を変える前に
 > [`decisions/0015`](../docs/decisions/0015-resume-from-raw-video-checkpoint.md) を読むこと。**
-> ジョブレコードの `outputPath` で判定する・再開側で `FPS_LIMIT_TARGET_HZ` を読み直す、は
-> いずれも避けること。前者はS3の実体と食い違う瞬間があり、後者は速度の違う動画をそのまま
-> 等倍として配信する。また、`done` の後も生データはS3に残るので、**`done` の判定を生データの
+> ジョブレコードの `outputPath` で判定するのは避けること(S3の実体と食い違う瞬間がある)。
+> また、`done` の後も生データはS3に残るので、**`done` の判定を生データの
 > 確認より先に行う順序を崩さないこと**(崩すと完了済みのジョブで変換をやり直す)。
 
 ## 7. ジョブレコードへの書き込み規約
@@ -216,7 +212,7 @@ MOD が何をしているか(各フックの役割)は [`docs/mods.md`](docs/mod
 
 ## 10. テスト(`tests/`)
 
-Wine/Xvfb/実ゲームに依存する録画本体(`recording.pipeline.attempt_recording()`)以外の、純粋な
+Wine/Xvfb/実ゲームに依存する録画本体(`recording.framesync.attempt_recording_frame_sync()`)以外の、純粋な
 ロジック部分を pytest でユニットテストする(boto3 呼び出しは `unittest.mock` でモックし、実際の
 AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) や `pnpm --filter @sattori/worker test`、
 または `worker/` 配下での `pytest` で実行できる。GitHub Actions の `Test`(`.github/workflows/test.yml`)
@@ -226,7 +222,7 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
 
 ## 11. ローカルでの実行(ネットワーク不要)
 
-ゲーム資産を配置済みなら S3/DynamoDB 無しで録画本体だけを試せる(倍速録画の例は [`docs/recording-speed.md`](docs/recording-speed.md))。配信用
+ゲーム資産を配置済みなら S3/DynamoDB 無しで録画本体だけを試せる。配信用
 変換だけなら ffmpeg/ffprobe があれば動く。**コマンドと並列実行時の音声分離の確認方法は
 [`docs/runbooks/worker-local-recording.md`](../docs/runbooks/worker-local-recording.md) §2。**
 
@@ -243,13 +239,10 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
 コンテキストへ配置すること(§8)。ビルド・pushのコマンドとデプロイ手順全体は
 `deploy-sattori` skill(**push と deploy の順序を守ること**)。
 
-GPU用の`Dockerfile.gpu`は、GPUの段の廃止([`decisions/0098`](../docs/decisions/0098-remove-gpu-steps.md))で使わなくなった。
-push先のECRリポジトリも無い(#501で消す)。
-
 ## 13. 既知の制約
 
 一覧と詳細は [`docs/known-limitations.md`](../docs/known-limitations.md)。録画パイプラインに
-関わるのは次の6点で、**なぜその割り切りなのか・何が未解決かはリンク先にある**。
+関わるのは次の5点で、**なぜその割り切りなのか・何が未解決かはリンク先にある**。
 
 - **デシンク(リプレイずれ)を録画時に予防する手段は無い**。th20 は thprac の導入で大半が
   解消したが([`titles/th20.md`](docs/titles/th20.md))、他タイトルには対処法がない。録画後の
@@ -260,17 +253,14 @@ push先のECRリポジトリも無い(#501で消す)。
   [`titles/th09.md`](docs/titles/th09.md))。
 - **タイムアウト打ち切り(検知方式がリプレイ終了検知ではなく録画時間の上限)も検知・警告のみで、
   自動リトライはしない**(Issue #161。`JobRecord.timedOut`に記録して同じ警告表示に乗せる。同 §3)。
-  フレーム同期の経路は、実時間120分に加えて**リプレイ尺(動画の秒)が2時間を超えても打ち切る**
+  実時間120分に加えて**リプレイ尺(動画の秒)が2時間を超えても打ち切る**
   (`framesync.MAX_REPLAY_VIDEO_SEC`。実時間より速く進むため、実時間の上限だけでは動画の尺を制限できない)。
-- **Wineクラッシュ(ゲーム本体の未処理例外)だけは検知して自動リトライする**(Issue #267)。
+- **Wineクラッシュ(ゲーム本体の未処理例外)は検知して録画を破棄し、ジョブのリトライに任せる**(Issue #267)。
   上記2つと違い非決定的でリトライにより解消しうるため。検知は`wine.log`に現れる`Unhandled`で
-  行い(`WINE_UNHANDLED_EXCEPTION_MARKER`)、`classification="crashed"`として破棄・リトライする。
-  **理論尺比による異常検知は使わない** —— デシンクと原理的に区別できず、回復不能なデシンクに
-  無駄なリトライを消費してしまうため([`decisions/0054`](../docs/decisions/0054-detect-wine-crash-via-wine-log-not-duration-ratio.md)、
+  行う(`launch.WINE_UNHANDLED_EXCEPTION_MARKER`)。ワーカーの中ではリトライせず、Step Functionsが別のワーカーで
+  やり直す(最大3回)。**理論尺が短いことだけでは破棄しない** —— デシンクと原理的に区別できず、回復不能な
+  デシンクに無駄なリトライを消費してしまうため([`decisions/0054`](../docs/decisions/0054-detect-wine-crash-via-wine-log-not-duration-ratio.md)、
   同 §3)。クラッシュがなぜ起きるかは未特定。
-- **重複フレーム率の自動チェックは録画開始15〜45秒の30秒スポットしか見ていない**(Issue #93)。
-  全編の代表値ではなく、背景が常時アニメーションするタイトルでは処理落ちを過小評価しうるため、
-  リプレイのframeCount(60fps基準の理論尺)との比較も必ず併用すること(同 §3)。
 - **th10のVsyncPatch「バグマリ」修正(`BugFixTh10Power3`)は記録時の設定を録画前に自動判別
   できない**。利用者の自己申告(`th10BugfixMarisaB`、既定false)に頼っており、誤った申告の
   リプレイはデシンクする([known-limitations §1](../docs/known-limitations.md#1-対応タイトルの拡大)、

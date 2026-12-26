@@ -5,7 +5,7 @@
 `worker/games/`・`worker/prefixes/`・`worker/mods/`(ビルド成果物)を使って実際に録画し、
 以下が起きないことを自動判定する:
 
-- record_thNN.py の異常終了(exit code != 0。重複フレーム率が閾値を超え続けた場合を含む)
+- record_thNN.py の異常終了(exit code != 0)
 - リプレイずれ(デシンク)の疑いの検知(recording.modlog.check_replay_desync())
 - 終了検知に失敗したことによるタイムアウト打ち切り
 
@@ -16,16 +16,13 @@
 変更した後、実機検証の前段の速い足がかりとして手動で実行する。`build-mods` skillで
 再ビルドしてから使うこと(`worker/mods/*/build/`のビルド成果物をそのまま参照する)。
 
-**既定はフレーム同期キャプチャ(`CAPTURE_MODE=frame_sync`、本番の主力の録画経路)**。フレーム同期では
-ゲームがフレーム単位で決定的に動くので、実時間の録画より多くの項目を厳密に検証できる
-(`checks.py`の先頭・`worker/docs/mod-integration-test.md`)。`--capture-mode realtime`で従来の
-実時間の録画(x11grab・PulseAudio)の検証もできる(実時間の経路のMODの退行検知用)。
+フレーム同期の録画ではゲームがフレーム単位で決定的に動くので、同じ入力から毎回同じ結果が出る値を
+厳密に比べられる(`checks.py`の先頭・`worker/docs/mod-integration-test.md`)。
 
 使い方:
-    python3 worker/tests/mod_integration/run.py               # 対象タイトル全部(フレーム同期)
+    python3 worker/tests/mod_integration/run.py               # 対象タイトル全部
     python3 worker/tests/mod_integration/run.py --game th06   # th06のみ
     python3 worker/tests/mod_integration/run.py --keep-output # 失敗時に出力を残す
-    python3 worker/tests/mod_integration/run.py --capture-mode realtime   # 実時間の経路
 
 事前条件:
 - `worker/games/<game>/`・`worker/prefixes/<game>-wined3d-gl/`にゲーム資産・WINEPREFIXが
@@ -38,7 +35,6 @@
 import argparse
 from dataclasses import dataclass
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -57,9 +53,7 @@ RECORD_TIMEOUT_SECONDS = 300  # フル尺が2分強のリプレイなので、�
 sys.path.insert(0, str(WORKER_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checks  # noqa: E402
-from recording.modlog import SCORE_MONITOR_RE, GRAZE_GARBAGE_MAX, find_frame_sync_replay_start_frame  # noqa: E402
-
-CAPTURE_MODES = ("frame_sync", "realtime")
+from recording.modlog import find_frame_sync_replay_start_frame  # noqa: E402
 
 
 @dataclass
@@ -69,11 +63,6 @@ class TestResult:
     failure_message: str | None = None
     log: str = ""
 
-
-# ScoreMonitorは1秒間隔のポーリングでしか値を見ていないため、被弾タイミングの
-# 観測誤差は原理的に最大1秒強ある。基準値(expected_hit_offsets_seconds)との
-# 比較はこの誤差を吸収できる余裕を持たせる。
-HIT_TIMING_TOLERANCE_SECONDS = 3.0
 
 # 各タイトルの検証リプレイと期待値。expected_score はリプレイファイルに記録された
 # 最終スコア(画面表示値、threp -j で確認できる)。リプレイを差し替えたら要更新。
@@ -85,7 +74,7 @@ HIT_TIMING_TOLERANCE_SECONDS = 3.0
 # record_thNN.py側のdisplayを変更したらここも合わせること)。th08とth10は
 # record_thNN.py側で偶然どちらも:98を使っているが、このスクリプトはタイトルを
 # 逐次実行するため同時に使われることはなく問題ない。
-# --- フレーム同期(既定)の基準値(checks.py)。2026-11-23、HakataMatrixで実機録画して採取 ---
+# --- `checks.py`の検証項目の基準値。2026-11-23、HakataMatrixで実機録画して採取 ---
 # capture_size: MODログの`capture start`の取り込みサイズ(th06ncは720p、th20は1280x960)。
 # expected_play_seconds: 再生区間(リプレイ再生開始〜終了検知)。リプレイのframeCountの理論尺とは
 #   タイトルごとに系統的にずれる(framesync.pyのDURATION_TOLERANCE_*の注)ので、理論尺ではなく実測。
@@ -95,19 +84,12 @@ HIT_TIMING_TOLERANCE_SECONDS = 3.0
 #   th06c/th06ncは残機未特定で無い。
 # max_refill_timeouts: 仮想ミキサの補充待ちタイムアウトの許容回数(既定0)。th20はBGMの周回境界で
 #   起きる仕様で音欠けは無い(touhou-recorder reports/110)。
-# --- 以下は実時間(--capture-mode realtime)向け ---
-# expected_hit_offsets_seconds は、残機(lives)のRVAが判明しているタイトルにのみ
-# 存在するキー(未特定のth06c/th06ncには無い、docs/mods.md §3)。この検証リプレイを
-# 1度実機録画し、ScoreMonitorログ上で残機が減少した時点の、最初のサンプルからの
-# 経過秒数を`read_lives_drop_offsets()`で観測した基準値(2026-09-15、th128は2026-09-16、th13は2026-11-12、
-# いずれもHakataMatrix)。リプレイを差し替えたら実機録画して採り直すこと。
 TITLES = {
     "th06": {
         "replay": "th6_10.rpy",
         "expected_score": 13_951_380,
         "expected_duration_seconds": 6924 / 60,
         "display": ":96",
-        "expected_hit_offsets_seconds": [84.1, 121.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 119.2,
         "expected_final_state": (7, 0, 250),
@@ -134,7 +116,6 @@ TITLES = {
         "expected_score": 3_581_800,
         "expected_duration_seconds": 7292 / 60,
         "display": ":97",
-        "expected_hit_offsets_seconds": [109.1, 115.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 122.1,
         "expected_final_state": (0, 0, 463),
@@ -145,7 +126,6 @@ TITLES = {
         "expected_score": 59_889_420,
         "expected_duration_seconds": 8373 / 60,
         "display": ":98",
-        "expected_hit_offsets_seconds": [127.1, 133.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 142.4,
         "expected_final_state": (0, 0, 1391),
@@ -156,7 +136,6 @@ TITLES = {
         "expected_score": None,
         "expected_duration_seconds": 6566 / 60,
         "display": ":101",
-        "expected_hit_offsets_seconds": [88.1, 97.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 106.0,
         "expected_hit_game_seconds": [92.1, 101.4],
@@ -166,7 +145,6 @@ TITLES = {
         "expected_score": 15_400_100,
         "expected_duration_seconds": 7361 / 60,
         "display": ":98",
-        "expected_hit_offsets_seconds": [123.1, 129.1, 135.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 126.6,
         "expected_final_state": (7, -1, 0),
@@ -177,7 +155,6 @@ TITLES = {
         "expected_score": 63_738_500,
         "expected_duration_seconds": 7344 / 60,
         "display": ":99",
-        "expected_hit_offsets_seconds": [123.1, 129.1, 134.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 124.7,
         "expected_final_state": (7, -1, 1166),
@@ -188,7 +165,6 @@ TITLES = {
         "expected_score": 31_221_250,
         "expected_duration_seconds": 7875 / 60,
         "display": ":100",
-        "expected_hit_offsets_seconds": [129.1, 138.1, 143.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 134.7,
         "expected_final_state": (7, -1, 228),
@@ -199,7 +175,6 @@ TITLES = {
         "expected_score": 6_617_760,
         "expected_duration_seconds": 5579 / 60,
         "display": ":105",
-        "expected_hit_offsets_seconds": [99.1, 104.1, 109.1],
         "capture_size": (640, 480),
         "expected_play_seconds": 96.7,
         "expected_final_state": (7, -1, 751),
@@ -231,7 +206,6 @@ TITLES = {
         "expected_score": 9_243_950,
         "expected_duration_seconds": 6722 / 60,
         "display": ":95",
-        "expected_hit_offsets_seconds": [122.1, 127.1, 133.2],
         "capture_size": (1280, 960),
         "expected_play_seconds": 115.4,
         "expected_final_state": (7, -1, 504),
@@ -243,7 +217,6 @@ TITLES = {
         "expected_score": 5_080_020,
         "expected_duration_seconds": 9690 / 60,
         "display": ":102",
-        "expected_hit_offsets_seconds": [142.1, 149.2, 157.2, 164.2, 169.2],
         "capture_size": (640, 480),
         "expected_play_seconds": 164.7,
         "expected_hit_game_seconds": [135.8, 142.3, 150.3, 157.2, 162.5],
@@ -255,80 +228,6 @@ def instance_log_path(game):
     """record_{game}.pyが書き込むMODログの実パス(`recording.config.GameConfig`の
     `log_path`と同じ導出)。SATTORI_INSTANCE_DIRを上書きしていない前提。"""
     return WORKER_ROOT / "instances" / f"{game}-recording" / f"{game}_autoplay.log"
-
-
-def read_lives_drop_offsets(log_path):
-    """ScoreMonitorログ(1秒間隔ポーリング)から、残機(lives)が減少した各時点の、
-    最初のサンプルからの経過秒数をリストで返す(サンプルが1つも無ければ空)。
-
-    このMOD統合テストの検証リプレイは共通して「無被弾で中ボスまで進行 → ボム
-    使用 → わざと数回被弾してゲームオーバー」という型なので(README参照)、
-    残機の減少イベントがそのまま被弾タイミングの実測値になる。ボム使用中は
-    無敵で残機が減らないため、ボム使用そのものはこの方法では検出できない
-    (残機・スコア以外にボム数を読むRVAはどのタイトルも未特定)。
-
-    起動直後の数秒はゲーム状態構造体が未初期化のまま読んでしまい、残機が
-    ゴミ値(例: th20実機でstage=0のまま一瞬lives=-1になる、2026-09-15観測)に
-    なることがある。このテストの検証リプレイはいずれも最短でも被弾まで80秒
-    以上あるため、起動直後`STARTUP_GRACE_SECONDS`はベースライン確立用として
-    読み捨てて誤検知を防ぐ。
-    """
-    STARTUP_GRACE_SECONDS = 5.0
-    if not os.path.exists(log_path):
-        return []
-    samples = []
-    with open(log_path) as f:
-        text = f.read()
-    for m in SCORE_MONITOR_RE.finditer(text):
-        lives, graze = int(m.group(3)), int(m.group(4))
-        if graze < 0 or graze > GRAZE_GARBAGE_MAX:
-            continue
-        samples.append((int(m.group(5)), lives))
-    if not samples:
-        return []
-    t0 = samples[0][0]
-    offsets = []
-    prev_lives = samples[0][1]
-    for epoch_ms, lives in samples[1:]:
-        elapsed = (epoch_ms - t0) / 1000
-        # prev_livesは猶予期間中も更新し続ける(起動直後のゴミ値からの回復を
-        # 正しい残機へのベースライン更新として扱う)。offsetsへの記録だけを
-        # 猶予期間終了後に限定する。
-        if lives < prev_lives and elapsed >= STARTUP_GRACE_SECONDS:
-            offsets.append(round(elapsed, 1))
-        prev_lives = lives
-    return offsets
-
-
-def check_hit_timing(game, cfg):
-    """被弾タイミングの実測値が、このリプレイを一度実機録画して観測した基準値
-    (`expected_hit_offsets_seconds`)から大きくずれていないかを確認する。
-
-    `expected_hit_offsets_seconds`を持たないタイトル(残機RVA未特定、README・
-    docs/mods.md §3参照)ではNoneを返し、run_one()側は検証スキップとして扱う。
-    """
-    if "expected_hit_offsets_seconds" not in cfg:
-        return None
-    expected = cfg["expected_hit_offsets_seconds"]
-    actual = read_lives_drop_offsets(instance_log_path(game))
-    if not actual:
-        print(f"[{game}] WARNING: 被弾タイミング検証ができませんでした(MODログから残機の変化が取得できなかった)")
-        return None
-    if len(actual) != len(expected):
-        print(
-            f"[{game}] NG: 被弾回数が基準値と異なります(基準{len(expected)}回{expected}、"
-            f"実測{len(actual)}回{actual})",
-        )
-        return True
-    max_diff = max(abs(a - e) for a, e in zip(actual, expected))
-    if max_diff > HIT_TIMING_TOLERANCE_SECONDS:
-        print(
-            f"[{game}] NG: 被弾タイミングが基準値から{max_diff:.1f}秒ずれています"
-            f"(基準{expected}、実測{actual})",
-        )
-        return True
-    print(f"[{game}] OK: 被弾タイミングは基準値と一致しました(実測{actual}、基準{expected})")
-    return False
 
 
 def check_home_worker_idle():
@@ -361,10 +260,8 @@ def cleanup_stale_display(display, log_prefix, quiet=False):
 
     このスクリプトは`timeout --kill-after=`で打ち切るため、前回の試行がタイムアウトで
     SIGKILLされるとrecord_{game}.py側の後片付け(Xvfb終了)がfinally節ごと吹き飛び、
-    Xvfbだけプロセスとして残り続ける。残ったままだと次回試行の`grab_frame()`
-    (`recording/vision.py`、pollごとに新しいffmpegでそのdisplayをx11grabする)が
-    ブロックし続け、終了検知のpollログが1行も出ないまま必ず330秒タイムアウトで
-    失敗する(2026-09-15、th06/th08で実際に観測・re-run で再現確認済み)。
+    Xvfbだけプロセスとして残り続ける。残ったXvfbに次の試行がつながると、その試行も
+    失敗しうる(2026-09-15、th06/th08で必ずタイムアウトになるのを観測)。
     `check_home_worker_idle()`でデーモン停止を確認済みの前提のため、このdisplayに
     残っているXvfbは前回試行の残骸とみなしてよい。
     """
@@ -429,8 +326,8 @@ def probe_frame_stddevs(path, duration, ratios=(0.25, 0.5, 0.75)):
     return stddevs
 
 
-def check_frame_sync(game, cfg, run_log, output_path):
-    """フレーム同期の検証項目(`checks.py`)をすべて実行し、違反の説明のリストを返す。
+def check_recording(game, cfg, run_log, output_path):
+    """検証項目(`checks.py`)をすべて実行し、違反の説明のリストを返す。
 
     観測値は常に標準出力へ書く(基準値を採り直すときはここを見て`TITLES`を直す)。"""
     problems = []
@@ -460,7 +357,7 @@ def check_frame_sync(game, cfg, run_log, output_path):
     return problems
 
 
-def run_one(game, keep_output, capture_mode="frame_sync"):
+def run_one(game, keep_output):
     cfg = TITLES[game]
     cleanup_stale_display(cfg["display"], f"[{game}]")
     replay_path = FIXTURES_DIR / game / cfg["replay"]
@@ -499,19 +396,15 @@ def run_one(game, keep_output, capture_mode="frame_sync"):
             "--desync-result-path", str(desync_result),
             "--timeout-result-path", str(timeout_result),
             "--cut-result-path", str(cut_result),
-            "--max-attempts", "1",
         ]
         if cfg["expected_score"] is not None:
             cmd += ["--expected-score", str(cfg["expected_score"])]
-        print(f"[{game}] 録画開始({capture_mode}、worker/games/{game}, worker/prefixes/{game}-wined3d-gl を使用)...")
+        print(f"[{game}] 録画開始(worker/games/{game}, worker/prefixes/{game}-wined3d-gl を使用)...")
         t0 = time.time()
         run_log = tmp_root / "run.log"
-        env = {k: v for k, v in os.environ.items() if k != "CAPTURE_MODE"}
-        if capture_mode == "frame_sync":
-            env["CAPTURE_MODE"] = "frame_sync"
         with open(run_log, "w") as f:
             proc = subprocess.run(
-                cmd, cwd=WORKER_ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, check=False)
+                cmd, cwd=WORKER_ROOT, stdout=f, stderr=subprocess.STDOUT, check=False)
         elapsed = time.time() - t0
         print(f"[{game}] 終了(exit={proc.returncode}, {elapsed:.0f}s)")
 
@@ -540,19 +433,15 @@ def run_one(game, keep_output, capture_mode="frame_sync"):
             failure_reasons.append("リプレイ終了を検知できずタイムアウトで打ち切られました")
             ok = False
 
-        if ok and capture_mode == "realtime" and check_hit_timing(game, cfg):
-            failure_reasons.append("被弾タイミングが基準値と一致しませんでした")
-            ok = False
-
-        if ok and capture_mode == "frame_sync":
-            problems = check_frame_sync(game, cfg, log_content, output_path)
+        if ok:
+            problems = check_recording(game, cfg, log_content, output_path)
             for problem in problems:
                 print(f"[{game}] NG: {problem}")
             if problems:
                 failure_reasons.extend(problems)
                 ok = False
             else:
-                print(f"[{game}] OK: フレーム同期の検証項目はすべて基準を満たしました")
+                print(f"[{game}] OK: 検証項目はすべて基準を満たしました")
 
         if keep_output or not ok:
             dest = Path(tempfile.gettempdir()) / f"sattori-mod-integration-{game}-result"
@@ -611,10 +500,6 @@ def write_junit_xml(output_path: Path, results: dict[str, TestResult], total_dur
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game", nargs="*", choices=sorted(TITLES), default=sorted(TITLES))
-    parser.add_argument(
-        "--capture-mode", choices=CAPTURE_MODES, default="frame_sync",
-        help="録画経路(既定: frame_sync。realtimeは従来の実時間の録画)",
-    )
     parser.add_argument("--keep-output", action="store_true", help="成功時も録画結果・ログを/tmpに残す")
     parser.add_argument("--junit-xml", type=Path, help="JUnit XML レポートの出力先ファイルパス")
     args = parser.parse_args()
@@ -622,7 +507,7 @@ def main():
     check_home_worker_idle()
 
     t_start = time.time()
-    results = {game: run_one(game, args.keep_output, args.capture_mode) for game in args.game}
+    results = {game: run_one(game, args.keep_output) for game in args.game}
     total_elapsed = time.time() - t_start
 
     print("\n=== 結果 ===")

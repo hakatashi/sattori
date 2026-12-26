@@ -16,7 +16,7 @@ def test_build_config_uses_th20_canonical_slot_and_paths():
 
 def test_build_config_requests_a_larger_xvfb_screen():
     # th14以降は内部描画解像度が960p相当。th20は1280x960ウィンドウで起動するため、
-    # 既定の800x600のままだとx11grabが起動に失敗する(reports/44)。
+    # 既定の800x600では足りない(reports/44)。
     config = record_th20.build_config("sattori_job_test")
 
     assert config.xvfb_screen == "1400x1100x24"

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import { SFNClient, StartExecutionCommand } from "@aws-sdk/client-sfn";
-import { initialCaptureMode, initialRecordingSpeed, isTerminalStatus } from "@sattori/shared";
+import { isTerminalStatus, RECORDING_CAPTURE_MODE } from "@sattori/shared";
 import type { AdminRetryJobResponse, JobRecord } from "@sattori/shared";
 import { loadConfig, required } from "../../config.js";
 import { objectExistsStrict } from "../../downloads.js";
@@ -41,8 +41,8 @@ export function buildRetryJob(source: JobRecord, newJobId: string, now: Date): J
   // 新ジョブのワーカーが最初からstatusを1つも書けなくなり、録画が完走しても
   // `queued`のまま固まる（`worker/status.py`参照）。
   // 旧レコードに残るGPUの待ち行列のフィールド（`docs/decisions/0098`で廃止）も引き継がない。
-  // 録画の段（Issue #317）の状態も「結果側」の値なので引き継がず、`options.recordingSpeed`を
-  // 最初の段の速度へ戻す（廃止したGPUの段の倍速を引き継がないように）。旧レコードの
+  // 録画の段（Issue #317）の状態も「結果側」の値なので引き継がない。廃止した倍速・実時間の録画
+  // （`docs/decisions/0099`）の`options.recordingSpeed`・`options.captureMode`と、旧レコードの
   // フォールバックの記録（`requestedRecordingSpeed`、Issue #289）も捨てる。
   const {
     homeWorkerOfferState: _offerState,
@@ -70,13 +70,10 @@ export function buildRetryJob(source: JobRecord, newJobId: string, now: Date): J
     outputRegion: _outputRegion,
     ...carried
   } = source;
+  const { recordingSpeed: _recordingSpeed, ...options } = carried.options;
   return {
     ...carried,
-    options: {
-      ...carried.options,
-      recordingSpeed: initialRecordingSpeed(carried),
-      captureMode: initialCaptureMode(carried),
-    },
+    options: { ...options, captureMode: RECORDING_CAPTURE_MODE },
     jobId: newJobId,
     // マジックリンク（メール確認）は元ジョブで済んでいるため`pending`を経由せず、
     // `queued`で作成して直ちにStep Functionsを起動する。`pendingExpiresAt`は

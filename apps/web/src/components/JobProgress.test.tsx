@@ -50,8 +50,6 @@ function buildDoneJob(overrides: Partial<GetJobResponse> = {}): GetJobResponse {
     recordingSpeed: 1,
     desyncDetected: null,
     timedOut: null,
-    queuePosition: null,
-    queueEstimatedWaitSeconds: null,
     ...overrides,
   };
 }
@@ -95,7 +93,7 @@ describe("JobProgressView のダウンロード", () => {
     expect(screen.queryByText(/倍速の早送りになっています/)).toBeNull();
   });
 
-  it("倍速録画のジョブでは、変換前の動画が早送りであることも説明する(Issue #494)", () => {
+  it("倍速で録画した過去のジョブでは、変換前の動画が早送りであることも説明する(Issue #494)", () => {
     render(<JobProgressView job={buildDoneJob({ recordingSpeed: 3 })} loadError={null} />);
 
     expect(screen.getByText(/3倍速の早送りになっています/)).toBeTruthy();
@@ -111,24 +109,6 @@ describe("JobProgressView のダウンロード", () => {
     render(<JobProgressView job={buildDoneJob({ downloadExpiresAt: null })} loadError={null} />);
 
     expect(screen.queryByText(/までダウンロードできます/)).toBeNull();
-  });
-});
-
-describe("JobProgressView の録画速度の表示（Issue #288・#317）", () => {
-  it("録画中は最終的な録画速度だけを表示する", () => {
-    render(<JobProgressView job={buildRecordingJob({ recordingSpeed: 2 })} loadError={null} />);
-
-    expect(screen.getByText(/2倍速で録画しています/)).toBeTruthy();
-  });
-
-  it("等倍なら表示しない", () => {
-    render(<JobProgressView job={buildRecordingJob({ recordingSpeed: 1 })} loadError={null} />);
-    expect(screen.queryByText(/倍速で録画しています/)).toBeNull();
-  });
-
-  it("完了後は表示しない", () => {
-    render(<JobProgressView job={buildDoneJob({ recordingSpeed: 2 })} loadError={null} />);
-    expect(screen.queryByText(/倍速で録画しています/)).toBeNull();
   });
 });
 
@@ -330,8 +310,6 @@ function buildRecordingJob(overrides: Partial<GetJobResponse> = {}): GetJobRespo
     recordingSpeed: 1,
     desyncDetected: null,
     timedOut: null,
-    queuePosition: null,
-    queueEstimatedWaitSeconds: null,
     ...overrides,
   };
 }

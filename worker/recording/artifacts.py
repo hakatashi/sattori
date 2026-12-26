@@ -49,7 +49,7 @@ def save_diagnostics_snapshot(diagnostics_dir, color_frame, attempt, classificat
 def write_desync_result(path, desync_detected):
     """リプレイずれ検証の結果をJSONへ書き出す。
 
-    record_with_retry()は record_thNN.py という別プロセス(entrypoint.pyの
+    record_frame_sync()は record_thNN.py という別プロセス(entrypoint.pyの
     subprocess.run経由)で動くため、戻り値をそのまま親プロセスへ返せない。
     ProgressReporterのstate.json(save_progress_snapshot())と同じファイル受け渡しの
     方式を使い、entrypoint.py側がジョブ完了後にこれを読んでJobsTableへ書き込む。
@@ -80,7 +80,7 @@ def write_timeout_result(path, timed_out):
 def write_cut_result(path, cut):
     """配信版でカットする範囲(Issue #266、`recording/cut.py`)をJSONへ書き出す。
 
-    `cut`は`{"startSec": float|None, "endSec": float|None}`(秒は等倍へ戻す前の録画の時間軸)。
+    `cut`は`{"startSec": float|None, "endSec": float|None}`(秒は生動画の時間軸)。
     Noneなら両方Noneとして書く。write_desync_result()と同じファイル受け渡しの方式。
     """
     if not path:

@@ -6,8 +6,7 @@
 パッケージ、コマンドライン引数は `recording/cli.py` にあり、このファイルには
 th14 でしか成り立たない値だけを置く。
 
-対象は ver1.00b の非Steam版(touhou-recorder reports/103)。録画の段はCPUのフレーム同期のみで、
-GPUの段は持たない(GPUインスタンスでの倍速録画は未検証)。
+対象は ver1.00b の非Steam版(touhou-recorder reports/103)。
 """
 from recording import cli
 from recording.config import GameConfig

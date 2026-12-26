@@ -82,7 +82,7 @@
 （`hooks/jobProgressBudget.ts`）は録画の実時間を尺から換算して見積もる
 （織り込まないと「残り約○分」を過大に出し続ける）。ワーカーが報告する`progress`は実時間ではなく**コンテンツ秒数**
 なので、バジェット（実時間）と突き合わせる箇所では`recordingContent`を換算係数に使う。
-変換フェーズは等倍に戻した後の動画が対象なのでスケールしない。
+変換フェーズの`progress`は尺と同じ秒数なのでスケールしない。
 
 `getJob()`を3秒間隔（`POLL_INTERVAL_MS`）で呼び続け、`isTerminalStatus()`
 （`done`/`failed`）に達したら停止する。取得エラー時も（連続失敗を想定して）
@@ -136,7 +136,7 @@ convertingの秒数と違う点に注意）が10秒間隔程度で届く。`jobP
 fetch+Blob化やCORS許可は不要（`apps/api/README.md`参照）。
 
 主要ボタンは配信版（`downloadUrl720p`）、副次リンク（「変換前の動画をダウンロード」）は録画の
-生データ（`downloadUrl`）を指す。生データはカット前で、倍速録画なら早送りのままなので、その旨を
+生データ（`downloadUrl`）を指す。生データはカット前で、過去の倍速録画のジョブなら早送りのままなので、その旨を
 ボタンの下に短く添える（Issue #494、[`docs/decisions/0097`](../../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)）。
 
 **Issue #494より前に完了したジョブには、`downloadUrl720p`が null のものがある**（th06nc・倍速録画など

@@ -103,7 +103,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     previewImageUrl,
     posterImageUrl,
     replayInfo: job.replayInfo ?? null,
-    // 録画の段（Issue #317）の速度。`Launch`が割り当てる段の速度を書くので、常に実際の速度になる。
+    // 廃止した倍速録画の過去のジョブだけが1以外になる。
     recordingSpeed: recordingSpeedOf(job.options),
     captureMode: captureModeOf(job.options),
     ...frameSyncRealtimeFactor(job),
@@ -112,11 +112,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     desyncDetected: job.desyncDetected ?? null,
     // 同じ理由（Issue #161追加より前の旧ジョブでは属性自体が無く`undefined`になりうる）。
     timedOut: job.timedOut ?? null,
-    // GPUの段の廃止（`docs/decisions/0098`）で待ち行列は無くなったが、フィールドを消すと開いたままの
-    // 古いフロントが`queued`の全ジョブに待ち行列の表示を出すため、nullを返し続ける
-    // （`GetJobResponse.queuePosition`参照。旧ジョブに残った`gpuQueuePosition`は転記しない）。
-    queuePosition: null,
-    queueEstimatedWaitSeconds: null,
   };
   return json(200, response);
 };

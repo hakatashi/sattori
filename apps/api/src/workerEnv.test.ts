@@ -27,44 +27,20 @@ const job = {
 } as unknown as JobRecord;
 
 describe("buildWorkerEnv", () => {
-  it("実時間の倍速の段では FPS_LIMIT_TARGET_HZ=60×倍率 だけを付ける(Issue #288)", () => {
-    const speedupJob = {
+  it("常に CAPTURE_MODE=frame_sync を渡し、廃止した実時間の録画の変数は渡さない(Issue #501)", () => {
+    // 倍速・実時間で録った過去のジョブの再実行でも同じ。
+    const legacy = {
       ...job,
-      game: "th07",
-      options: { ...job.options, recordingSpeed: 3 },
+      options: { ...job.options, captureMode: "realtime", recordingSpeed: 3 },
     } as unknown as JobRecord;
-    const env = buildWorkerEnv(config, speedupJob, "task-token", { spotInterruptionWatch: true });
+    for (const candidate of [job, legacy]) {
+      const env = buildWorkerEnv(config, candidate, "task-token", { spotInterruptionWatch: true });
 
-    expect(env.FPS_LIMIT_TARGET_HZ).toBe("180");
-    // 倍率はワーカーがFPS_LIMIT_TARGET_HZから導出する(値の食い違いを作らない)。
-    expect(env.SPEED_HACK_MULTIPLIER).toBeUndefined();
-    // GPUの段は廃止した（Issue #500）。
-    expect(env.GPU_WORKER).toBeUndefined();
-  });
-
-  it("frameSyncの段では CAPTURE_MODE=frame_sync を付け、FPS_LIMIT_TARGET_HZ は付けない(Issue #387)", () => {
-    const frameSync = { ...job, options: { ...job.options, captureMode: "frameSync", recordingSpeed: 1 } } as unknown as JobRecord;
-    const env = buildWorkerEnv(config, frameSync, "task-token", { spotInterruptionWatch: true });
-
-    expect(env.CAPTURE_MODE).toBe("frame_sync");
-    expect(env.FPS_LIMIT_TARGET_HZ).toBeUndefined();
-  });
-
-  it("frameSyncの段なら、速度が1でなくても FPS_LIMIT_TARGET_HZ は付けない（併用できない）", () => {
-    const frameSync = { ...job, options: { ...job.options, captureMode: "frameSync", recordingSpeed: 2 } } as unknown as JobRecord;
-    const env = buildWorkerEnv(config, frameSync, "task-token", { spotInterruptionWatch: true });
-
-    expect(env.CAPTURE_MODE).toBe("frame_sync");
-    expect(env.FPS_LIMIT_TARGET_HZ).toBeUndefined();
-  });
-
-  it("realtimeの段（captureModeが無い旧ジョブを含む）には CAPTURE_MODE を付けない", () => {
-    const realtime = { ...job, options: { ...job.options, captureMode: "realtime", recordingSpeed: 2 } } as unknown as JobRecord;
-    const env = buildWorkerEnv(config, realtime, "task-token", { spotInterruptionWatch: true });
-
-    expect(env.CAPTURE_MODE).toBeUndefined();
-    expect(env.FPS_LIMIT_TARGET_HZ).toBe("120");
-    expect(buildWorkerEnv(config, job, "task-token", { spotInterruptionWatch: true }).CAPTURE_MODE).toBeUndefined();
+      expect(env.CAPTURE_MODE).toBe("frame_sync");
+      expect(env.FPS_LIMIT_TARGET_HZ).toBeUndefined();
+      expect(env.SPEED_HACK_MULTIPLIER).toBeUndefined();
+      expect(env.GPU_WORKER).toBeUndefined();
+    }
   });
 
   it("spotInterruptionWatch が有効なら SPOT_INTERRUPTION_WATCH を付ける(EC2起動時)", () => {
@@ -122,20 +98,13 @@ describe("buildWorkerEnv", () => {
     expect(env.TH06NC_LANGUAGE).toBeUndefined();
   });
 
-  it("等倍録画では FPS_LIMIT_TARGET_HZ を付けない(未指定＝等倍がワーカー側の既定)", () => {
+  it("redactWorkerEnv は TASK_TOKEN だけを落とし、ほかの変数は残す", () => {
     const env = buildWorkerEnv(config, job, "task-token", { spotInterruptionWatch: false });
-
-    expect(env.FPS_LIMIT_TARGET_HZ).toBeUndefined();
-  });
-
-  it("redactWorkerEnv は TASK_TOKEN だけを落とし、録画速度の指定は残す", () => {
-    const speedup = { ...job, options: { ...job.options, recordingSpeed: 2 } } as unknown as JobRecord;
-    const env = buildWorkerEnv(config, speedup, "task-token", { spotInterruptionWatch: false });
 
     const redacted = redactWorkerEnv(env);
 
     expect(redacted.TASK_TOKEN).toBeUndefined();
-    expect(redacted.FPS_LIMIT_TARGET_HZ).toBe("120");
+    expect(redacted.CAPTURE_MODE).toBe("frame_sync");
   });
 
   it("replayInfo.score があればリプレイずれ検証用に EXPECTED_SCORE を付ける(Issue #103)", () => {

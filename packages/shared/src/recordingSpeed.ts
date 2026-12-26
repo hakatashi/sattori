@@ -1,46 +1,19 @@
-import type { GameId } from "./games.js";
-
 /**
- * 録画速度（Issue #288、倍速録画）。**どの速度で録るかは録画の段（`recordingPlan.ts`）が決め、
- * ユーザーは選ばない**（Issue #317、`docs/decisions/0066`）。
+ * 旧レコードの録画速度（Issue #288、倍速録画）の読み取りと、録画の所要時間の見積もり。
  *
- * ゲームを内部的にN倍速で動かして録画し、後処理で等倍へ戻すことで、ユーザーの待ち時間と
- * インスタンス課金時間を減らす。技術検証は touhou-recorder reports/84〜90（g6f.2xlarge、
- * GPU描画＋NVENC）。2倍速は全タイトルで実用品質（録画時間は等倍の約52〜54%、等倍へ戻した後の
- * 落ちフレームは等倍と同等）。3倍速以上は x11grab のキャプチャが律速になり、落ちフレームが
- * 増える（3倍速で1〜3%、4倍速で7〜9%。th15は3倍速でも14%）。
- *
- * ## 仕組み（ワーカー側に分岐を作らない）
- *
- * 起動側（`apps/api/src/workerEnv.ts`）が `FPS_LIMIT_TARGET_HZ=60×N` を渡すだけで決まる。
- * ワーカーはこの値から倍率を導出し、MOD（QPC偽装・音声周波数スケール）・キャプチャの
- * フレームレート・監視のタイムアウト・変換（等倍への戻し）すべてへ一貫して適用する
- * （`worker/README.md` §5、`docs/decisions/0010`）。
- *
- * ## 今は倍速の段が無い
- *
- * 倍速はGPUの段でだけ使っていたが、GPUの段を廃止した（`docs/decisions/0098`）ため、通常のジョブは
- * すべて等倍（フレーム同期）になる。旧レコードの読み取りと、ワーカーに残る実時間の経路（Issue #501で
- * 撤去予定）のために型と換算を残している。
- *
- * ## 低速録画は廃止した（Issue #391）
- *
- * かつてCPUの段（th15・th20・th06nc）が1/2・1/3倍速の低速録画を使っていた（`docs/decisions/0064`）が、
- * CPUの段はすべてフレーム同期（`recordingPlan.ts`）へ移ったので型・定数ごと削除した。
- * 低速の実装は、削除前のコミット（`git log -S SLOW_MOTION_RECORDING_SPEEDS`）で読める。
- * 古いジョブレコードの`recordingSpeed`が1未満でも、`normalizeRecordingSpeed()`が等倍へ丸める。
+ * かつてはゲームを内部的にN倍速で動かして録画し、後処理で等倍へ戻していた（倍速録画）。録画をフレーム同期へ
+ * 一本化して廃止した（`docs/decisions/0098`・`0099`）ので、**新しいジョブは`recordingSpeed`を持たず、
+ * 録画の段（`recordingPlan.ts`）にも速度は無い**。倍速で録った過去のジョブの表示のために、型と読み取りだけを
+ * 残している。さらに前に廃止した低速録画（`docs/decisions/0064`）の1未満の値は等倍へ丸める。
  */
 
-/** 等倍・倍速録画の倍率。 */
+/** 旧レコードの録画速度が取りうる値。 */
 export const RECORDING_SPEEDS = [1, 2, 3, 4] as const;
 
 export type RecordingSpeed = (typeof RECORDING_SPEEDS)[number];
 
-/** 等倍。`RecordingOptions.recordingSpeed` が無い（このフィールド導入前の）ジョブもこれとみなす。 */
+/** 等倍。`RecordingOptions.recordingSpeed` が無いジョブもこれとみなす。 */
 export const NATIVE_RECORDING_SPEED: RecordingSpeed = 1;
-
-/** ゲーム本来のフレームレート（Hz）。 */
-export const NATIVE_GAME_FRAME_RATE_HZ = 60;
 
 export function isRecordingSpeed(value: unknown): value is RecordingSpeed {
   return typeof value === "number" && (RECORDING_SPEEDS as readonly number[]).includes(value);
@@ -54,34 +27,6 @@ export function normalizeRecordingSpeed(value: unknown): RecordingSpeed {
 /** ジョブの録画オプションから録画速度を読む（欠損・不正値は等倍）。 */
 export function recordingSpeedOf(options: { recordingSpeed?: unknown } | undefined): RecordingSpeed {
   return normalizeRecordingSpeed(options?.recordingSpeed);
-}
-
-/** 倍速録画（2倍速以上）か。 */
-export function isSpeedupRecording(speed: RecordingSpeed): boolean {
-  return speed > NATIVE_RECORDING_SPEED;
-}
-
-/** ワーカーへ渡す `FPS_LIMIT_TARGET_HZ`（60×倍率）。 */
-export function recordingTargetHz(speed: RecordingSpeed): number {
-  return Math.round(NATIVE_GAME_FRAME_RATE_HZ * speed);
-}
-
-/**
- * 倍速録画の実時間効率。録画の実時間は理想値（尺/N）よりわずかに長くなる
- * （ステージ間のロード等、実時間で進む区間があるため）。reports/89・90の実測で
- * 2倍速52〜54%、3倍速34.3%、4倍速26.1%（≒1.03〜1.08/N）。
- */
-export const SPEEDUP_WALL_CLOCK_EFFICIENCY = 1.05;
-
-/**
- * 録画フェーズの実時間（秒）を、リプレイの尺（等倍の秒数）から見積もる。
- * 等倍ならそのまま、それ以外は `尺 × 効率 / 倍率`。
- */
-export function recordingWallClockSeconds(contentSeconds: number, speed: RecordingSpeed): number {
-  if (speed === NATIVE_RECORDING_SPEED) {
-    return contentSeconds;
-  }
-  return (contentSeconds * SPEEDUP_WALL_CLOCK_EFFICIENCY) / speed;
 }
 
 /**
@@ -101,14 +46,11 @@ export const COMPLETION_ESTIMATE = {
  */
 export function estimateRecordingCompletionSeconds(
   contentSeconds: number,
-  speed: RecordingSpeed,
-  /** フレーム同期の段の実時間効率（`RecordingStepLimits.estimatedRealtimeFactor`）。あれば倍率`speed`の代わりに使う。 */
-  frameSyncRealtimeFactor?: number,
+  /** 段の実時間効率（`RecordingStepLimits.estimatedRealtimeFactor`）。無ければ尺と同じ時間とみなす。 */
+  realtimeFactor?: number,
 ): number {
   const recording =
-    frameSyncRealtimeFactor !== undefined && frameSyncRealtimeFactor > 0
-      ? contentSeconds / frameSyncRealtimeFactor
-      : recordingWallClockSeconds(contentSeconds, speed);
+    realtimeFactor !== undefined && realtimeFactor > 0 ? contentSeconds / realtimeFactor : contentSeconds;
   return (
     COMPLETION_ESTIMATE.overheadSeconds +
     recording +

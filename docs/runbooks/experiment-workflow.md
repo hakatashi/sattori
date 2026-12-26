@@ -24,7 +24,7 @@
 - 録画パイプラインの変更・新しい作品タイトルの追加は、クラウドでの実機検証を経ること（AGENTS.md §3）。
   **フレーム同期の段のインスタンスタイプは品質に影響せず速度だけが変わる**ので、足すときは綿密な検証をせず、
   必要なら実験ジョブで簡単な速度検証だけする。`.2xlarge`帯の`c7i`/`c7a`/`m7i`と`c7i.4xlarge`は運用実績があり検証不要
-  （[`0078`](../decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。実時間の段は従来どおり。裏付けは
+  （[`0078`](../decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。裏付けは
   [`docs/reports/`](../reports/README.md) に残す。
 - **手作業でEC2・SG・キーペア・ECRを作らない**。クラウドでの検証は §2 の実験ジョブに寄せる。TR の
   `research/touhou-recorder/cloud/`（terraform）と `docs/aws-resources.md` は記録であって、使わない。
@@ -40,7 +40,7 @@
 curl -sS -X POST "$API/admin/experiments" -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' -d '{
   "sourceJobId": "<既存のjobId>",
   "step": { "kind": "ec2", "platform": "cpu", "region": "eu-south-2",
-            "instanceTypes": ["c7i.4xlarge"], "captureMode": "frameSync", "speed": 1 },
+            "instanceTypes": ["c7i.4xlarge"], "captureMode": "frameSync" },
   "workerImageTag": "exp-framesync-1",
   "note": "frameSync 検証 1回目"
 }'
@@ -56,10 +56,13 @@ curl -sS "$API/admin/experiments" -H "Authorization: Bearer $ADMIN_TOKEN"
   S3のタイトル資産を差し替えればよく、一般ユーザー経路（`POST /magic-links`）には公開されない。
   結果一覧や管理画面では`unsupportedGame: true`で見分けられる。
 - 自宅ワーカーを試すときは `"step": {"kind": "home", ...}`（検証用イメージとは併用できない。§3）。
-- EC2の段で指定できる`platform`は`cpu`だけ（GPUの段は廃止した、[`0098`](../decisions/0098-remove-gpu-steps.md)）。
-- 品質の判定値は `desyncDetected`（スコア不一致）と `timedOut`（終了検知できずタイムアウト）だけ。重複フレーム率など
-  録画ごとの詳細は `GET /admin/jobs/{jobId}/logs`（ワーカーログ）にあり、**重複フレーム率は倍速・低速・
-  フレーム同期の品質判定に使わない**（`docs/known-limitations.md` §3）。理論尺（frameCount/60）との比較を併用する。
+- EC2の段で指定できる`platform`は`cpu`だけ、`captureMode`は`frameSync`だけ（GPUの段と実時間の録画は廃止した、
+  [`0098`](../decisions/0098-remove-gpu-steps.md)・[`0099`](../decisions/0099-remove-realtime-recording-path.md)）。
+- 品質の判定値は `desyncDetected`（スコア不一致・尺の不足）と `timedOut`（終了検知できずタイムアウト）だけ。三者照合と
+  理論尺（frameCount/60）との比較は `GET /admin/jobs/{jobId}/logs`（ワーカーログの`[FRAME_SYNC]`の行）にある。
+- 再生区間は決定的に進むので、**録画パイプラインを変えたときは、既存ジョブと同じリプレイを録って再生区間の長さと
+  スコアを比べる**と退行が分かる（ログの「理論尺との比較」の行）。動画の総フレーム数は、メニュー操作の区間が
+  実時間で進むので数十フレーム揺れる。
 - 実験ジョブのレコードは本番のDynamoDBに残る。管理画面の一覧では `experiment` 付きで見分けられる。
 - `verify-recording-in-production` skill（未マージPRのバックエンドだけを先に出す）との違い: あちらは**PRの
   Lambda・ワーカーを本番へデプロイして**通常のジョブで確認する。実験ジョブは**デプロイ済みの本番に、検証用の

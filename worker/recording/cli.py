@@ -10,8 +10,8 @@ import time
 
 import pulse
 
-from .config import with_runtime_overrides
-from .pipeline import record_with_retry
+from .config import with_vpatch_fps_display_fix
+from .framesync import record_frame_sync
 
 
 def log_with_prefix(prefix, msg):
@@ -29,7 +29,7 @@ def build_parser():
     )
     parser.add_argument(
         "--diagnostics-dir", default=None,
-        help="録画試行を破棄した際の最終フレーム(調査用の証跡、Issue #159)の書き出し先。"
+        help="録画を破棄した際の最終フレーム(調査用の証跡、Issue #159)の書き出し先。"
              "未指定なら無効(ローカル単体実行との後方互換)",
     )
     parser.add_argument(
@@ -64,12 +64,6 @@ def build_parser():
         help="このジョブ専用のPulseAudio null-sink名(録画開始時に作成し終了時に破棄する、Issue #48)。"
              "未指定ならプロセスIDから採番する(ローカル単体実行向け)",
     )
-    parser.add_argument("--max-attempts", type=int, default=3, help="異常検知時の最大試行回数")
-    parser.add_argument(
-        "--max-duplicate-rate", type=float, default=30.0,
-        help="録画開始15秒以降の重複フレーム率(%%)がこれを超えたら処理落ちとみなし"
-             "自動リトライする",
-    )
     return parser
 
 
@@ -90,19 +84,19 @@ def run(game_id, build_config):
     if args.diagnostics_dir:
         os.makedirs(args.diagnostics_dir, exist_ok=True)
 
-    # 起動側から渡された録画速度・GPUの有無による調整(GPU描画への切り替え、vpatchの
-    # GameFPS等)は、タイトルごとの設定とは別にここで一括して当てる。
-    config = with_runtime_overrides(build_config(args.pulse_sink or pulse.local_sink_name()), log=log)
-    success = record_with_retry(
-        config, args.replay_path, args.output,
-        progress_dir=args.progress_dir, expected_duration_seconds=args.expected_duration_seconds,
-        diagnostics_dir=args.diagnostics_dir,
-        max_attempts=args.max_attempts, max_duplicate_rate=args.max_duplicate_rate,
-        expected_score=args.expected_score, final_stage_score=args.final_stage_score,
-        desync_result_path=args.desync_result_path,
-        timeout_result_path=args.timeout_result_path,
-        cut_result_path=args.cut_result_path,
-        log=log,
-    )
+    config = with_vpatch_fps_display_fix(build_config(args.pulse_sink or pulse.local_sink_name()))
+    # 音声はMOD内の仮想デバイスがファイルへ書くのでPulseAudioからは録らないが、Wineの出力先が
+    # 無いと初期化で警告・遅延が出るので、ジョブ専用のsinkを作っておく(docs/decisions/0077)。
+    with pulse.job_sink(config.pulse_sink, log=log):
+        success = record_frame_sync(
+            config, args.replay_path, args.output,
+            progress_dir=args.progress_dir, expected_duration_seconds=args.expected_duration_seconds,
+            diagnostics_dir=args.diagnostics_dir,
+            expected_score=args.expected_score, final_stage_score=args.final_stage_score,
+            desync_result_path=args.desync_result_path,
+            timeout_result_path=args.timeout_result_path,
+            cut_result_path=args.cut_result_path,
+            log=log,
+        )
     if not success:
         raise SystemExit(1)

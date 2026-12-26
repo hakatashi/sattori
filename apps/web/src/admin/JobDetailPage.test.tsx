@@ -633,7 +633,6 @@ describe("JobDetailPage", () => {
             region: "eu-south-2",
             instanceTypes: ["c7i.2xlarge"],
             captureMode: "frameSync",
-            speed: 1,
           },
           workerImageTag: "exp-th143-1",
           note: "th143検証",

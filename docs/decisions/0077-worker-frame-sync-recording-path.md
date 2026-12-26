@@ -1,6 +1,6 @@
 # 0077. ワーカーにフレーム同期キャプチャの録画経路を足す(実時間の経路と`CAPTURE_MODE`だけで分け、リトライしない)
 
-- **状態**: 有効
+- **状態**: 有効（実時間の経路との `CAPTURE_MODE` による分岐は [`0099`](0099-remove-realtime-recording-path.md) で廃止し、録画の経路はこれだけになった）
 - **決定日**: 2026-11-22
 - **対象**: worker
 - **関連**: Issue #389、Epic #399、[`0073`](0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)・

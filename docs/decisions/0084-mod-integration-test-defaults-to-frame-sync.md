@@ -1,6 +1,6 @@
 # 0084. MOD統合テストの既定をフレーム同期キャプチャにし、決定性を使った検証項目を増やす
 
-- **状態**: 有効
+- **状態**: 有効（`--capture-mode realtime` は [`0099`](0099-remove-realtime-recording-path.md) で廃止）
 - **決定日**: 2026-11-23
 - **対象**: worker / docs
 - **関連**: [`0049`](0049-mod-integration-test-local-only.md)、[`0077`](0077-worker-frame-sync-recording-path.md)、

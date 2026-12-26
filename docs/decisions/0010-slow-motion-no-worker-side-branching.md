@@ -1,6 +1,6 @@
 # 0010. 低速録画をワーカー側の分岐にせず、起動側が渡す環境変数だけで表す
 
-- **状態**: 低速録画自体は [`0058`](0058-speedup-recording-on-gpu-instances.md) の倍速録画で置き換え済み（廃止）。「ワーカーに分岐を作らず起動側の環境変数で表す」方針は倍速録画にも引き継がれ有効
+- **状態**: 「ワーカーに分岐を作らず起動側の環境変数で表す」方針は有効。低速録画は [`0058`](0058-speedup-recording-on-gpu-instances.md)・[`0083`](0083-remove-cpu-slow-motion-code.md)、倍速録画は [`0098`](0098-remove-gpu-steps.md)・[`0099`](0099-remove-realtime-recording-path.md) で廃止
 - **決定日**: 2026-08
 - **対象**: worker / apps/api / home-worker / packages/shared
 - **関連**: Issue #68、Issue #49、touhou-recorder reports/45・46・47・48、

@@ -127,25 +127,6 @@ def test_unload_module_returns_false_on_failure(monkeypatch):
     assert any("unload" in msg for msg in messages)
 
 
-def test_create_null_sink_uses_the_given_rate_for_speedup(monkeypatch):
-    """倍速録画ではゲームの出力レート(2倍速なら88200Hz)に合わせたsinkを作る(reports/86 §2)。"""
-    calls = fake_pactl(monkeypatch, {"load-module": FakeCompletedProcess(stdout="42\n")})
-
-    pulse.create_null_sink("sattori_job_abc", rate=88200, log=lambda msg: None)
-
-    load = next(c for c in calls if c[1] == "load-module")
-    assert "rate=88200" in load and "channels=2" in load
-
-
-def test_create_null_sink_keeps_the_default_rate_for_normal_speed(monkeypatch):
-    calls = fake_pactl(monkeypatch, {"load-module": FakeCompletedProcess(stdout="42\n")})
-
-    pulse.create_null_sink("sattori_job_abc", log=lambda msg: None)
-
-    load = next(c for c in calls if c[1] == "load-module")
-    assert not any(arg.startswith("rate=") for arg in load)
-
-
 def test_pactl_forces_the_c_locale(monkeypatch):
     """pactlの出力はロケールで翻訳されるため、パースが黙って失敗しないようCロケールにする。"""
     seen = {}
@@ -175,20 +156,3 @@ def _fake_pactl(monkeypatch, inputs):
         out = _SINKS if args[:3] == ["list", "short", "sinks"] else inputs
         return type("R", (), {"returncode": 0, "stdout": out})()
     monkeypatch.setattr(pulse, "_pactl", fake)
-
-
-def test_sink_has_playing_input_when_the_game_stream_is_flowing(monkeypatch):
-    _fake_pactl(monkeypatch, _sink_inputs(7, "no"))
-
-    assert pulse.sink_has_playing_input("sattori_job_x") is True
-
-
-def test_sink_has_no_playing_input_while_the_stream_is_corked_or_elsewhere(monkeypatch):
-    _fake_pactl(monkeypatch, _sink_inputs(7, "yes"))
-    assert pulse.sink_has_playing_input("sattori_job_x") is False
-
-    _fake_pactl(monkeypatch, _sink_inputs(0, "no"))
-    assert pulse.sink_has_playing_input("sattori_job_x") is False
-
-    _fake_pactl(monkeypatch, "")
-    assert pulse.sink_has_playing_input("missing_sink") is False

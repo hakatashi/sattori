@@ -8,10 +8,8 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { unmarshall } from "@aws-sdk/util-dynamodb";
 import type {
-  CaptureMode,
   JobRecord,
   JobStatus,
-  RecordingSpeed,
   WorkerKind,
 } from "@sattori/shared";
 
@@ -387,9 +385,8 @@ export async function markJobLaunched(table: string, jobId: string): Promise<voi
 }
 
 /**
- * これから割り当てを試みる録画の段（`recordingPlan.ts`、Issue #317）と、その段の録画速度・録画方式を書く。
- * `Launch`がワーカーの環境変数を組み立てる前に呼ぶ（環境変数・コスト帯・表示はすべて
- * `options.recordingSpeed`から導かれる）。
+ * これから割り当てを試みる録画の段（`recordingPlan.ts`、Issue #317）を書く。残り時間の推定
+ * （`handlers/getJob.ts`）・コスト帯・管理画面の表示が読む。
  *
  * 条件付き更新にして、未停止・非終端のときだけ書く。書けなかったら false を返す
  * （緊急停止などで割り当てるべきでない）。
@@ -398,20 +395,16 @@ export async function setRecordingStep(
   table: string,
   jobId: string,
   stepId: string,
-  speed: RecordingSpeed,
-  captureMode: CaptureMode,
 ): Promise<boolean> {
   try {
     await client.send(
       new UpdateCommand({
         TableName: table,
         Key: { jobId },
-        UpdateExpression: "SET #o.recordingSpeed = :speed, #o.captureMode = :mode, recordingStepId = :step, updatedAt = :u",
+        UpdateExpression: "SET recordingStepId = :step, updatedAt = :u",
         ConditionExpression: "attribute_not_exists(stopRequestedAt) AND #s <> :done",
-        ExpressionAttributeNames: { "#o": "options", "#s": "status" },
+        ExpressionAttributeNames: { "#s": "status" },
         ExpressionAttributeValues: {
-          ":speed": speed,
-          ":mode": captureMode,
           ":step": stepId,
           ":u": new Date().toISOString(),
           ":done": "done",

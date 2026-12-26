@@ -4,7 +4,7 @@
 （`docs/documentation-guidelines.md` の分類 ②）。**そのタイトルのゲームデータ・MOD・
 `GameConfig` を触る前に、該当する1件だけを開くこと。**
 
-タイトル横断で効く判断（終了検知の方式・クロップ座標の確定・音声分離・倍速録画）は
+タイトル横断で効く判断（終了検知の方式・録画方式・カット範囲）は
 [`docs/decisions/`](../../../docs/decisions/README.md) にある。タイトルを問わない参照仕様は
 [`recording-package.md`](../recording-package.md)（録画パイプラインのモジュール構成）・
 [`mods.md`](../mods.md)（フック DLL のソース構成）・
@@ -22,7 +22,7 @@
 | th09 東方花映塚 | [th09.md](th09.md) | 対戦形式(1P/2P)だが録画パイプラインには無関係・スコアRVA未特定でlifeのみ監視 |
 | th10 東方風神録 | [th10.md](th10.md) | 「バグマリ」修正オプションは記録時設定と要一致・終了検知は絞り込み領域 |
 | th11 東方地霊殿 | [th11.md](th11.md) | 入力は GetKeyboardState 経由・終了検知は画面静止のみ |
-| th12 東方星蓮船 | [th12.md](th12.md) | 入力はth10方式・メニュー構造はth11方式のハイブリッド・ウィンドウ最小化バグ対策必須 |
+| th12 東方星蓮船 | [th12.md](th12.md) | 入力はth10方式・メニュー構造はth11方式のハイブリッド |
 | th13 東方神霊廟 | [th13.md](th13.md) | ver1.00c非Steam版のみ・メニューはDown x3(Extra未解放前提)・フレーム同期 |
 | th14 東方輝針城 | [th14.md](th14.md) | ver1.00b非Steam版のみ・メニューはDown x3・`th14.cfg`のオフセット0x39を0に(解像度ダイアログで止まる)・フレーム同期 |
 | th15 東方紺珠伝 | [th15.md](th15.md) | フレーム同期・入力はth10方式（GetDeviceState） |

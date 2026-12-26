@@ -30,27 +30,6 @@ def test_build_config_reads_cfg_and_replay_from_the_appdata_profile():
     assert config.cfg_filename == "th15.cfg"
 
 
-def test_build_config_uses_xvfb_without_gpu_worker(monkeypatch):
-    # CPUの段(フレーム同期)。起動側がGPU_WORKERを渡さない。
-    monkeypatch.delenv("GPU_WORKER", raising=False)
-    config = record_th15.build_config("sattori_job_test")
-
-    assert config.gpu_display is False
-
-
-def test_build_config_uses_gpu_display_without_dxvk(monkeypatch):
-    # GPUワーカー(Issue #82)。th06ncと異なりDXVKはVulkan機能不足で起動できない
-    # ため使わず、wined3d(OpenGL)のままGPUを使う(touhou-recorder reports/82)。
-    monkeypatch.setenv("GPU_WORKER", "1")
-    config = record_th15.build_config("sattori_job_test")
-
-    assert config.gpu_display is True
-    assert config.dxvk_dll_overrides is None
-    # Xorg+nvidia環境でウィンドウがCRTCの既定モード(1024x768)へ縮小される
-    # 既知の症状(th06ncの1080p検証時と同じ)への対策。
-    assert config.crtc_mode == "1280x960"
-
-
 def test_build_config_excludes_the_post_replay_menu_rect():
     # リプレイ終了後の「再生終了/ゲームを終了/もう一度再生する」メニューのテキスト
     # 全体を静止判定から除外する(1280x960のウィンドウ座標系、touhou-recorder reports/82)。

@@ -326,7 +326,7 @@ describe("POST /magic-links", () => {
   });
 
   it.each([1, 4, 1 / 2, 8])(
-    "送られてきた recordingSpeed(%s) は無視し、最初の段の速度を入れる(Issue #317)",
+    "送られてきた recordingSpeed(%s) は無視する(Issue #317)",
     async (requested) => {
       mockUploadedReplay(new Uint8Array(await readFile(TH07_FIXTURE)));
       const { handler } = await import("./requestMagicLink.js");
@@ -342,10 +342,9 @@ describe("POST /magic-links", () => {
       const jobPut = ddbMock
         .commandCalls(PutCommand)
         .find((call) => call.args[0].input.Item?.status === "pending");
-      // th07の最初の段は自宅ワーカーのフレーム同期（等倍、`recordingPlan.ts`）。古いフロントエンドの
-      // キャッシュが送る1080pの指定も無視する。
+      // 古いフロントエンドのキャッシュが送る1080pの指定も無視する。
+      expect(jobPut?.args[0].input.Item?.options).not.toHaveProperty("recordingSpeed");
       expect(jobPut?.args[0].input.Item?.options).toMatchObject({
-        recordingSpeed: 1,
         captureMode: "frameSync",
         th06ncHighResolution: false,
       });

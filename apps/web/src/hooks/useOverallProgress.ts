@@ -59,8 +59,8 @@ function computeElapsedSeconds(params: {
 }): number {
   const { status, phaseElapsedSeconds, phaseProgressSeconds, uploadTotalBytes, budgets } = params;
   // 進捗(phaseProgressSeconds)はワーカーが報告する「コンテンツ秒数」で、バジェットは
-  // 実時間。倍速録画(Issue #288)ではこの2つの単位がずれるため、必ず換算してから
-  // 突き合わせる(等倍録画では係数1で従来と同じ)。
+  // 実時間。録画は実時間より速くも遅くも進み、この2つの単位はずれるため、必ず換算してから
+  // 突き合わせる。
   const wallClockPerContentSecond =
     budgets.recordingContent > 0 ? budgets.recording / budgets.recordingContent : 1;
   switch (status) {
@@ -83,8 +83,8 @@ function computeElapsedSeconds(params: {
       // まだ半分も終わっていない段階でbudgets.convertingに達してしまい、全体%が早期に頭打ちに
       // なる。実際の変換進捗率(content秒数ベース)をbudgets.convertingの持ち分に按分することで、
       // 変換の実進捗に応じて全体%が伸びるようにする。
-      // 変換の対象は等倍に戻した後の動画なので、分母は実時間の`recording`ではなく
-      // コンテンツ長の`recordingContent`である(倍速録画でも変換の尺は変わらない)。
+      // 分母は実時間の`recording`ではなくコンテンツ長の`recordingContent`である
+      // (録画の速さによらず変換の尺は変わらない)。
       const ratio = Math.min(1, (phaseProgressSeconds ?? 0) / budgets.recordingContent);
       return budgets.launching + budgets.recording + ratio * budgets.converting;
     }
@@ -207,8 +207,7 @@ export function useOverallProgress(
 
   const budgets = computePhaseBudgets(
     job.replayInfo?.estimatedDurationSeconds ?? null,
-    // 倍速録画(Issue #288)は録画フェーズに実時間で約1/N倍かかる。これを渡さないと
-    // 残り時間を過大に出し続ける。
+    // 録画の速さは段とタイトルで大きく違う。これを渡さないと残り時間が大きく外れる。
     recordingScaleForJob(job),
     job.uploadTotalBytes,
   );

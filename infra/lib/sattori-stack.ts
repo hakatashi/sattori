@@ -412,7 +412,7 @@ export class SattoriStack extends Stack {
       assumedBy: new iam.AccountPrincipal(this.account),
       description: "Sattori home recording worker (Issue #49)",
       // デーモンはコンテナ起動時にこの期間ぶんの一時認証情報を発行して渡す
-      // (`home-worker/src/credentials.ts`)。**ジョブ1本の最長所要時間(録画60分+変換)
+      // (`home-worker/src/credentials.ts`)。**ジョブ1本の最長所要時間(録画120分+変換)
       // より確実に長い**必要がある——短いと録画の途中でコンテナ内のS3/DynamoDB
       // 呼び出しが認証エラーで落ちる(コンテナ内には再取得の手段が無い)。
       maxSessionDuration: Duration.hours(4),
@@ -682,8 +682,8 @@ export class SattoriStack extends Stack {
       // 内訳は「録画自体のタイムアウト + 720pアップスケール変換・S3アップロード・
       // DynamoDB更新・taskToken通知の余裕(30分)」。
       //
-      // 録画のタイムアウト(`worker/recording/pipeline.py`の`TIMEOUT_SEC`)は等倍で60分、
-      // 低速録画(Issue #316)で実時間120分が上限(`MAX_WALL_CLOCK_TIMEOUT_SEC`)。120 + 30 = 150分。
+      // 録画のタイムアウトは実時間120分(`worker/recording/framesync.py`の`RECORDING_TIMEOUT_SEC`)。
+      // 120 + 30 = 150分。
       // このフェイルセーフはジョブごとに変えられないが、ハートビート(下記、15分)が実際の
       // 死活監視を担っており、ワーカーが黙ればそちらが先に発火するため不利にはならない。
       taskTimeout: sfn.Timeout.duration(Duration.minutes(150)),

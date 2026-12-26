@@ -36,14 +36,6 @@ def test_build_config_excludes_the_post_replay_menu_rect():
     assert config.still_detect_exclude_rect == (48, 220, 207, 432)
 
 
-def test_native_speed_does_not_set_speed_hack(monkeypatch):
-    monkeypatch.delenv("FPS_LIMIT_TARGET_HZ", raising=False)
-    monkeypatch.delenv("SPEED_HACK_MULTIPLIER", raising=False)
-    config = record_th13.build_config("sattori_job_test")
-
-    assert "SPEED_HACK_MULTIPLIER" not in config.build_env()
-
-
 def test_build_config_uses_a_display_number_not_shared_with_other_titles():
     """同一ホストで並列録画しても映像が混ざらないよう、タイトルごとに固定する。"""
     import importlib

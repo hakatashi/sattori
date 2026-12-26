@@ -16,16 +16,14 @@ touhou-recorderのreports/)に進む前の速い足がかりとして、決ま�
 Wine/Xvfb/PulseAudioをそのまま使う)。
 
 ```bash
-python3 tests/mod_integration/run.py                          # 対象タイトル全部(現状14本(th16は未登録、固定リプレイが無い)、フレーム同期)
+python3 tests/mod_integration/run.py                          # 対象タイトル全部(現状14本。th16は未登録、固定リプレイが無い)
 python3 tests/mod_integration/run.py --game th06
-python3 tests/mod_integration/run.py --capture-mode realtime  # 従来の実時間の録画(x11grab・PulseAudio)
 ```
 
-**既定はフレーム同期キャプチャ(`CAPTURE_MODE=frame_sync`)**。本番の主力の経路で、ゲームが
-フレーム単位で決定的に動く(`recording/framesync.py`)ため、実時間の録画では取れなかった厳密な
-検証ができる。実時間の経路は`--capture-mode realtime`で残してある(実時間用のMODの退行検知用)。
+録画は本番と同じフレーム同期(`recording/framesync.py`)で行う。ゲームがフレーム単位で決定的に動くので、
+値の完全一致で確かめられる。
 
-## 判定基準(フレーム同期)
+## 判定基準
 
 録画側(`record_thNN.py`)の合否(三者照合・理論尺・Wineクラッシュ・スコア0・デシンク検知・タイム
 アウト打ち切り)に加えて、`tests/mod_integration/checks.py`の次の項目を全部満たすこと。
@@ -46,14 +44,11 @@ python3 tests/mod_integration/run.py --capture-mode realtime  # 従来の実時�
 ScoreMonitorは実時間20ms間隔のポーリングで行にフレーム番号が無い。そこで被弾時刻は、MODログの
 `FrameSync: stats frame=N`(600フレームごと)から実時間→フレーム番号を線形補間して換算する
 (誤差はfpsの揺れで最大1秒程度)。**実時間の差は意味を持たない**(フレーム同期のゲームは可変速)ので、
-実時間の経路のように最初のサンプルからの経過秒で比べてはならない。
+最初のサンプルからの経過秒で比べてはならない。
 
 th09はスコア未監視、th06c・th06ncは残機・グレイズのRVA未特定、th128は残機がゴミ値になるため、
 該当する項目は基準値を持たず省いてある(`TITLES`の注)。観測値は毎回標準出力へ`観測値:`として
 出るので、基準値を採り直すときはそれを見る。
-
-実時間(`--capture-mode realtime`)の判定基準は、`record_thNN.py`の異常終了(重複フレーム率超過を含む)・
-デシンク検知・タイムアウト打ち切り・被弾タイミング(最初のサンプルからの実時間の秒)。
 
 **このスクリプトは実機検証の代わりにはならない**。判定できるのは「今のMODが壊れていない
 か」という退行検知のみで、新規タイトル対応や未検証のインスタンスタイプでの妥当性確認は

@@ -228,7 +228,7 @@ describe("launchTierFor", () => {
         instanceTypes: ["g6f.2xlarge"],
         captureMode: "realtime",
         speed: 2,
-      }),
+      } as unknown as Ec2RecordingStep),
     ).toBeNull();
   });
 
@@ -677,8 +677,7 @@ describe("launchTierFor の検証用イメージ（Issue #397）", () => {
     platform: "cpu",
     region: "eu-south-2",
     instanceTypes: ["c7i.4xlarge"],
-    captureMode: "realtime",
-    speed: 1,
+    captureMode: "frameSync",
   } as const;
 
   it("workerImageTagがあれば検証用リポジトリのイメージを使い、無ければ既定（undefined）", () => {

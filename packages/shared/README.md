@@ -22,7 +22,7 @@
   進行中は現在フェーズ内で実際に処理が完了した量(`progress`。全体に対する割合では
   なく、単位はフェーズ依存——recording/convertingは秒数、uploadingは転送済みバイト数
   でIssue #202フォローアップ、分母は`uploadTotalBytes`)とプレビュー画像URL
-  (`previewImageUrl`)も返す。録画速度は`options.recordingSpeed`に含まれる |
+  (`previewImageUrl`)も返す。`recordingSpeed`は過去の倍速ジョブのためだけに残る |
 | `POST /beacon` | Cookie無しの計測ビーコン（`src/analytics.ts`、Issue #142）。
   pageview/parse_errorイベントを送る。`apps/web`は`API_BASE`を経由しない固定の
   相対パスで叩く（CloudFront経由で`CloudFront-Viewer-Country`を得るため、
@@ -91,34 +91,29 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
   DynamoDBのNULL型はGSIのキー属性として不適合で、「属性が無い」ことをそのまま
   条件式（`attribute_not_exists`）で表現したいため。
 
-## 録画の段と録画速度（`src/recordingPlan.ts`・`src/recordingSpeed.ts`、Issue #288・#317）
+## 録画の段（`src/recordingPlan.ts`・`src/recordingSpeed.ts`、Issue #317）
 
-**どこで・どの速度で録るかは、タイトルごとの録画の段の配列（`RECORDING_PLANS`）が決める**。ユーザーは速度を
-選ばない。フロント（推定時間）・API（起動）・自宅ワーカー（対応タイトル）が同じ配列を参照する
+**どこで録るかは、タイトルごとの録画の段の配列（`RECORDING_PLANS`）が決める**。フロント（推定時間）・API（起動）・自宅ワーカー（対応タイトル）が同じ配列を参照する
 （[`docs/decisions/0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
 
 - `RecordingStep`: `kind: "home"`（自宅ワーカーへのオファー）か`kind: "ec2"`（`region`・
-  `instanceTypes`・`speed`）。候補インスタンスタイプの定数もここにある。
-- 全段が`captureMode`を持つ。今はすべて`"frameSync"`（フレーム同期、`speed`は1固定）で、`"realtime"`（実時間録画）を
-  使う段は無い。GPUの段は廃止した（[`0098`](../../docs/decisions/0098-remove-gpu-steps.md)）。
+  `instanceTypes`）。候補インスタンスタイプの定数もここにある。
+- 全段が`captureMode: "frameSync"`を持つ（定数は`RECORDING_CAPTURE_MODE`）。GPUの段と実時間の録画は廃止した
+  （[`0098`](../../docs/decisions/0098-remove-gpu-steps.md)・[`0099`](../../docs/decisions/0099-remove-realtime-recording-path.md)）。
   任意で`maxEstimatedDurationSeconds`（推定尺がこれを超えるジョブはその段を飛ばす）・`estimatedRealtimeFactor`
   （フロントのETA用）。[`0073`](../../docs/decisions/0073-gpu-lease-for-next-ec2-step-and-capture-mode.md)。
 - 配列の制約: 段の`id`は一意（既存の`capacityExhaustedTargets`と互換に保つ）、
   リージョンは一次リージョンのみ。`recordingPlan.test.ts`が守る。
   過去のジョブの記録に残る`gpu:`で始まる`id`を別の意味で使い回さない（`cost.ts`が読む）。
 - `currentRecordingStep(job)`: 使い切った段（`capacityExhaustedTargets`）と、推定尺が上限を超える段を除いた最初の段。
-- `recordingSpeedForStep(step)`・`initialRecordingSpeed(job)`: 段の速度。
 - `HOME_WORKER_GAME_IDS`: 段に自宅ワーカーを持つタイトル（[`0079`](../../docs/decisions/0079-home-worker-accepts-frame-sync-gpu-titles.md)）。
 - フレーム同期の段の候補は`FRAME_SYNC_2XLARGE_INSTANCE_TYPES`・`FRAME_SYNC_4XLARGE_INSTANCE_TYPES`、組み立ては
   `homeFrameSyncStep()`・`frameSyncCpuStep()`。フレーム同期のインスタンスタイプは品質に影響せず速度だけが変わるので、
   足すときの実機検証は簡略（[`0078`](../../docs/decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
   フレーム同期の段は`estimatedRealtimeFactor`（尺÷録画の実時間）をETA用に持つ。
-- 録画方式は起動側が環境変数`CAPTURE_MODE`で渡す。ワーカーコンテナ側は自分がどこで
-  動いているかを知らず、環境変数の有無だけを見る
-  （`apps/api/src/workerEnv.ts`、
-  [`docs/decisions/0010`](../../docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
-- `recordingSpeedOf()`など`recordingSpeed.ts`の正規化は、`options.recordingSpeed`の無い旧レコードを等倍として
-  読むために使う。
+- **過去のジョブの読み取り**: `captureModeOf()`は`options.captureMode`の無いレコードを実時間（`"realtime"`）、
+  `recordingSpeedOf()`は`options.recordingSpeed`の無いレコードを等倍とみなす。新しいジョブは`captureMode`だけを書き、
+  `recordingSpeed`は書かない。
 
 契約の詳細と運用は`apps/api/README.md`「自宅ワーカーへのジョブ割り当て」・
 `home-worker/README.md`を参照。

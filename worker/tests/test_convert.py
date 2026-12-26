@@ -67,29 +67,6 @@ def test_does_not_scale_when_the_resolution_already_matches():
     assert "scale=" not in filter_of(cmd)
 
 
-def test_compresses_video_pts_and_resamples_audio_for_scale_above_one():
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=1280, height=960, time_scale=2.0, audio_sample_rate=48000,
-    )
-    expr = filter_of(cmd)
-
-    # 映像は尺を半分に圧縮し、音声は倍のサンプルレートで読んでから元へ戻す
-    # (遅回しを早回しで戻す可逆変換なので、速度・ピッチとも劣化しない)。
-    assert "setpts=0.5*PTS" in expr
-    assert "asetrate=96000,aresample=48000" in expr
-    assert cmd[cmd.index("-map") + 1] == "[v]"
-    assert "[a]" in cmd
-
-
-def test_forces_the_native_frame_rate_when_undoing_scale_above_one():
-    """60fps固定が、30Hz素材を60fpsで撮ったことによる重複フレームを間引く要点。"""
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=1280, height=960, time_scale=2.0, audio_sample_rate=48000,
-    )
-
-    assert "setpts=0.5*PTS,fps=60:start_time=0" in filter_of(cmd)
-
-
 def test_moves_moov_atom_to_the_front_for_streaming_playback():
     # faststart指定が無いとmoov atomが末尾に置かれ、ブラウザでのストリーミング
     # 再生開始時に末尾へのRangeリクエストが追加で発生してしまう(Issue #90)。
@@ -98,12 +75,11 @@ def test_moves_moov_atom_to_the_front_for_streaming_playback():
     assert cmd[cmd.index("-movflags") + 1] == "+faststart"
 
 
-def test_does_not_change_speed_for_a_normal_speed_recording():
+def test_does_not_shift_or_trim_without_a_cut():
     cmd = convert.build_convert_cmd("in.mp4", "out.mp4", width=640, height=480)
     expr = filter_of(cmd)
 
     assert "setpts" not in expr
-    assert "asetrate" not in expr
     assert "trim" not in expr
 
 
@@ -113,7 +89,7 @@ def test_starts_audio_at_zero_with_real_silence():
     cmd = convert.build_convert_cmd("in.mp4", "out.mp4", width=640, height=480)
 
     assert "[0:a]aresample=first_pts=0[a]" in filter_of(cmd)
-    # 無音で埋めるので、等倍録画でも音声は再エンコードする。
+    # 無音で埋めるので、音声は必ず再エンコードする。
     assert cmd[cmd.index("-c:a") + 1] == "aac"
 
 
@@ -123,26 +99,8 @@ def test_starts_video_at_zero():
     assert "fps=60:start_time=0" in filter_of(cmd)
 
 
-def test_drops_audio_when_the_sample_rate_cannot_be_probed():
-    """音声トラック無し等。映像だけでも救う(丸ごと失敗させない)。
-
-    ここで音声をそのまま通すと、映像だけPTSが半分になった横に2倍の長さの音声が
-    残り、冒頭からずれた・尺も倍の動画になる。無音の方が被害が小さい。
-    """
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=1280, height=960, time_scale=2.0, audio_sample_rate=None,
-    )
-
-    assert "asetrate" not in filter_of(cmd)
-    assert "setpts=0.5*PTS" in filter_of(cmd)
-    assert "-an" in cmd
-    assert "0:a" not in filter_of(cmd)
-    assert "-c:a" not in cmd
-
-
 def test_overlays_the_watermark_in_the_same_pass():
-    # ウォーターマークはx11grab録画時ではなくここで合成する。録画時は-copytsで
-    # 生ptsがwallclockのまま渡り、overlayのフレーム同期が噛み合わない(本番で発覚)。
+    # ウォーターマークは録画時ではなくここで合成する。
     cmd = convert.build_convert_cmd(
         "in.mp4", "out.mp4", width=640, height=480,
         watermark_path="watermark.webm", watermark_width=285,
@@ -156,24 +114,6 @@ def test_overlays_the_watermark_in_the_same_pass():
     assert "scale=960:720:flags=lanczos" in expr
     assert "scale=285:-1" in expr
     assert "overlay=" in expr
-
-
-def test_undoes_scale_above_one_and_overlays_the_watermark_in_one_ffmpeg_invocation():
-    """等倍への戻しとウォーターマーク合成が1回の呼び出し・1回のエンコードで済む。"""
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=1280, height=960, time_scale=2.0,
-        watermark_path="watermark.webm", audio_sample_rate=48000,
-    )
-    expr = filter_of(cmd)
-
-    assert cmd.count("ffmpeg") == 1
-    assert "setpts=0.5*PTS" in expr
-    assert "overlay=" in expr
-    assert "asetrate=96000" in expr
-    # 出力は配信版1つだけ(＝エンコードも1回だけ)。「変換前の動画」は生データを配信する(Issue #494)。
-    assert cmd.count("libx264") == 1
-    assert cmd.count("-map") == 2
-    assert "split=" not in expr
 
 
 # --- リプレイ再生区間外のカット(Issue #266) ---------------------------------
@@ -190,25 +130,11 @@ def test_cuts_video_and_audio_to_the_same_range():
 
 
 def test_pads_the_audio_start_before_cutting():
-    """録音した音声のptsは先頭からのサンプル数の積算と少しずつずれているので、ptsで切る
-    atrimを先に掛けると切り口がずれる(th08の実録画で+26ms)。"""
+    """埋めてから切らないと、切り口が再生時の時間軸とずれる。"""
     cmd = convert.build_convert_cmd("in.mp4", "out.mp4", width=640, height=480, cut_start=3.0)
     expr = filter_of(cmd)
 
     assert expr.index("aresample=first_pts=0") < expr.index("atrim=")
-
-
-def test_cuts_before_undoing_the_speedup():
-    # カット範囲は録画(等倍へ戻す前)の時間軸の秒数。
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=640, height=480, time_scale=0.5, audio_sample_rate=88200,
-        cut_start=2.0, cut_end=50.0,
-    )
-    expr = filter_of(cmd)
-
-    assert "trim=start=2.000000:end=50.000000,setpts=2.0*(PTS-2.000000/TB),scale=" in expr
-    assert ("[0:a]aresample=first_pts=0,atrim=start=2.000000:end=50.000000,"
-            "asetpts=PTS-2.000000/TB,asetrate=44100,aresample=44100[a]") in expr
 
 
 def test_cuts_only_the_end_when_the_start_is_unknown():
@@ -385,73 +311,3 @@ def test_without_ffmpeg_log_path_does_not_write_a_file(monkeypatch, tmp_path):
     convert.convert_for_delivery("in.mp4", "out.mp4", on_progress=lambda p: None)
 
     assert list(tmp_path.iterdir()) == []
-
-
-# --- 倍速録画(Issue #288) ----------------------------------------------------
-
-
-def test_stretches_video_pts_and_restores_audio_for_speedup():
-    # 2倍速: 88200Hzで録った音声を44100Hzとして読み直し(=半分の速度・ピッチ)、
-    # 等倍換算のレート(44100Hz)で出す。88200Hzのまま出すと中身に対してファイルだけ大きくなる。
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=640, height=480, time_scale=0.5, audio_sample_rate=88200,
-    )
-    expr = filter_of(cmd)
-
-    assert "[0:v]setpts=2.0*PTS,scale=" in expr
-    assert "asetrate=44100,aresample=44100" in expr
-    # 先頭の無音は等倍化の前に埋める(無音の長さも一緒に伸縮させるため)。
-    assert "[0:a]aresample=first_pts=0,asetrate=44100" in expr
-
-
-def test_fixes_the_frame_rate_of_a_speedup_by_output_option_not_by_fps_filter():
-    """60×倍率fpsの生映像はptsが等間隔でなく、fpsフィルタでは約45fpsへ落ちる(Issue #322)。"""
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=640, height=480, time_scale=1.0 / 3, audio_sample_rate=132300,
-        cut_start=2.0, cut_end=50.0,
-    )
-
-    assert "fps=" not in filter_of(cmd)
-    assert cmd[cmd.index("-r") + 1] == "60"
-    # 映像の先頭が0秒より後ろにある録画も、cfrなら0秒から埋まる(Issue #301)。
-    assert cmd[cmd.index("-fps_mode") + 1] == "cfr"
-    assert cmd.index("-r") < cmd.index("out.mp4")
-
-
-def test_keeps_the_fps_filter_unless_it_is_a_speedup():
-    """低速録画は重複の間引きを、等倍録画は先頭の埋めをfpsフィルタに任せる。"""
-    for time_scale, sample_rate in ((1.0, None), (2.0, 44100), (3.0, 44100)):
-        cmd = convert.build_convert_cmd(
-            "in.mp4", "out.mp4", width=1280, height=960, time_scale=time_scale,
-            audio_sample_rate=sample_rate,
-        )
-
-        assert "fps=60:start_time=0" in filter_of(cmd)
-        assert "-r" not in cmd
-        assert "-fps_mode" not in cmd
-
-
-def test_restores_audio_of_a_four_times_speedup_to_the_native_rate():
-    cmd = convert.build_convert_cmd(
-        "in.mp4", "out.mp4", width=640, height=480, time_scale=0.25, audio_sample_rate=176400,
-    )
-
-    assert "asetrate=44100,aresample=44100" in filter_of(cmd)
-    assert "setpts=4.0*PTS" in filter_of(cmd)
-
-
-def test_uses_nvenc_with_constant_quality_when_gpu_encode():
-    cmd = convert.build_convert_cmd("in.mp4", "out.mp4", width=640, height=480, gpu_encode=True)
-
-    assert cmd[cmd.index("-c:v", cmd.index("[v]")) + 1] == "h264_nvenc"
-    assert cmd[cmd.index("-cq") + 1] == str(convert.NVENC_DELIVERY_CQ)
-    # 品質固定(ビットレート上限なし)。配信版のビットレートは内容で4〜13Mbpsと違うため。
-    assert cmd[cmd.index("-b:v") + 1] == "0"
-    assert "libx264" not in cmd
-
-
-def test_uses_libx264_by_default():
-    cmd = convert.build_convert_cmd("in.mp4", "out.mp4", width=640, height=480)
-
-    assert "libx264" in cmd
-    assert "h264_nvenc" not in cmd

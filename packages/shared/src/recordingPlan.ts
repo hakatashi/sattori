@@ -1,14 +1,13 @@
 import type { GameId } from "./games.js";
 import { SUPPORTED_GAME_IDS } from "./games.js";
-import { NATIVE_RECORDING_SPEED } from "./recordingSpeed.js";
-import type { RecordingSpeed } from "./recordingSpeed.js";
 
 /**
  * 録画の段（フォールバック順序、Issue #317、`docs/decisions/0066`）。
  *
  * ジョブはタイトルごとの段の配列（`RECORDING_PLANS`）を先頭から順に試し、ワーカーを1台
- * 割り当てられた段で録画する。**録画方式・インスタンスタイプ・リージョンはすべて段が決める**。フォールバック先を足す・入れ替える・速度を変えるときはこの配列を書き換えるだけで
- * 済むようにしてあるので、起動側（`apps/api`）に段やタイトルごとの分岐を書かないこと。
+ * 割り当てられた段で録画する。**インスタンスタイプ・リージョンはすべて段が決める**。フォールバック先を
+ * 足す・入れ替えるときはこの配列を書き換えるだけで済むようにしてあるので、起動側（`apps/api`）に段や
+ * タイトルごとの分岐を書かないこと。
  *
  * ## 段を進める契機
  *
@@ -36,27 +35,30 @@ import type { RecordingSpeed } from "./recordingSpeed.js";
  * （`docs/decisions/0098`）。過去のジョブの記録には段の`id` `gpu:eu-south-2`・`gpu:eu-north-1`が
  * 残り、コスト推定（`cost.ts`）が読むので、`gpu:`で始まる`id`を別の意味で使い回さないこと。
  *
- * **インスタンスタイプ・録画速度の変更は必ず実機検証を経ること**（AGENTS.md §3）。
- * 2026-11-08時点の経路と費用は
- * `docs/reports/2026-11-08-recommended-speed-fallback-order-and-cost.md`。
+ * インスタンスタイプは品質に影響せず速度だけが変わる（`docs/decisions/0078`）。
  */
 export type RecordingStep = HomeRecordingStep | Ec2RecordingStep;
 
 /**
- * 録画方式（Epic #399、Issue #387）。
+ * ジョブの録画方式（Epic #399、Issue #387）。
  *
- * - `realtime`: ゲームを実時間で動かし、外からx11grabで取り込む（従来の方式）。`speed`で倍速にする（低速録画は廃止、Issue #391）。
  * - `frameSync`: ゲームのPresentごとにMODがバックバッファを書き出し、タイマーを仮想化して1フレーム
- *   1/60秒ずつ進める。倍率という概念が無いので`speed`は1固定で、`FPS_LIMIT_TARGET_HZ`とは併用できない。
- *
- * ワーカーへは`CAPTURE_MODE=frame_sync`として渡す（`apps/api/src/workerEnv.ts`）。
+ *   1/60秒ずつ進める。新しいジョブはすべてこれ（`RECORDING_CAPTURE_MODE`）。
+ * - `realtime`: ゲームを実時間で動かして画面を取り込む、廃止した方式（`docs/decisions/0099`）。旧レコードを
+ *   読むためだけに残している。
  */
 export type CaptureMode = "realtime" | "frameSync";
 
-/** 型で`frameSync`と`speed !== 1`の組み合わせを作れなくする。 */
-export type StepCapture =
-  | { captureMode: "realtime"; speed: RecordingSpeed }
-  | { captureMode: "frameSync"; speed: 1 };
+/** 新しいジョブの録画方式。`options.captureMode`へ書き、ワーカーへは`CAPTURE_MODE=frame_sync`として渡す。 */
+export const RECORDING_CAPTURE_MODE = "frameSync" as const satisfies CaptureMode;
+
+/**
+ * 段の録画方式。`frameSync`しか作れない。廃止前の実験ジョブの`experiment.step`には`realtime`（と、廃止した
+ * `speed`）が残っているが、録画方式はここからではなく`options.captureMode`から読むこと。
+ */
+export interface StepCapture {
+  captureMode: typeof RECORDING_CAPTURE_MODE;
+}
 
 /** 段の種類によらない任意の設定。 */
 export interface RecordingStepLimits {
@@ -67,8 +69,8 @@ export interface RecordingStepLimits {
    */
   maxEstimatedDurationSeconds?: number;
   /**
-   * 実時間効率（1.0なら尺と同じ時間で録れる）。フロントのETA用で、frameSyncの段はCPUの性能で
-   * 速度が決まるため段ごとに実測値を入れる。未設定ならETAは従来の見積もり（`recordingSpeed`）。
+   * 実時間効率（1.0なら尺と同じ時間で録れる）。フロントのETA用で、録画の速度はCPUの性能で
+   * 決まるため段ごとに実測値を入れる。未設定なら尺と同じ時間とみなす。
    */
   estimatedRealtimeFactor?: number;
 }
@@ -116,7 +118,7 @@ export const FRAME_SYNC_4XLARGE_INSTANCE_TYPES = [
 
 /** 自宅ワーカーへのオファー（フレーム同期）。 */
 function homeFrameSyncStep(limits: RecordingStepLimits = {}): HomeRecordingStep {
-  return { id: "home", kind: "home", captureMode: "frameSync", speed: 1, ...limits };
+  return { id: "home", kind: "home", captureMode: RECORDING_CAPTURE_MODE, ...limits };
 }
 
 /** フレーム同期のCPUの段（`.2xlarge`帯・`.4xlarge`帯）。段の`id`は帯ごとに固定（既存ジョブの記録と互換にする）。 */
@@ -127,8 +129,7 @@ function frameSyncCpuStep(tier: "2xl" | "4xl", limits: RecordingStepLimits = {})
     platform: "cpu",
     region: PRIMARY_RECORDING_REGION,
     instanceTypes: tier === "2xl" ? FRAME_SYNC_2XLARGE_INSTANCE_TYPES : FRAME_SYNC_4XLARGE_INSTANCE_TYPES,
-    captureMode: "frameSync",
-    speed: 1,
+    captureMode: RECORDING_CAPTURE_MODE,
     ...limits,
   };
 }
@@ -241,11 +242,6 @@ export function recordingPlanOf(job: {
   return job.experiment ? [job.experiment.step] : recordingPlanFor(job.game);
 }
 
-/** その段で録るときの録画速度。 */
-export function recordingSpeedForStep(step: RecordingStep): RecordingSpeed {
-  return step.speed;
-}
-
 /** ジョブ・リトライが参照する段の状態。 */
 export interface RecordingStepState {
   game: GameId;
@@ -287,29 +283,9 @@ export function currentRecordingStep(job: RecordingStepState): RecordingStep | n
   return remainingRecordingSteps(job)[0] ?? null;
 }
 
-/**
- * ジョブ作成時（`POST /magic-links`）に`options.recordingSpeed`へ入れる速度。最初の段の速度で、
- * 実際に割り当てた段の速度は`Launch`が書き直す。ジョブページの推定に使う。
- */
-export function initialRecordingSpeed(job: {
-  game: GameId;
-  experiment?: { step: RecordingStep };
-}): RecordingSpeed {
-  const first = recordingPlanOf(job)[0];
-  return first ? recordingSpeedForStep(first) : NATIVE_RECORDING_SPEED;
-}
-
-/** ジョブの録画オプションから録画方式を読む（欠損・不正値は`realtime`）。 */
+/** ジョブの録画オプションから録画方式を読む。欠損（フィールドの導入前の旧レコード）・不正値は`realtime`。 */
 export function captureModeOf(options: { captureMode?: unknown } | undefined): CaptureMode {
   return options?.captureMode === "frameSync" ? "frameSync" : "realtime";
-}
-
-/** ジョブ作成時に`options.captureMode`へ入れる値（最初の段の録画方式。`initialRecordingSpeed()`と対）。 */
-export function initialCaptureMode(job: {
-  game: GameId;
-  experiment?: { step: RecordingStep };
-}): CaptureMode {
-  return recordingPlanOf(job)[0]?.captureMode ?? "realtime";
 }
 
 /** 自宅ワーカーの段を持つタイトル（`home-worker/src/config.ts`の既定・拒否リスト）。 */

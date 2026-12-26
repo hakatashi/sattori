@@ -7,9 +7,8 @@ import {
   isSupportedGame,
   isSupportedLanguage,
   isTh06ncLanguage,
-  initialCaptureMode,
-  initialRecordingSpeed,
   parseReplayInfo,
+  RECORDING_CAPTURE_MODE,
   supportsTh06ncLanguage,
   supportsTh10BugfixMarisaB,
   type GameId,
@@ -156,11 +155,6 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   }
   const estimatedDurationSeconds = replayInfo?.estimatedDurationSeconds ?? null;
 
-  // 録画速度はユーザーが選ばない（Issue #317）。最初の段（`recordingPlan.ts`）の速度を入れておき、
-  // 実際に割り当てた段の速度は`Launch`が書き直す。古いフロントエンドのキャッシュが
-  // `options.recordingSpeed`を送ってきても拒否せず無視する。
-  const recordingSpeed = initialRecordingSpeed({ game });
-
   const now = new Date();
   const jobId = randomUUID();
   const job: JobRecord = {
@@ -187,8 +181,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
         supportsTh06ncLanguage(game) && isTh06ncLanguage(body.options.th06ncLanguage)
           ? body.options.th06ncLanguage
           : DEFAULT_TH06NC_LANGUAGE,
-      recordingSpeed,
-      captureMode: initialCaptureMode({ game }),
+      captureMode: RECORDING_CAPTURE_MODE,
     },
     outputPath: null,
     outputPath720p: null,

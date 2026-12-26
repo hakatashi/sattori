@@ -136,7 +136,7 @@ claim が解除され、EC2 でリトライされる。
 | `HOME_WORKER_POLL_INTERVAL_SEC` | `3` | オファー探索の間隔 |
 | `HOME_WORKER_DOCKER_CPUS` | (なし) | `docker run --cpus` |
 | `HOME_WORKER_DOCKER_ARGS` | (なし) | `docker run` への追加引数（シェルと同じ空白区切り） |
-| `HOME_WORKER_DRAIN_TIMEOUT_SEC` | `9000` | 終了シグナル後、実行中ジョブの完走を待つ上限。録画タイムアウト（等倍60分）＋変換の余裕に、廃止した低速録画（Issue #68、録画120分）の旧ジョブ分を見込んだ値で、Step Functions 側の `taskTimeout`（150分）と揃えてある。**短くすると AWS 側がまだ待っているジョブをデーモンが先に打ち切ることになる** |
+| `HOME_WORKER_DRAIN_TIMEOUT_SEC` | `9000` | 終了シグナル後、実行中ジョブの完走を待つ上限。録画タイムアウト（120分）＋変換の余裕を見込んだ値で、Step Functions 側の `taskTimeout`（150分）と揃えてある。**短くすると AWS 側がまだ待っているジョブをデーモンが先に打ち切ることになる** |
 | `WORKER_LOG_GROUP` | `/sattori/worker` | ログ転送先（EC2 ワーカーと同じ） |
 | `HOME_WORKER_NETWORK_CHECK_INTERVAL_SEC` | `60` | 新規claim前に、コンテナのネットワーク名前空間からAWSへ実際に到達できるかを確認する間隔。ホストは正常でもコンテナだけ通信不能という障害（[`decisions/0028`](../docs/decisions/0028-home-worker-container-network-check.md)）はホスト発のハートビートだけでは検知できないため、`docker run`で軽量イメージを実際に起動して確かめる |
 | `HOME_WORKER_TITLE_ASSETS_CACHE_DIR` | (なし) | タイトル資産（ゲーム本体・WINEPREFIX・MOD）のキャッシュに使うホスト側ディレクトリ（Issue #104）。設定するとこのディレクトリを`docker run -v`でコンテナへマウントし、`TITLE_ASSETS_CACHE_DIR`としてコンテナへ渡す（`runner.ts`）。自宅回線はタイトル資産のダウンロードに40秒前後かかり、これはジョブ毎に変わらないデータなので、事前にディレクトリを指定しておくと2回目以降のジョブでダウンロードを省略できる（キャッシュの仕組みは[`worker/docs/title-assets.md`](../worker/docs/title-assets.md) §3、[`decisions/0040`](../docs/decisions/0040-home-worker-title-assets-cache.md)）。**未指定なら従来どおり毎回ダウンロードする**（ディレクトリ自体は事前にホスト側で作成しておくこと。中身の管理はデーモンではなくワーカーコンテナが行う） |
@@ -164,7 +164,7 @@ claim が解除され、EC2 でリトライされる。
 - **CPU を空けたい**: `HOME_WORKER_LOAD_THRESHOLD` を下げる。新規 claim だけが止まり、
   走っている録画は最後まで完走する（途中で落とすと丸ごとやり直しになり、節約した
   CPU 時間よりはるかに大きな無駄になるため。Issue #49 論点4）。**逆に言うと、
-  走り出した録画がホストの他負荷で劣化するのは防げない**（「実機検証の記録」参照）。
+  走り出した録画がホストの他負荷で遅くなるのは防げない**（「実機検証の記録」参照）。
 - **どのジョブを自宅が処理したか**: 管理画面のジョブ一覧の `worker` 列、詳細画面の
   `workerKind` / `assignedWorkerId`、コストページのバケットに出る「自宅N件」。
   自宅ワーカーのジョブは EC2/EBS/IPv4 の課金が発生しないため、コスト推定は0で計上する
@@ -183,15 +183,13 @@ claim が解除され、EC2 でリトライされる。
 録画した実測は
 [`docs/reports/2026-08-09-home-worker-parallel-recording.md`](../docs/reports/2026-08-09-home-worker-parallel-recording.md)。
 
-結論だけ引くと、**破綻の条件は「2並列であること」ではなく「サーマル上限に張り付いた状態へ、
-さらに外部負荷が乗ること」**である。運用上の含意は3つ:
+この実測は実時間の録画のもので、落ちフレームの原因はサーマル上限と外部負荷の重なりだった。今のフレーム同期では
+どちらも**録画の速度にだけ**効き、画質には出ない（[`known-limitations.md`](../docs/known-limitations.md) §4）。
 
 - **「何並列まで大丈夫か」は固定の数字では決まらない**。`HOME_WORKER_MAX_CONCURRENCY` の
-  既定を2に留めているのはこのため。**上げる前に必ず上記レポートと同じ手順で実測すること。**
+  既定は2。上げると1本あたりの録画が遅くなり、長いリプレイは録画の上限（120分）に当たりうるので、上げる前に実測すること。
 - `HOME_WORKER_LOAD_THRESHOLD`（既定0.7）は**新規claimを止めるだけで、走り出した録画の
-  劣化は防げない**。
-- ワーカー内蔵の重複フレーム率チェックは録画開始15〜45秒しか見ないため、**録画途中の劣化を
-  検知できない**（Issue #93）。
+  遅れは防げない**。
 
 ## 7. 自宅へ来るタイトルは録画の段が決める（Issue #390）
 

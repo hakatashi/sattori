@@ -15,8 +15,7 @@ function ec2Request(overrides: Record<string, unknown> = {}) {
       platform: "cpu",
       region: "eu-south-2",
       instanceTypes: ["c7i.4xlarge"],
-      captureMode: "realtime",
-      speed: 2,
+      captureMode: "frameSync",
     },
     ...overrides,
   };
@@ -35,25 +34,25 @@ describe("parseExperimentRequest", () => {
           kind: "ec2",
           platform: "cpu",
           instanceTypes: ["c7i.4xlarge"],
-          captureMode: "realtime",
-          speed: 2,
+          captureMode: "frameSync",
         },
       },
     });
   });
 
-  it("frameSyncはspeed 1に固定する", () => {
+  it("廃止した実時間・倍速の録画は指定できない（Issue #501）", () => {
     const base = ec2Request();
-    const ok = parseExperimentRequest(
-      { ...base, step: { ...base.step, captureMode: "frameSync", speed: undefined } },
-      REGION,
-    );
-    expect(ok).toMatchObject({ ok: true, spec: { step: { captureMode: "frameSync", speed: 1 } } });
-    const bad = parseExperimentRequest(
-      { ...base, step: { ...base.step, captureMode: "frameSync", speed: 2 } },
-      REGION,
-    );
-    expect(bad.ok).toBe(false);
+    const parse = (step: Record<string, unknown>) =>
+      parseExperimentRequest({ ...base, step: { ...base.step, ...step } }, REGION);
+    expect(parse({ captureMode: "realtime" }).ok).toBe(false);
+    expect(parse({ captureMode: undefined }).ok).toBe(false);
+    expect(parse({ speed: 2 }).ok).toBe(false);
+    // 廃止前の手順で`speed: 1`を付けたリクエストは受け付けるが、段には残さない。
+    const legacy = parse({ speed: 1 });
+    expect(legacy.ok).toBe(true);
+    if (legacy.ok) {
+      expect(legacy.spec.step).not.toHaveProperty("speed");
+    }
   });
 
   it("検証用イメージはEC2の段でしか使えない", () => {
@@ -63,11 +62,11 @@ describe("parseExperimentRequest", () => {
         replayKey: REPLAY_KEY,
         game: "th15",
         workerImageTag: "exp-1",
-        step: { kind: "home", captureMode: "realtime", speed: 1 },
+        step: { kind: "home", captureMode: "frameSync" },
       },
       REGION,
     );
-    expect(home).toMatchObject({ ok: false });
+    expect(home).toMatchObject({ ok: false, message: expect.stringContaining("workerImageTag") });
   });
 
   it("シェルに埋め込めないタグ・不正なインスタンスタイプを弾く", () => {
@@ -145,7 +144,8 @@ describe("buildExperimentJob", () => {
   it("queuedで作り、メールを持たず、段が計画を置き換える", () => {
     expect(job.status).toBe("queued");
     expect(job.email).toBeNull();
-    expect(job.options.recordingSpeed).toBe(2);
+    expect(job.options.captureMode).toBe("frameSync");
+    expect(job.options.recordingSpeed).toBeUndefined();
     // th15の本番の段（自宅→CPU）ではなく、指定した1段だけ。
     expect(remainingRecordingSteps(job).map((step) => step.id)).toEqual(["experiment:cpu:eu-south-2"]);
     expect(remainingRecordingSteps({ ...job, capacityExhaustedTargets: ["experiment:cpu:eu-south-2"] })).toEqual(
@@ -174,6 +174,7 @@ describe("toExperimentResult", () => {
       desyncDetected: false,
       timedOut: false,
       recordingStepId: "experiment:cpu:eu-south-2",
+      // 廃止前の実時間・倍速の実験ジョブの記録も読める。
       options: { watermark: true, th10BugfixMarisaB: false, th06ncHighResolution: false, recordingSpeed: 2, captureMode: "realtime" },
     });
     const result = toExperimentResult(job, new Date("2026-11-21T01:00:00.000Z"));
@@ -182,6 +183,7 @@ describe("toExperimentResult", () => {
       workerImageTag: null,
       unsupportedGame: false,
       stepId: "experiment:cpu:eu-south-2",
+      captureMode: "realtime",
       speed: 2,
       wallClockSeconds: 1200,
       wallClockToDurationRatio: 2,

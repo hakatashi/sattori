@@ -25,9 +25,6 @@ def build_config(pulse_sink):
         # th11と同じく画面静止検知のみで終了判定する(end_template_pathは意図的に
         # 用意しない)。Pause Menu画面の明滅対策としてこの矩形を静止判定から除外する。
         still_detect_exclude_rect=(48, 214, 203, 430),
-        # ゲームウィンドウが最小化(Iconic)状態で作成される既知の不具合対策
-        # (docs/titles/th12.md、touhou-recorder reports/61)。
-        force_window_map=True,
     )
 
 

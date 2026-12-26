@@ -119,15 +119,6 @@ export function JobProgressView({ job, loadError }: ViewProps) {
             {overall.remainingMinutes !== null && (
               <span>{t("jobProgress.etaMinutes", { minutes: overall.remainingMinutes })}</span>
             )}
-            {/*
-              最終的に割り当てた録画の段の速度だけを出す（Issue #317）。段は途中で変わりうるが、
-              フォールバックしたことは伝えない。
-            */}
-            {job.recordingSpeed !== 1 && !done && (
-              <span className={styles.speedupHint}>
-                {t("jobProgress.recordingSpeedHint", { speed: job.recordingSpeed })}
-              </span>
-            )}
             {overall.retrySuspected && (
               <span className={styles.retryHint}>{t("jobProgress.retryHint")}</span>
             )}

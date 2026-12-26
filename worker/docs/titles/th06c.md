@@ -42,12 +42,9 @@ touhou-recorderでの事前検証（reports/74〜77）を踏まえた設計:
   `dllmain.cpp`参照）。**ウィンドウ検出はこのダイアログを誤認しないよう、
   `WindowFilter::kDxlib`（クラス`#32770`と幅320未満を除く）で行う**
   （`mods/autoplay/window_wait.h`。th06ncと共通の部分は`mods/autoplay/dxlib_common.*`）。
-- **Xvfb画面を1400x1100x24へ拡大する**（`record_th06c.py`の`xvfb_screen`）:
-  既定の800x600のままだと、openboxの初期配置で640x480ウィンドウが画面内に収まらず
-  `recording/pipeline.py`の`_settle_crop_geometry()`が(0,0)への強制移動を行う。この
-  移動自体はxdotoolで正しく行われるが、th06cは移動後にタイトルバー分の描画ズレが
-  録画に写り込む事例が確認されている（th09の既知不具合と同じ症状、touhou-recorder
-  reports/75）。画面を広げてそもそも移動が発生しないようにする対策を踏襲する。
+- **Xvfb画面を1400x1100x24へ拡大する**（`record_th06c.py`の`xvfb_screen`）。画面へ取り込む録画をしていた頃に、
+  640x480のウィンドウが既定の800x600に収まらず描画がずれた対策（touhou-recorder reports/75）。フレーム同期は
+  バックバッファを直接読むので必須ではないが、この構成で検証してある。
 - **メインメニューのカーソルはセーブデータの解放状況でスキップする**: メニュー項目は
   常に9つ（Start / Extra Start / Practice Start / Replay / Score / Music Room /
   Option / License / Quit）表示されるが、Extra未解放だと"Extra Start"にカーソルが
@@ -82,11 +79,7 @@ touhou-recorderでの事前検証（reports/74〜77）を踏まえた設計:
 - **理論尺比較は「超過方向」のみで判定する**: th06cのリプレイ`frameCount`合計は
   ステージ数に比例して実測再生時間より系統的に大きい値になる（1ステージあたり
   約1〜3秒、原因はリプレイ記録上のステージ末尾フレームが実際には描画されないためと
-  見られる、touhou-recorder reports/75）。理論尺**未満**であること自体は処理落ちの
-  兆候ではない——`docs/known-limitations.md`§3の一般則（重複フレーム率と理論尺比較の
-  併用）に加え、th06cは理論尺比較を超過方向のみで見るという追加の注意が要る。
-- **自動リトライ・音声/映像の別プロセス録画**は他タイトルと共通の実装
-  （`recording/`パッケージ）をそのまま使う。
+  見られる、touhou-recorder reports/75）。理論尺**未満**であること自体は異常の兆候ではない。
 
 ## 残っているリスク
 

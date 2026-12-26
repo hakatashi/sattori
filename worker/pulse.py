@@ -1,5 +1,9 @@
 """ジョブごとの専用 PulseAudio null-sink の作成・破棄(Issue #48)。
 
+録画の音声はMOD内の仮想デバイスがファイルへ書くので、PulseAudioからは録らない。sink は、Wineの
+出力先が無いと初期化で警告・遅延が出るために作っている(docs/decisions/0077)。以下は、PulseAudioから
+録音していた頃にジョブごとの専用sinkにした経緯。
+
 同一ホストで複数ジョブを並列録画すると、全ジョブの音声が混ざって記録される問題が
 あった。映像は Xvfb のディスプレイ番号で既に分離されているが、音声は全ジョブが
 PulseAudio のデフォルト sink(`module-always-sink` が自動生成する `auto_null`)を
@@ -7,14 +11,9 @@ PulseAudio のデフォルト sink(`module-always-sink` が自動生成する `a
 (touhou-recorder reports/41)。
 
 原因は PulseAudio・Wine いずれの構造的制約でもなく「全ジョブが同じ sink を指して
-いること」だけなので、ジョブごとに専用の null-sink を作り、
-
-  - ゲーム(Wine)側は環境変数 `PULSE_SINK` で出力先をその sink に固定する
-    (`recording.config.GameConfig.build_env()`)
-  - 録音側 ffmpeg はその sink の monitor(`<sink名>.monitor`)を入力にする
-    (`recording.config.GameConfig.pulse_source`)
-
-とすれば分離できる。reports/41 では疑似音源4並列(FFTで他ジョブの周波数が混入しない
+いること」だけなので、ジョブごとに専用の null-sink を作り、ゲーム(Wine)側の出力先を環境変数
+`PULSE_SINK`(`recording.config.GameConfig.build_env()`)でその sink に固定すれば
+分離できる。reports/41 では疑似音源4並列(FFTで他ジョブの周波数が混入しない
 ことを確認)と実ゲーム2並列(片方を SIGSTOP すると対応する sink の録音だけが -91dB
 まで落ちる対照実験)で実証済み。
 
@@ -65,34 +64,6 @@ def _pactl(args):
     return subprocess.run(["pactl", *args], capture_output=True, text=True, env=env)
 
 
-def sink_has_playing_input(sink_name):
-    """指定した sink へ、cork(一時停止)されていない再生ストリーム(sink-input)が
-    つながっているか。ゲーム(Wine)の音声出力が実際に流れ始めたかの判定に使う
-    (同期マーカーを鳴らすタイミング、`recording/sync_marker.py`)。pactlが失敗したらFalse。"""
-    sinks = _pactl(["list", "short", "sinks"])
-    if sinks.returncode != 0:
-        return False
-    index = None
-    for line in sinks.stdout.splitlines():
-        cols = line.split("\t")
-        if len(cols) >= 2 and cols[1] == sink_name:
-            index = cols[0]
-            break
-    if index is None:
-        return False
-    inputs = _pactl(["list", "sink-inputs"])
-    if inputs.returncode != 0:
-        return False
-    # `pactl list sink-inputs` はストリームごとに "Sink Input #N" で始まるブロックを出す。
-    for block in inputs.stdout.split("Sink Input #")[1:]:
-        fields = dict(
-            line.strip().split(": ", 1) for line in block.splitlines() if ": " in line
-        )
-        if fields.get("Sink") == index and fields.get("Corked") == "no":
-            return True
-    return False
-
-
 def find_null_sink_modules(sink_name):
     """指定した sink 名で読み込まれている module-null-sink のモジュールIDを列挙する。
 
@@ -126,9 +97,8 @@ def remove_sink(sink_name, log=print):
     """指定した sink 名の null-sink をすべて unload する(存在しなければ何もしない)。
 
     ジョブがクラッシュして sink が残ったまま同じジョブが再実行された場合、同名の sink が
-    既に存在すると PulseAudio が新しい sink を `<名前>.2` にリネームしてしまい、
-    `<名前>.monitor` からの録音が意図しない(前回の孤児)sink を指してしまう。これを
-    避けるため、作成前に必ず同名の残骸を掃除する。
+    既に存在すると PulseAudio が新しい sink を `<名前>.2` にリネームしてしまい、Wineの
+    出力先が前回の孤児 sink を指してしまう。これを避けるため、作成前に必ず同名の残骸を掃除する。
 
     掃除の対象を「同じ sink 名」に限定しているのは、並列録画時に他ジョブが使用中の
     sink を巻き込んで消さないため(`sattori_job_*` を一括削除すると、同一ホストで
@@ -139,41 +109,31 @@ def remove_sink(sink_name, log=print):
         unload_module(module_id, log=log)
 
 
-def create_null_sink(sink_name, rate=None, log=print):
+def create_null_sink(sink_name, log=print):
     """ジョブ専用の null-sink を作成し、そのモジュールIDを返す。
 
-    作成に失敗した場合は RuntimeError を投げる。sink が無ければ録音側 ffmpeg が
-    `<sink名>.monitor` を開けずに即失敗し、どのみち録画は成立しないため、
+    作成に失敗した場合は RuntimeError を投げる。PulseAudio が動いていない異常な環境なので、
     ここで明示的に失敗させて原因をログに残す。
-
-    `rate`(Hz)を指定するとそのサンプルレートの sink を作る。倍速録画(Issue #288)では
-    ゲームが再生周波数を倍率ぶん上げて出力する(2倍速なら88200Hz)ため、sink も同じレートに
-    しないとWineのdsoundミキサーがsinkのレートへアンチエイリアス付きでダウンサンプルし、
-    等倍へ戻したときの高域が失われる(touhou-recorder reports/86 §2)。未指定(等倍)なら
-    従来どおり PulseAudio の既定レートで作る。
     """
     remove_sink(sink_name, log=log)
-    rate_args = [f"rate={rate}", "channels=2"] if rate else []
     result = _pactl([
         "load-module", "module-null-sink",
         f"sink_name={sink_name}",
         f"sink_properties=device.description={sink_name}",
-        *rate_args,
     ])
     if result.returncode != 0:
         raise RuntimeError(
             f"PulseAudioの専用sink({sink_name})を作成できませんでした: {result.stderr.strip()}"
         )
     module_id = result.stdout.strip()
-    log(f"専用sinkを作成しました: {sink_name} (module={module_id}"
-        f"{f', rate={rate}Hz' if rate else ''})")
+    log(f"専用sinkを作成しました: {sink_name} (module={module_id})")
     return module_id
 
 
 @contextmanager
-def job_sink(sink_name, rate=None, log=print):
+def job_sink(sink_name, log=print):
     """ジョブ専用 null-sink を作成し、ブロックを抜けるときに(成功・失敗を問わず)unload する。"""
-    module_id = create_null_sink(sink_name, rate=rate, log=log)
+    module_id = create_null_sink(sink_name, log=log)
     try:
         yield sink_name
     finally:

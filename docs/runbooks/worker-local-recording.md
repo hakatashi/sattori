@@ -13,8 +13,8 @@ skill、本番ジョブの失敗を実際のワーカーイメージで再現検
 
 ## 1. テスト(`tests/`)
 
-Wine/Xvfb/実ゲームに依存する録画本体(`recording.pipeline.attempt_recording()`)以外の、
-純粋なロジック部分(MAD計算・ffmpegコマンド組み立て・重複フレーム率の判定・
+Wine/Xvfb/実ゲームに依存する録画本体(`recording.framesync.attempt_recording_frame_sync()`)以外の、
+純粋なロジック部分(MAD計算・ffmpegコマンド組み立て・フレーム数の三者照合・
 配信用変換の解像度/フィルタ組み立て/進捗計算・DynamoDB更新式の組み立て・Spot中断/リバランス
 判定・進捗レポートの重複排除等)を pytest でユニットテストする。boto3 呼び出しは
 `unittest.mock` でモックし、実際の AWS リソースには接続しない(moto 等の追加依存は導入して
@@ -30,10 +30,10 @@ pip install -r requirements-dev.txt && pytest
 pnpm test
 ```
 
-`recording/` パッケージのテストは `tests/test_recording_<モジュール名>.py` と1対1に対応させる
+`recording/` パッケージのテストは `tests/test_recording_<モジュール名>.py` に対応させる
 (共有ヘルパは `tests/recording_helpers.py`)。パッケージ内は `from .process import
 kill_wine_and_wait` のように名前で import しているため、**monkeypatch は定義側ではなく
-「使う側」のモジュールに当てること**(`pipeline.kill_wine_and_wait` であって
+「使う側」のモジュールに当てること**(`framesync.kill_wine_and_wait` であって
 `process.kill_wine_and_wait` ではない)。モジュールの一覧は
 [`worker/docs/recording-package.md`](../../worker/docs/recording-package.md)。
 
@@ -54,25 +54,24 @@ kill_wine_and_wait` のように名前で import しているため、**monkeypa
 使うこと**(本番と全く同じワーカーイメージ・全く同じ環境をDocker越しに使うため、
 コード変更で挙動が本番と乖離する心配が無く、`--rm`により後始末も確実)。
 
-ゲーム資産を配置済みなら S3/DynamoDB 無しで録画本体だけを試せる(倍速録画の例は
-`worker/docs/recording-speed.md`)。配信用変換だけなら ffmpeg/ffprobe があれば動く。
+ゲーム資産を配置済みなら S3/DynamoDB 無しで録画本体だけを試せる。録画方式は
+本番と同じフレーム同期で、環境変数の指定は要らない。配信用変換だけなら ffmpeg/ffprobe があれば動く。
 
 ```bash
 python3 record_th07.py --replay-path /path/to/any.rpy --output /tmp/out.mp4
-# 配信用変換のみ(等倍。低速録画の素材は time_scale=2.0 を渡すと等倍へ戻る)
+# 配信用変換のみ
 python3 -c "from convert import convert_for_delivery; convert_for_delivery('/tmp/out.mp4', '/tmp/out_delivery.mp4')"
 ```
 
-音声の録音先となるPulseAudio sinkは`--pulse-sink`未指定ならプロセスIDから採番されるため、複数
-タイトルを同時に走らせても音声は混ざらない(ディスプレイ番号もタイトルごとに異なるため映像も
-干渉しない)。分離できているかは `pactl list sink-inputs` で各ゲームの接続先を見る
+ゲームの音声の出力先となるPulseAudio sinkは`--pulse-sink`未指定ならプロセスIDから採番される。録画の映像と音声は
+MODが直接書き出すので、複数タイトルを同時に走らせても混ざらない。sinkが分かれているかは `pactl list sink-inputs` で各ゲームの接続先を見る
 ([`reports/2026-08-08-parallel-audio-isolation.md`](../reports/2026-08-08-parallel-audio-isolation.md))。
 
 **手動検証時はOSレベルの強制終了ラッパーを併用すること。** 既知の未修正バグ(th20の実時間低速録画
-2並列がハングしたIssue #179、その他未知のタイトル固有バグ)により、ゲームプロセスがGPU待ち等の
+2並列がハングしたIssue #179、その他未知のタイトル固有バグ)により、ゲームプロセスが
 D state(カーネルレベルで割り込み不可能)に陥り録画処理自体が完全にハングする可能性がある。
 `kill_wine_and_wait()`はこのケースをタイムアウト検知しWINEPREFIX配下の残存プロセスをSIGKILLする
-フォールバックを持つが(Issue #186)、内部のリトライ/クリーンアップが機能しない未知の経路まで
+フォールバックを持つが(Issue #186)、内部のクリーンアップが機能しない未知の経路まで
 保証するものではない。本番のDocker経路はジョブ完了後にコンテナごと破棄されるため実害が無いが、
 本節のようにホスト上で直接実行する場合はプロセスが確実に終了するよう外側から保険を掛ける:
 

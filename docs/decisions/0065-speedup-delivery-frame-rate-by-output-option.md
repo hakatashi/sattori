@@ -1,6 +1,6 @@
 # 0065. 倍速録画の配信版は`fps`フィルタではなく`-r 60 -fps_mode cfr`で60fpsへ揃える
 
-- **状態**: 有効
+- **状態**: [`0099`](0099-remove-realtime-recording-path.md) によって置き換え済み（倍速録画ごと廃止した）
 - **決定日**: 2026-11-07
 - **対象**: worker
 - **関連**: Issue #322、#301、#266、#316、[`0058`](0058-speedup-recording-on-gpu-instances.md)・
