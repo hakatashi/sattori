@@ -1,6 +1,6 @@
 ---
 name: verify-recording-locally
-description: このマシン(HakataMatrix、自宅ワーカー本体)で本番ワーカーイメージを使い、特定のリプレイをローカルDocker上で録画検証する手順。本番ジョブの失敗(fps暴走・処理落ち・デシンク等)がリプレイ固有の現象か環境ノイズかを切り分けたいとき、新タイトル・新リプレイの動作確認をしたいときに使う。「ローカルで録画検証して」「このリプレイが本当に暴走するか確認して」等で使う。sattori-home-workerとの資源競合・タイトル資産キャッシュの汚染を避ける手順を踏まないと自宅ワーカー本体の運用を壊すため、必ずこの手順に従うこと。
+description: このマシン(HakataMatrix、自宅ワーカー本体)で本番ワーカーイメージを使い、特定のリプレイをローカルDocker上で録画検証する手順。本番ジョブの失敗(デシンク・終了検知の誤り・クラッシュ等)がリプレイ固有の現象か環境ノイズかを切り分けたいとき、新タイトル・新リプレイの動作確認をしたいときに使う。「ローカルで録画検証して」「このリプレイが本当に途中で止まるか確認して」等で使う。sattori-home-workerとの資源競合・タイトル資産キャッシュの汚染を避ける手順を踏まないと自宅ワーカー本体の運用を壊すため、必ずこの手順に従うこと。
 ---
 
 # 録画のローカル検証(このマシン上)
@@ -28,7 +28,7 @@ S3の`titles/th06nc/assets.tar.gz`を展開して使う場合は、**展開し�
 ## 0. 前提: sattori-home-worker が停止していることを確認する
 
 自宅ワーカーは常駐デーモンとして本番ジョブを受け付け続けており、検証用コンテナと
-Wine/Xvfb/PulseAudio・GPU・CPUを取り合う。**検証を始める前に必ず停止していることを
+Wine/Xvfb/PulseAudio・CPUを取り合う。**検証を始める前に必ず停止していることを
 確認すること**(エージェントが勝手に停止させてはいけない。稼働中なら、止めてよいか
 ユーザーに確認する)。
 
@@ -140,20 +140,17 @@ docker run --rm --name sattori-repro-<game> \
       --output /mnt/output/repro.mp4 \
       --diagnostics-dir /mnt/output/diagnostics \
       --progress-dir /mnt/output/progress \
-      --expected-duration-seconds <estimatedDurationSeconds> \
-      --max-attempts 3
+      --expected-duration-seconds <estimatedDurationSeconds>
   ' \
   > "$D/run.log" 2>&1 &
 ```
 
-バックグラウンドで実行し、`Monitor`ツールでログを監視する(fps暴走・タイムアウト・
-処理落ち・例外等の分類キーワードでフィルタする)。**本番と同じ
-フレーム同期で録るには`CAPTURE_MODE=frame_sync`を`-e`で渡すこと**(渡さないと、本番では使っていない実時間の経路になる)。
+バックグラウンドで実行し、`Monitor`ツールでログを監視する(`[FRAME_SYNC]`・`WARNING`・`ERROR`・
+`Traceback`でフィルタする)。録画は本番と同じフレーム同期になる。**#501より前のイメージ(過去のジョブを処理したタグ)を
+使うときだけは`-e CAPTURE_MODE=frame_sync`を渡すこと**(渡さないと、廃止した実時間の経路で録ってしまう)。
 
-`record_thNN.py`は`--output`を試行ごとに同じパスで上書きするため、**リトライで破棄
-された録画も見たい場合は、各試行が終わって次の試行が始まる前に`output/repro.mp4`を
-別名へコピーしておく**(診断スナップショットは`diagnostics/attempt{n}-{classification}.jpg`
-で試行ごとに別名なので上書きされない)。
+ワーカーの中ではリトライしない。破棄された録画も、音声の結合まで進んでいれば`output/repro.mp4`に残り、破棄した時点の画面は
+`diagnostics/attempt1-{分類}.jpg`に出る。
 
 ## 6. 結果の整理
 
@@ -166,7 +163,7 @@ sudo chown -R hakatashi:hakatashi "$D"
 sudo rm -rf "$D/assets"   # 本番キャッシュではなく§4で複製した方なので削除して問題ない
 ```
 
-最終的に `$D` 配下にはリプレイ本体・録画結果(各試行分)・診断スナップショット・
+最終的に `$D` 配下にはリプレイ本体・録画結果・診断スナップショット・
 `run.log` だけが残る状態にする。
 
 ## 7. 事後確認

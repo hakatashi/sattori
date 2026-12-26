@@ -67,11 +67,7 @@ status遷移に起因するページを跨いだ重複・欠落は管理画面�
 `getJob.ts`から移設して共有。ユーザー向け`GET /jobs/{jobId}`と異なり、statusが
 `done`でなくても`outputPath`/`outputPath720p`があればURLを返す（`converting`中の
 生動画チェックポイントを取得したい運用ニーズのため。`outputPath`は生動画のアップロードが
-終わった時点で入るので、変換中でもまだ無いことがある。Issue #263）。**倍速録画（Issue #288）の
-ジョブでは、`converting`中の`outputPath`が指すのは倍速のままの生データである**
-（等倍へ戻すのは変換工程。`worker/README.md` §5）。ユーザー向けの
-`GET /jobs/{jobId}`は`done`のときしかURLを返さないのでこれが漏れることはないが、
-管理画面で変換中の動画を開いたときは意図した挙動として扱うこと。`.rpy`は`UploadBucket`が
+終わった時点で入るので、変換中でもまだ無いことがある。Issue #263）。`.rpy`は`UploadBucket`が
 CloudFront配信されていない`BLOCK_ALL`バケットのため、動画とは別にS3署名付き
 GET URL（`createPresignedReplayDownloadUrl`、TTL 900秒）を発行する。
 配信用変換のffmpeg生ログ（`ffmpegLogUrl`、Issue #58フォローアップ）も同様にS3署名付き
@@ -230,11 +226,12 @@ CloudWatchにまだデータが無い等）は`null`——`GET /admin/costs`自�
 一致を確かめる）のどちらか一方。`game`の検証は`SUPPORTED_GAME_IDS`ではなく`GAME_IDS`で行い、リプレイ解析も
 `parseReplayInfo(..., { skipSupportCheck: true })`で通すため、`SUPPORTED_GAME_IDS`へ追加する前の未対応
 タイトルもオプション不要で検証できる（Issue #431）。`step`は`kind`（`home`/`ec2`）・
-`platform`（`cpu`のみ）・`region`・`instanceTypes`・`captureMode`（`realtime`/`frameSync`）・`speed`。ほかに
+`platform`（`cpu`のみ）・`region`・`instanceTypes`・`captureMode`（`frameSync`のみ）。ほかに
 `workerImageTag`・`note`・`options`（`watermark`・`th10BugfixMarisaB`）。検証（`parseExperimentRequest()`）:
 
 - `region`は一次リージョンのみ。`platform: "gpu"`は400（GPUの段は廃止した、
-  [`0098`](../../../docs/decisions/0098-remove-gpu-steps.md)）。`frameSync`のspeedは1固定。
+  [`0098`](../../../docs/decisions/0098-remove-gpu-steps.md)）。`captureMode: "realtime"`と1以外の`speed`も400
+  （実時間の録画は廃止した、[`0099`](../../../docs/decisions/0099-remove-realtime-recording-path.md)。`speed: 1`は受け付けて無視する）。
 - `workerImageTag`はEC2の段でだけ使える（自宅は400）。タグの存在は**確かめない**
   （存在しないタグはワーカーのpull失敗になる。pushしてから投げること）。
 
@@ -242,11 +239,12 @@ CloudWatchにまだデータが無い等）は`null`——`GET /admin/costs`自�
 未対応タイトルの検証なら`unsupportedGame: true`を自動記録）を持ち、**タイトルの段の代わりにその1段だけ**を試す
 （`recordingPlanOf()`）。`email`はnullで完了メールは送られない。マジックリンクのレート制限・月間コストガードは
 通らず、キルスイッチは`Launch`側で効く。緊急停止・再実行・ログ・
-コスト集計は通常のジョブと共通（再実行は`experiment`を引き継ぐ）。
+コスト集計は通常のジョブと共通（再実行は`experiment`を引き継ぐ。廃止前の
+実時間の実験ジョブを再実行すると、フレーム同期で録る）。
 
 **`GET /admin/experiments`**（`AdminExperimentListResponse`）: 実験ジョブだけを新しい順に全件返す
-（`attribute_exists(experiment)`のScan）。各行は`AdminExperimentResult`: 段・速度・インスタンスタイプ・
-`unsupportedGame`・`desyncDetected`/`timedOut`（品質の判定値はこの2つだけ。重複フレーム率などは
+（`attribute_exists(experiment)`のScan）。各行は`AdminExperimentResult`: 段・インスタンスタイプ・
+`unsupportedGame`・`desyncDetected`/`timedOut`（品質の判定値はこの2つだけ。フレーム数・理論尺との比較は
 ワーカーログ）・`wallClockSeconds`（`launchedAt`から終了まで。リトライ間の待機を含み過大）・
 `wallClockToDurationRatio`（実時間÷推定尺）・`billedSeconds`・`estimatedCostUsd`（推定。請求額ではない）。
 `GET /admin/jobs`の各行にも`experiment`が載るので、一覧で見分けられる。

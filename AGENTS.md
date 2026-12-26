@@ -67,14 +67,14 @@ Sattori（東方リプレイ録画ウェブサービス）の全体設計。着�
   契約で動く**（Issue #49。自宅へは段に自宅ワーカーがあるときだけ来る）。自宅マシンは NAT 配下で
   到達できないため割り当ては**Pull 型**（[`0018`](docs/decisions/0018-home-worker-pull-assignment.md)）。**ワーカーの中に「自宅かEC2か」
   の分岐を作らないこと** —— 環境差分は起動側が渡す環境変数（`apps/api/src/workerEnv.ts`）で表す。
-- **録画速度・インスタンスタイプ・リージョンは、タイトルごとの「録画の段」の配列が決める**
-  （`packages/shared/src/recordingPlan.ts`。ユーザーは速度を選ばない）。段を先頭から試し、使い切った段は
-  `capacityExhaustedTargets`へ記録して飛ばす——**ジョブの速度は途中で変わりうる**。**フォールバックを変える
+- **ワーカーの種別・インスタンスタイプ・リージョンは、タイトルごとの「録画の段」の配列が決める**
+  （`packages/shared/src/recordingPlan.ts`）。段を先頭から試し、使い切った段は
+  `capacityExhaustedTargets`へ記録して飛ばす。**フォールバックを変える
   ときは配列だけを書き換え、起動側に段やタイトルの分岐を書かないこと**（[`0066`](docs/decisions/0066-recording-fallback-plan-as-config.md)）。
-  ワーカーへは環境変数（`CAPTURE_MODE` など）を渡すだけで、**ワーカー側に段やタイトルの
+  ワーカーへは環境変数を渡すだけで、**ワーカー側に段やタイトルの
   分岐を作らない**（[`0010`](docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
-- **録画はCPUのフレーム同期（`captureMode: "frameSync"`）だけで行う**。GPUの段は廃止した。過去のジョブの記録に残る
-  `gpu:`で始まる段の`id`を別の意味で使い回さないこと（[`0098`](docs/decisions/0098-remove-gpu-steps.md)）。
+- **録画はCPUのフレーム同期（`captureMode: "frameSync"`）だけで行う**。GPUの段と実時間の録画は廃止した
+  （[`0098`](docs/decisions/0098-remove-gpu-steps.md)・[`0099`](docs/decisions/0099-remove-realtime-recording-path.md)）。過去のジョブの記録に残る`gpu:`で始まる段の`id`を別の意味で使い回さないこと。
 - **Spot在庫の枯渇はジョブの中で永続エラーとして扱う**。その段は同じ`Launch`の中で飛ばし、リトライでも試さない。全段が尽きたら直ちに失敗させる（[`0063`](docs/decisions/0063-spot-capacity-shortage-is-permanent-within-a-job.md)）。
 - **録画ワーカー（`worker/`）だけ Python**。**この例外は録画パイプラインに限る**（自宅ワーカーの
   常駐デーモン`home-worker/`は TypeScript、[`decisions/0003`](docs/decisions/0003-worker-python-home-worker-typescript.md)）。
@@ -83,15 +83,11 @@ Sattori（東方リプレイ録画ウェブサービス）の全体設計。着�
   **管理画面（`/admin`）の認証は別系統**で、SSM の共有トークンを Lambda Authorizer が検証する
   （[`decisions/0005`](docs/decisions/0005-admin-auth-ssm-shared-token.md)）。
 - **録画パイプラインの変更と、新しい作品タイトルの追加は、クラウドでの実機検証を必ず経ること**
-  （裏付けは [`docs/reports/`](docs/reports/README.md) に残す）。ただし**フレーム同期の段
-  （`captureMode: "frameSync"`）のインスタンスタイプは、品質に影響せず速度だけが変わるので、綿密な実機検証を
-  しない**（足すときは必要なら簡単な速度検証だけ。`.2xlarge`帯の`c7i`/`c7a`/`m7i`と`c7i.4xlarge`は運用実績があり
+  （裏付けは [`docs/reports/`](docs/reports/README.md) に残す）。ただし**インスタンスタイプは、品質に影響せず速度だけが
+  変わるので、綿密な実機検証をしない**（足すときは必要なら簡単な速度検証だけ。`.2xlarge`帯の`c7i`/`c7a`/`m7i`と`c7i.4xlarge`は運用実績があり
   検証不要。[`decisions/0078`](docs/decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
-  **実時間（`realtime`）の段のインスタンスタイプは従来どおり実機検証が要る**: 「同スペック帯・同価格帯だから
-  安全」という推測は繰り返し裏切られている（例外は[`0042`](docs/decisions/0042-2xlarge-instance-type-group-precedent.md)）。
-- **重複フレーム率の自動チェックは録画開始15〜45秒の30秒スポットしか見ておらず**（Issue #93）、
-  背景が常時動くタイトルでは処理落ちを過小評価しうる。**品質評価ではリプレイのframeCountとの
-  理論尺比較も必ず併用すること**（`docs/known-limitations.md` §3）。
+- **録画の合否はフレーム数の三者照合と理論尺で決まり、見た目の異常は自動では検出できない**。録画に関わる変更では、
+  同じリプレイの変更前後で再生区間の長さとスコアを比べ、動画も目で確かめること（`docs/known-limitations.md` §3）。
 - **管理画面のコスト表示は推定値であって請求額ではない**（`packages/shared/src/cost.ts`）。
   リージョンや候補インスタンスタイプを変える場合は単価定数も見直すこと（同 §7）。
 

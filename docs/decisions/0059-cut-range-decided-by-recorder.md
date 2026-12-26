@@ -1,6 +1,6 @@
 # 0059. 配信版のカット範囲は録画スクリプトがMODログと終了検知の時刻から決め、元の解像度版も同じ変換で作り直す。同期マーカーはカット区間へ追い出す
 
-- **状態**: 有効（元の解像度版と、生データの削除は [`0097`](0097-raw-recording-served-as-is-and-uploaded-in-parallel.md) によって置き換え済み）
+- **状態**: 有効（元の解像度版と、生データの削除は [`0097`](0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)、同期マーカーと壁時計時刻からの換算は [`0099`](0099-remove-realtime-recording-path.md) によって置き換え済み）
 - **決定日**: 2026-10-04
 - **対象**: worker
 - **関連**: Issue #266・#284・#301・#302、`docs/reports/2026-10-04-delivery-cut-and-1080p-verification.md`

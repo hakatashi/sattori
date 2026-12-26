@@ -92,7 +92,8 @@ th06ncもCPU描画(MODによるBC7展開)・フレーム同期でこのマシン
 `tests/mod_integration/run.py --game th06nc`(旧リプレイ)と、同じ引数で`record_th06nc.py`を
 直接呼ぶ録画(新リプレイ・本番DBの旧リプレイ)で検証した。
 
-**`GPU_WORKER`を渡さないこと**。WINEPREFIXにはDXVKが配置済みで、GPU描画の経路に入るとVulkan経由で
+**`record_th06nc.py`を通さずにゲームを起動しないこと**。WINEPREFIXにはDXVKが配置済みで、`record_th06nc.py`が渡す
+`WINEDLLOVERRIDES`が無いとVulkan経由で
 このマシンのamdgpuを掴み、プロセス終了時にGPUがハングしうる(touhou-recorder reports/79)。
 
 ### 3.3 見るべき結果

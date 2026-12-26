@@ -62,7 +62,7 @@ API契約自体は `packages/shared/README.md` を参照。**ここには「今�
    冪等に返すだけで、Step Functionsは再起動しない。
 2. `sfn/launch.ts`（`waitForTaskToken`パターン、タスクタイムアウト150分・ハートビート
    タイムアウト15分）がワーカーを1台**割り当て**る。割り当て先はタイトルごとの録画の段（§4）を
-   先頭から試して決め、段ごとにその段の速度を`options.recordingSpeed`へ書いてから（`setRecordingStep()`）
+   先頭から試して決め、使う段の`id`をジョブへ書いてから（`setRecordingStep()`）
    ワーカーの環境変数を作る。自宅ワーカーの段（§3）ならオファー、EC2の段なら
    `launchRecordingInstance()`（`ec2.ts`）でSpotインスタンスを1台起動し、ジョブを
    `launching` に更新する（自宅ワーカーの場合は**claimと同じ条件付き更新の中で
@@ -123,13 +123,14 @@ API契約自体は `packages/shared/README.md` を参照。**ここには「今�
 
 ## 4. 録画の段とEC2 Fleetの起動（`recordingPlan.ts` / `ec2.ts`, Issue #29・#315・#317）
 
-**どこで・どの速度で録るかは、タイトルごとの録画の段の配列（`packages/shared/src/recordingPlan.ts`の
-`RECORDING_PLANS`）が決める**。各段は自宅ワーカーか、EC2（リージョン・候補インスタンスタイプ・速度）。
+**どこで録るかは、タイトルごとの録画の段の配列（`packages/shared/src/recordingPlan.ts`の
+`RECORDING_PLANS`）が決める**。各段は自宅ワーカーか、EC2（リージョン・候補インスタンスタイプ）。
 `Launch`は先頭から試し、Spot在庫の枯渇なら段を`capacityExhaustedTargets`へ記録して同じ呼び出しの中で次の段へ
 進む。全段を使い切ったら`capacity_exhausted`で失敗させる。**フォールバックを変えるときは配列だけを書き換え、
 ここに段やタイトルの分岐を書かないこと**（[`0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
-段は`captureMode`も持ち、`Launch`が`options.captureMode`へ書く。`frameSync`の段ではワーカーへ
-`CAPTURE_MODE=frame_sync`を渡し`FPS_LIMIT_TARGET_HZ`は付けない（`workerEnv.ts`）。`maxEstimatedDurationSeconds`
+録画方式はフレーム同期だけで、ワーカーへは常に`CAPTURE_MODE=frame_sync`を渡す（`workerEnv.ts`。今のワーカーは
+読まないが、#501より前のイメージは無いと実時間で録るので外さない。
+[`0099`](../../docs/decisions/0099-remove-realtime-recording-path.md)）。`maxEstimatedDurationSeconds`
 を超える推定尺のジョブは、その段を`capacityExhaustedTargets`へ記録して飛ばす。
 GPUの段は廃止した（[`0098`](../../docs/decisions/0098-remove-gpu-steps.md)）。過去のGPU実験ジョブを再実行しても起動せず、
 `capacity_exhausted`で失敗する。
@@ -160,7 +161,7 @@ EC2の段は`launchTierFor()`がLaunch Template・サブネット・ワーカー
 一元的に組み立て、**EC2（UserDataの`docker run -e`）と自宅ワーカー（オファーに添えて
 `JobRecord.homeWorkerEnv` に書き、デーモンがそのまま`docker run`へ渡す）で共有する**。
 
-録画方式（`CAPTURE_MODE`）のような環境差分も、ワーカーの`if`
+環境差分は、ワーカーの`if`
 ではなく起動側がこの関数の出力に足すかどうかで表現する（理由は
 [`docs/decisions/0010`](../../docs/decisions/0010-slow-motion-no-worker-side-branching.md)）。
 

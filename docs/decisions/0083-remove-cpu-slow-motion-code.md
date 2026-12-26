@@ -1,6 +1,6 @@
 # 0083. CPU実時間（低速）録画専用のコードを削除し、削除したコードは git の履歴に任せる
 
-- **状態**: 有効
+- **状態**: 有効（残していた倍速・等倍の実時間の経路も [`0099`](0099-remove-realtime-recording-path.md) で削除した）
 - **決定日**: 2026-11-23
 - **対象**: packages/shared / apps/api / apps/web / worker（Python・MOD）/ docs
 - **関連**: Issue #391、Epic #399、[`0064`](0064-cpu-slow-motion-and-g6-fallback-on-gpu-shortage.md)・
