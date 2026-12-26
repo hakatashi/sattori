@@ -69,12 +69,13 @@ def launch_game(config, env, replay_path, log):
     injector_cmd = build_injector_cmd(config)
     log(f"injector を起動します: {' '.join(injector_cmd)}")
     wine_log_path = f"{config.instance_dir}/wine.log"
-    wine_log_file = open(wine_log_path, "wb")
-    subprocess.Popen(
-        injector_cmd,
-        cwd=config.instance_dir, env=env,
-        stdout=wine_log_file, stderr=subprocess.STDOUT,
-    )
+    # 子プロセスがFDを引き継ぐので、親の側は起動したらすぐ閉じてよい。
+    with open(wine_log_path, "wb") as wine_log_file:
+        subprocess.Popen(
+            injector_cmd,
+            cwd=config.instance_dir, env=env,
+            stdout=wine_log_file, stderr=subprocess.STDOUT,
+        )
 
     game_pid = None
     t0 = time.time()
