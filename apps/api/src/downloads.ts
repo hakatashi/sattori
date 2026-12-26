@@ -28,10 +28,10 @@ const s3 = new S3Client({});
 export function buildVideoDownloadUrl(
   cdnDomain: string,
   outputPath: string,
-  job: Pick<JobRecord, "jobId" | "replayInfo">,
+  job: Pick<JobRecord, "jobId" | "replayInfo" | "language">,
   variant: VideoVariant,
 ): string {
-  const filename = buildDownloadFilename(job.jobId, job.replayInfo, variant);
+  const filename = buildDownloadFilename(job.jobId, job.replayInfo, variant, job.language);
   const url = new URL(`https://${cdnDomain}/${outputPath}`);
   url.searchParams.set("response-content-disposition", buildContentDispositionValue(filename));
   return url.toString();

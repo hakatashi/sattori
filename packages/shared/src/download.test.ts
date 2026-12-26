@@ -6,7 +6,9 @@ const SAMPLE_REPLAY_INFO: ReplayInfo = {
   game: "th11",
   player: "koyi",
   date: "01/18",
-  character: "霊夢A",
+  character: "ReimuA",
+  characterNameJa: "霊夢A",
+  characterNameEn: "Reimu A (Yukari)",
   difficulty: "Lunatic",
   stage: null,
   score: 442469780,
@@ -16,35 +18,49 @@ const SAMPLE_REPLAY_INFO: ReplayInfo = {
 
 describe("buildDownloadFilename", () => {
   it("副題を除いたタイトル・難易度・キャラ・スコア・プレイヤー名からファイル名を組み立てる", () => {
-    expect(buildDownloadFilename("job-1", SAMPLE_REPLAY_INFO, "delivery")).toBe(
+    expect(buildDownloadFilename("job-1", SAMPLE_REPLAY_INFO, "delivery", "ja")).toBe(
       "東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー koyi) #TouhouSattori.mp4",
     );
   });
 
   it("オリジナル解像度版は区別できるサフィックスを付ける", () => {
-    expect(buildDownloadFilename("job-1", SAMPLE_REPLAY_INFO, "raw")).toBe(
+    expect(buildDownloadFilename("job-1", SAMPLE_REPLAY_INFO, "raw", "ja")).toBe(
       "東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー koyi) #raw #TouhouSattori.mp4",
     );
+  });
+
+  it("英語では作品名・自機名・プレイヤーの語を英語にする", () => {
+    expect(buildDownloadFilename("job-1", SAMPLE_REPLAY_INFO, "delivery", "en")).toBe(
+      "Subterranean Animism Lunatic Reimu A (Yukari) 442,469,780 (Player koyi) #TouhouSattori.mp4",
+    );
+  });
+
+  it("ローカライズ名が無ければ生の自機名を使う", () => {
+    const info: ReplayInfo = { ...SAMPLE_REPLAY_INFO, characterNameJa: null, characterNameEn: null };
+    expect(buildDownloadFilename("job-1", info, "delivery", "ja")).toContain(" ReimuA ");
+    expect(buildDownloadFilename("job-1", info, "delivery", "en")).toContain(" ReimuA ");
   });
 
   it("難易度・キャラ・スコアが欠けている場合はその部分を省く", () => {
     const info: ReplayInfo = {
       ...SAMPLE_REPLAY_INFO,
       character: null,
+      characterNameJa: null,
+      characterNameEn: null,
       difficulty: null,
       score: null,
       player: "",
     };
-    expect(buildDownloadFilename("job-1", info, "delivery")).toBe("東方地霊殿 #TouhouSattori.mp4");
+    expect(buildDownloadFilename("job-1", info, "delivery", "ja")).toBe("東方地霊殿 #TouhouSattori.mp4");
   });
 
   it("replayInfoが無ければjobIdのみで組み立てる", () => {
-    expect(buildDownloadFilename("job-1", null, "delivery")).toBe("job-1 #TouhouSattori.mp4");
+    expect(buildDownloadFilename("job-1", null, "delivery", "ja")).toBe("job-1 #TouhouSattori.mp4");
   });
 
   it("ファイルシステムで使えない記号を全角に置き換える", () => {
     const info: ReplayInfo = { ...SAMPLE_REPLAY_INFO, player: 'a/b:c*d?e"f<g>h|i' };
-    expect(buildDownloadFilename("job-1", info, "delivery")).toBe(
+    expect(buildDownloadFilename("job-1", info, "delivery", "ja")).toBe(
       "東方地霊殿 Lunatic 霊夢A 442,469,780 (プレイヤー a／b：c＊d？e”f＜g＞h｜i) #TouhouSattori.mp4",
     );
   });
