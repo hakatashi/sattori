@@ -49,7 +49,7 @@ def test_build_config_attaches_thprac_for_desync_mitigation():
     # (reports/50、Issue #105)。thprac本体はgames/th20/に同梱する。
     config = record_th20.build_config("sattori_job_test")
 
-    assert config.thprac_exe == "thprac.v2.3.0.3.exe"
+    assert config.thprac_exe == "thprac.v2.3.1.1.exe"
 
 
 def test_other_titles_do_not_attach_thprac():

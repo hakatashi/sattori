@@ -252,11 +252,12 @@ aws s3 cp /tmp/th15-assets.tar.gz \
    ワーカーがこれを WINEPREFIX 内の `%APPDATA%/ShanghaiAlice/th20/` へコピーする元になる。
    無いと初回起動時の解像度選択ダイアログで止まり録画に失敗する
    （旧touhou-recorder reports/44）。
-2. **thprac 本体（`thprac.v2.3.0.3.exe`）を `games/th20/` 直下に同梱する**
+2. **thprac 本体（`thprac.v2.3.1.1.exe`）を `games/th20/` 直下に同梱する**
    （デシンク対策、旧touhou-recorder reports/50・Issue #105）。原本は `worker/games/th20/`。`.pdb`（15MB、デバッグシンボル）は実行時に不要なので
    入れないこと。**無い場合は `attach_thprac()` が警告を出して thprac 無しで録画を
    続行するため、録画は成功するがデシンクが再発する**（= 気づきにくい）。
-   thprac を更新した場合は `record_th20.py` の `thprac_exe` のファイル名も併せて更新する。
+   thprac を更新した場合は `record_th20.py` の `thprac_exe` のファイル名も併せて更新する
+   （下の「thprac を更新するとき」の順序に従うこと）。
 
 ```bash
 tar -czf /tmp/th20-assets.tar.gz \
@@ -274,16 +275,25 @@ aws s3 cp /tmp/th20-assets.tar.gz \
 > （`recording.instance.resolve_appdata_dir()`）ので、コンテナの実行ユーザー（root）と
 > 一致させる必要はない。
 
+**thprac を更新するとき（th20・th128 共通）**: exe のファイル名にバージョンが入っているので、資産と
+ワーカーイメージの片方だけを入れ替えると thprac が見つからなくなる。次の順で行う。
+
+1. [公式リリース](https://github.com/touhouworldcup/thprac/releases)から exe を取得し、sha256 をリリースの表示と照合する。
+2. **新旧両方の exe を入れた**資産をアップロードする。
+3. `thprac_exe` を更新したワーカーイメージを検証し、本番へ反映する。
+4. 古いイメージで動くジョブが無くなってから、旧 exe を `worker/games/` から消して資産を作り直す。
+
 ## 12. th128（妖精大戦争）
 
 `worker/games/th128`・`worker/prefixes/th128-wined3d-gl` が原本。同梱必須のものが2つある。
 
 1. **cfg（`th128.cfg`、ウィンドウモードのもの）を `games/th128/` 直下に必ず同梱する**
    （th20と同じ理由、`worker/docs/titles/th128.md`参照）。
-2. **thprac 本体（`thprac.v2.3.0.3.exe`）を `games/th128/` 直下に同梱する**（リプレイ
+2. **thprac 本体（`thprac.v2.3.1.1.exe`）を `games/th128/` 直下に同梱する**（リプレイ
    選択直後にゲーム本体がフリーズする既知バグの回避に必須。th20と異なり、こちらは
    「無いと録画自体が失敗する」ため気づきやすい）。`.pdb` は不要。thprac を更新した
-   場合は `record_th128.py` の `thprac_exe` のファイル名も併せて更新する。
+   場合は `record_th128.py` の `thprac_exe` のファイル名も併せて更新する
+   （順序は §11「thprac を更新するとき」）。
 
 ```bash
 tar -czf /tmp/th128-assets.tar.gz \
