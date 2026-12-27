@@ -22,7 +22,7 @@ def build_config(pulse_sink):
         uses_appdata_profile=True,
         # リプレイ選択直後にゲーム本体がフリーズする既知バグの回避策として必須
         # (thprac無しだと録画が確実に失敗する、docs/titles/th128.md)。
-        thprac_exe="thprac.v2.3.0.3.exe",
+        thprac_exe="thprac.v2.3.1.1.exe",
     )
 
 

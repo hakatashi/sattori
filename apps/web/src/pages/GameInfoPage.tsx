@@ -42,8 +42,8 @@ const TITLE_INFO: TitleInfo[] = [
   { id: "th14", version: "ver 1.00b" },
   { id: "th15", version: "ver 1.00b" },
   { id: "th16", version: "ver 1.00a" },
-  { id: "th20", version: "ver 1.00c", thpracVersion: "2.3.0.3", thpracPurpose: "desync" },
-  { id: "th128", version: "ver 1.00a", thpracVersion: "2.3.0.3", thpracPurpose: "freezeFix" },
+  { id: "th20", version: "ver 1.00c", thpracVersion: "2.3.1.1", thpracPurpose: "desync" },
+  { id: "th128", version: "ver 1.00a", thpracVersion: "2.3.1.1", thpracPurpose: "freezeFix" },
 ];
 
 /** 対応タイトルのバージョン・パッチ情報ページ（`/info`）。フッターからナビゲーションする。 */

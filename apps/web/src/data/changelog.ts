@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-27",
+    ja: "東方錦上京 (th20) と妖精大戦争 (th128) の録画時に適用しているthpracをv2.3.1.1へ更新",
+    en: "Updated thprac, applied when recording Fossilized Wonders (th20) and Fairy Wars (th128), to v2.3.1.1",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/510",
+  },
+  {
     date: "2026-12-26",
     ja: "ダウンロードした動画のファイル名に含まれる作品名や自機名を、録画を依頼したときの表示言語に合わせるように改善",
     en: "Downloaded video file names now show the game title and shot type in the language you were using when you requested the recording",

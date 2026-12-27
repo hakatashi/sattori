@@ -148,14 +148,14 @@ def test_wait_for_thprac_attached_returns_none_within_the_timeout(monkeypatch):
 def test_thprac_attached_detects_the_injected_image_in_proc_maps(tmp_path, monkeypatch):
     maps = tmp_path / "maps"
     maps.write_text(
-        "0c540000-0c541000 r--p 00000000 00:00 0 /instance/thprac.v2.3.0.3.exe\n"
+        "0c540000-0c541000 r--p 00000000 00:00 0 /instance/thprac.v2.3.1.1.exe\n"
         "75670000-75671000 r--p 00000000 00:00 0 /instance/th20_hook.dll\n"
     )
     monkeypatch.setattr(
         process, "open", lambda path, *a, **k: maps.open(*a, **k), raising=False
     )
 
-    assert process.thprac_attached("1234", "thprac.v2.3.0.3.exe") is True
+    assert process.thprac_attached("1234", "thprac.v2.3.1.1.exe") is True
     assert process.thprac_attached("1234", "thprac.v9.9.9.9.exe") is False
 
 
