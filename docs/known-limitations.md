@@ -88,7 +88,7 @@ MOD統合テスト（`worker/tests/mod_integration/`）にはまだ登録して�
 ### th17（東方鬼形獣）は録画対応済み
 
 ver1.00bのスコアのカンスト解除版で録る。1280x960で、計画はth14・th16と同じ（自宅→`c7i.4xlarge`→`.2xlarge`帯）。
-段の`estimatedRealtimeFactor`は実測（[EC2](reports/2026-12-29-th17-ec2-verification.md)・[自宅機](reports/2026-12-29-th17-local-verification.md)）で、自宅経由の本番録画は未確認。
+段の`estimatedRealtimeFactor`は実測（[EC2](reports/2026-12-29-th17-ec2-verification.md)・[自宅機](reports/2026-12-29-th17-local-verification.md)）。
 **無印でカンストしたリプレイ（記録が9,999,999,990点ちょうど）は、上限に達した後のずれを検知できない**
 （[`decisions/0101`](decisions/0101-th17-score-uncap-exe-and-frame-sync-plan.md)、[`worker/docs/titles/th17.md`](../worker/docs/titles/th17.md)）。
 MOD統合テストにはまだ登録していない（検証用の固定リプレイが無い）。
