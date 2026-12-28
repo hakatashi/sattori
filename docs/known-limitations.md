@@ -85,6 +85,14 @@ ver1.00aで録る。th14と同じ1280x960・同じ計画（自宅→`c7i.4xlarge
 （[`decisions/0091`](decisions/0091-th16-frame-sync-plan-and-replay-list-detection.md)、[`worker/docs/titles/th16.md`](../worker/docs/titles/th16.md)）。
 MOD統合テスト（`worker/tests/mod_integration/`）にはまだ登録していない（検証用の固定リプレイが無い）。
 
+### th17（東方鬼形獣）は録画対応済み
+
+ver1.00bのスコアのカンスト解除版で録る。1280x960で、計画はth14・th16と同じ（自宅→`c7i.4xlarge`→`.2xlarge`帯）。
+段の`estimatedRealtimeFactor`は実測（[EC2](reports/2026-12-29-th17-ec2-verification.md)・[自宅機](reports/2026-12-29-th17-local-verification.md)）で、自宅経由の本番録画は未確認。
+**無印でカンストしたリプレイ（記録が9,999,999,990点ちょうど）は、上限に達した後のずれを検知できない**
+（[`decisions/0101`](decisions/0101-th17-score-uncap-exe-and-frame-sync-plan.md)、[`worker/docs/titles/th17.md`](../worker/docs/titles/th17.md)）。
+MOD統合テストにはまだ登録していない（検証用の固定リプレイが無い）。
+
 ### th09はリプレイずれの事後検知が機能しない
 
 th09（東方花映塚）はスコアのRVAが未特定のため、他タイトルが使うスコア突き合わせによる

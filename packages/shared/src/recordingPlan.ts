@@ -153,7 +153,8 @@ interface FrameSyncFactors {
 // docs/reports/2026-11-22-th06-to-th13-frame-sync-ec2-verification.md、th20・th06ncは
 // docs/reports/2026-11-23-th20-th06nc-frame-sync-ec2-verification.md、th14は
 // docs/reports/2026-11-23-th14-frame-sync-ec2-verification.md、th16は
-// docs/reports/2026-11-30-th16-ec2-verification.md）、自宅はこのマシンの2並列の実測
+// docs/reports/2026-11-30-th16-ec2-verification.md、th17は
+// docs/reports/2026-12-29-th17-ec2-verification.md）、自宅はこのマシンの2並列の実測
 // （docs/reports/2026-11-22-worker-frame-sync-full-length-verification.md）。
 const TH12_FACTORS: FrameSyncFactors = { home: 2.0, twoXl: 2.2, fourXl: 3.1 };
 const TH06_FACTORS: FrameSyncFactors = { home: 3.1, twoXl: 3.9, fourXl: 5.2 };
@@ -168,7 +169,7 @@ const TH13_FACTORS: FrameSyncFactors = { home: 1.3, twoXl: 1.9, fourXl: 2.7 };
 const TH06NC_FACTORS: FrameSyncFactors = { home: 0.9, twoXl: 1.2, fourXl: 1.7 };
 const TH14_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.75, fourXl: 1.1 };
 const TH16_FACTORS: FrameSyncFactors = { home: 0.4, twoXl: 0.8, fourXl: 1.3 };
-const TH17_FACTORS: FrameSyncFactors = { home: 0.4, twoXl: 0.8, fourXl: 1.3 };
+const TH17_FACTORS: FrameSyncFactors = { home: 0.5, twoXl: 0.7, fourXl: 1.1 };
 const TH15_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.7 };
 const TH20_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.5 };
 
