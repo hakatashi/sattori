@@ -2,6 +2,7 @@
 import configparser
 import getpass
 import os
+import shutil
 import subprocess
 import time
 
@@ -49,6 +50,20 @@ def resolve_appdata_dir(config):
     )
 
 
+def clear_directory(path):
+    """ディレクトリの中身を、サブフォルダも含めてすべて消す(ディレクトリ自体は残す)。
+
+    th17は起動すると`replay/snapshot/`フォルダを作る。自宅ワーカーはWINEPREFIXを
+    ジョブをまたいで使い回すので、2回目以降はファイル以外も残っている(Issue #520)。
+    """
+    with os.scandir(path) as entries:
+        for entry in list(entries):
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path)
+            else:
+                os.remove(entry.path)
+
+
 def prepare_instance(config, replay_path, log=print):
     """ゲーム一式を instance ディレクトリへ複製し、録画対象リプレイだけを
     正規スロット名で replay/ 配下に配置する。extra_dlls(th06のvpatch_th06.dll等)は
@@ -65,8 +80,7 @@ def prepare_instance(config, replay_path, log=print):
     )
     replay_dir = f"{config.instance_dir}/replay"
     os.makedirs(replay_dir, exist_ok=True)
-    for f in os.listdir(replay_dir):
-        os.remove(f"{replay_dir}/{f}")
+    clear_directory(replay_dir)
     place_replay(config, replay_path, f"{replay_dir}/{config.canonical_slot}", log=log)
     subprocess.run(["cp", config.injector_path, config.instance_dir], check=True)
     subprocess.run(["cp", config.hook_dll_path, config.instance_dir], check=True)
@@ -76,8 +90,7 @@ def prepare_instance(config, replay_path, log=print):
         os.makedirs(appdata_replay_dir, exist_ok=True)
         # 前回の録画で置いたリプレイが残っていると、ユーザーリプレイ一覧の1件目が
         # 今回の対象とは限らなくなる(MODは常に1件目を選ぶ)。必ず空にしてから置く。
-        for f in os.listdir(appdata_replay_dir):
-            os.remove(f"{appdata_replay_dir}/{f}")
+        clear_directory(appdata_replay_dir)
         place_replay(config, replay_path, f"{appdata_replay_dir}/{config.canonical_slot}", log=log)
         cfg_src = f"{config.game_dir_src}/{config.cfg_filename}"
         if os.path.exists(cfg_src):
