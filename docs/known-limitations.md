@@ -42,7 +42,7 @@ VsyncPatchで修正するかどうかは、記録リプレイと再生時で設�
 全タイトルが自宅→EC2のCPU2段（いずれもフレーム同期）で録る。GPUの段（実時間の倍速・等倍）は、使われないまま
 在庫切れで検証もできなくなったので廃止した（[`decisions/0098`](decisions/0098-remove-gpu-steps.md)）。すべての段を
 使い切ったジョブは`capacity_exhausted`で失敗する（§5）。ワーカーの実時間の録画経路も撤去した
-（[`decisions/0099`](decisions/0099-remove-realtime-recording-path.md)）。MODには実時間用のコードがまだ残るが、働かない（撤去は #502）。
+（[`decisions/0099`](decisions/0099-remove-realtime-recording-path.md)・[`decisions/0100`](decisions/0100-remove-realtime-code-from-mods.md)）。
 
 ### th06nc（東方紅魔郷: New Classic）は録画対応済み。MODがBC7テクスチャを展開してCPU描画で録る
 

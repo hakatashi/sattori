@@ -128,8 +128,8 @@ Wineの起動に要る。実装は`recording/framesync.py`、根拠は
 [`decisions/0077`](../docs/decisions/0077-worker-frame-sync-recording-path.md)。
 
 実時間の録画(x11grab・倍速・低速)とGPU描画は廃止した
-([`decisions/0099`](../docs/decisions/0099-remove-realtime-recording-path.md))。MODにはそのためのコードがまだ残るが、
-環境変数を渡さないので働かない(撤去は #502)。
+([`decisions/0099`](../docs/decisions/0099-remove-realtime-recording-path.md)・MODは
+[`decisions/0100`](../docs/decisions/0100-remove-realtime-code-from-mods.md))。
 
 > **ここにタイトル・段・「自宅かEC2か」の分岐を足さないこと**
 > ([`decisions/0010`](../docs/decisions/0010-slow-motion-no-worker-side-branching.md))。
