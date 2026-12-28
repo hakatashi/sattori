@@ -14,12 +14,12 @@
   "dependencies": {
     "@sattori/shared": "workspace:*",
     "clsx": "^2.1.1",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.16",
     "ionicons": "^8.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.3",
-    "react-router-dom": "^7.18.7"
+    "react-i18next": "^18.0.4",
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -27,11 +27,11 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vite-plugin-minify": "^3.0.0",
     "vitest": "^5.1.2"
   }
