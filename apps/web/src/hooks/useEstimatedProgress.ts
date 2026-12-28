@@ -1,22 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { GetJobResponse, JobStatus } from "@sattori/shared";
-import { MIN_CONVERTING_RATE, MIN_UPLOAD_BYTES_PER_SECOND, recordingScaleForJob } from "./jobProgressBudget.ts";
+import { contentSecondsOf, phaseEstimateOf } from "./jobProgressBudget.ts";
 
-/**
- * 録画中、実時間1秒あたりに進むコンテンツ秒数。割り当てた段の実時間効率そのもの
- * (`recordingScaleForJob()`)。
- */
-function recordingRate(job: Pick<GetJobResponse, "estimatedRealtimeFactor">): number {
-  return 1 / recordingScaleForJob(job);
+/** 録画中、実時間1秒あたりに進むコンテンツ秒数（見積もり）。 */
+function recordingRate(job: GetJobResponse): number {
+  const { recording } = phaseEstimateOf(job);
+  return recording > 0 ? contentSecondsOf(job) / recording : 1;
 }
 
 /**
- * 変換フェーズはサーバースペックに応じて4〜6倍速程度で進む想定だが、個々のジョブでどの速度に
+ * 変換フェーズはタイトルとサーバースペックに応じて2.5〜10倍速程度で進むが、個々のジョブでどの速度に
  * なるかは事前に分からないため、実測データが集まるまでの初期値として保守的な下限寄りの値を使う。
  */
 const DEFAULT_CONVERTING_RATE = 4;
-const MAX_CONVERTING_RATE = 8;
+const MIN_CONVERTING_RATE = 2;
+const MAX_CONVERTING_RATE = 12;
 
 /**
  * アップロードフェーズ(バイト/秒、Issue #202フォローアップ)の初期速度。自宅ワーカーの
@@ -26,6 +25,7 @@ const MAX_CONVERTING_RATE = 8;
  * S3で転送が一瞬なため、この初期値がほぼ意味を持たないまま完了する。
  */
 const DEFAULT_UPLOAD_RATE_BYTES_PER_SECOND = 9 * 1024 * 1024;
+const MIN_UPLOAD_BYTES_PER_SECOND = 5 * 1024 * 1024;
 const MAX_UPLOAD_RATE_BYTES_PER_SECOND = 25 * 1024 * 1024;
 
 /**

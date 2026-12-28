@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { GetJobResponse, JobStatus } from "@sattori/shared";
 import {
   computeOverallPercent,
-  computePhaseBudgets,
-  recordingScaleForJob,
-  computeRemainingMinutes,
+  computeRemainingSeconds,
+  contentSecondsOf,
   isPhaseOverrun,
-  type PhaseBudgets,
+  phaseBudgetSeconds,
+  phaseEstimateOf,
+  toRemainingMinutes,
+  type ObservedRate,
+  type PhasePosition,
 } from "./jobProgressBudget.ts";
 
 /** JobProgress.tsx の STATUS_STEP と同じ丸め（全体進捗のフェーズ後退検知に使う）。 */
@@ -28,7 +31,7 @@ export interface OverallProgress {
   percent: number;
   /** 残り分数(切り上げ)。不明・リトライ疑い・estimatedDurationSeconds無しなら null。 */
   remainingMinutes: number | null;
-  /** STATUS_STEP後退 or 悲観バジェット大幅超過を検知した場合 true。 */
+  /** STATUS_STEP後退 or 見積もりの大幅超過を検知した場合 true。 */
   retrySuspected: boolean;
 }
 
@@ -48,83 +51,33 @@ interface RetrySuspectedSample {
   suspected: boolean;
 }
 
-function computeElapsedSeconds(params: {
+/**
+ * 実測の速度の材料。`updatedAt`と`progress`の組（サーバーの時刻）だけを使い、画面の補間値は使わない。
+ * ページを開いてから届いた2点の差で測るので、フェーズの途中で開いても正しく測れる。
+ */
+interface RateSample {
+  jobId: string;
   status: JobStatus;
-  phaseElapsedSeconds: number;
-  /** recording/convertingでは秒数、uploadingでは転送済みバイト数(単位はフェーズ依存)。 */
-  phaseProgressSeconds: number | null;
-  /** uploadingの分母(転送予定バイト数)。他フェーズでは未使用。 */
-  uploadTotalBytes: number | null;
-  budgets: PhaseBudgets;
-}): number {
-  const { status, phaseElapsedSeconds, phaseProgressSeconds, uploadTotalBytes, budgets } = params;
-  // 進捗(phaseProgressSeconds)はワーカーが報告する「コンテンツ秒数」で、バジェットは
-  // 実時間。録画は実時間より速くも遅くも進み、この2つの単位はずれるため、必ず換算してから
-  // 突き合わせる。
-  const wallClockPerContentSecond =
-    budgets.recordingContent > 0 ? budgets.recording / budgets.recordingContent : 1;
-  switch (status) {
-    case "pending":
-    case "queued":
-      return 0;
-    case "launching":
-      return Math.min(phaseElapsedSeconds, budgets.launching);
-    case "recording":
-      return (
-        budgets.launching +
-        Math.min((phaseProgressSeconds ?? 0) * wallClockPerContentSecond, budgets.recording)
-      );
-    case "converting":
-    case "failed": {
-      // phaseProgressSecondsはconvertingでは「変換済みコンテンツ秒数
-      // (0〜budgets.recordingContent)」であり、悲観バジェット
-      // (budgets.converting = budgets.recordingContent/MIN_CONVERTING_RATE、
-      // wall-clock換算で圧縮された値)とは単位が異なる。そのままminで比較すると、実際の変換が
-      // まだ半分も終わっていない段階でbudgets.convertingに達してしまい、全体%が早期に頭打ちに
-      // なる。実際の変換進捗率(content秒数ベース)をbudgets.convertingの持ち分に按分することで、
-      // 変換の実進捗に応じて全体%が伸びるようにする。
-      // 分母は実時間の`recording`ではなくコンテンツ長の`recordingContent`である
-      // (録画の速さによらず変換の尺は変わらない)。
-      const ratio = Math.min(1, (phaseProgressSeconds ?? 0) / budgets.recordingContent);
-      return budgets.launching + budgets.recording + ratio * budgets.converting;
-    }
-    case "uploading": {
-      // phaseProgressSecondsはuploadingでは「転送済みバイト数」で、実バイトカウント
-      // (Issue #202フォローアップ、worker/entrypoint.pyのon_progressコールバック)。
-      // convertingと同じくratioベースにすることで、実際のアップロード完了と同時に
-      // このフェーズの持ち分(budgets.uploading)を使い切るようにする。uploadTotalBytes
-      // が未確定(旧ジョブ・reset_progress直後でまだ届いていない)間は0扱いにする。
-      if (uploadTotalBytes === null || uploadTotalBytes <= 0) {
-        return budgets.launching + budgets.recording + budgets.converting;
-      }
-      const ratio = Math.min(1, (phaseProgressSeconds ?? 0) / uploadTotalBytes);
-      return budgets.launching + budgets.recording + budgets.converting + ratio * budgets.uploading;
-    }
-    case "done":
-      return budgets.total;
-  }
+  firstProgress: number;
+  firstAtMs: number;
+  lastProgress: number;
+  lastAtMs: number;
 }
 
-function budgetForStatus(status: JobStatus, budgets: PhaseBudgets): number | null {
-  switch (status) {
-    case "launching":
-      return budgets.launching;
-    case "recording":
-      return budgets.recording;
-    case "converting":
-      return budgets.converting;
-    case "uploading":
-      // budgets.uploadingはuploadTotalBytes判明前は0になる(=budgetForPhaseがnullでない
-      // 0を返すと誤ってオーバーラン扱いされうるため、isPhaseOverrun側は「budgetForPhaseが
-      // 正の場合のみ」判定する前提。ここでは単純にbudgets.uploadingをそのまま返す)。
-      return budgets.uploading > 0 ? budgets.uploading : null;
-    default:
-      return null;
+function observedRateOf(sample: RateSample | null, job: GetJobResponse): ObservedRate | null {
+  if (!sample || sample.jobId !== job.jobId || sample.status !== job.status) {
+    return null;
   }
+  const observedSeconds = (sample.lastAtMs - sample.firstAtMs) / 1000;
+  const units = sample.lastProgress - sample.firstProgress;
+  return observedSeconds > 0 && units > 0
+    ? { secondsPerUnit: observedSeconds / units, observedSeconds }
+    : null;
 }
 
 /**
- * pending〜doneまでの全体進捗(%)と、悲観的な見積もりに基づく残り時間(分)を計算する。
+ * pending〜doneまでの全体進捗(%)と、残り時間(分)を計算する
+ * （計算は`jobProgressBudget.ts`）。
  * サーバーはStep Functionsのattempt番号(何回目の試行か)を一切露出しないため、リトライが
  * 起きたかどうかは正確には分からない。そのため、以下2つの間接シグナルのいずれかを
  * 「リトライが起きた可能性が高い」とみなし、その場合はETA(残り分数)を隠して呼び出し側で
@@ -133,7 +86,7 @@ function budgetForStatus(status: JobStatus, budgets: PhaseBudgets): number | nul
  *      リトライはDynamoDBのstatusを巻き戻さずクラッシュ時点のまま残すため、3分の待機を
  *      経て突然前のフェーズに戻ったように見える)。
  *   B. 現フェーズに入ってからの実経過時間(wall-clock、job.updatedAtがフェーズ遷移時点を示す
- *      ことを利用して計測)が、そのフェーズの悲観バジェットをPHASE_OVERRUN_FACTOR倍超過した。
+ *      ことを利用して計測)が、そのフェーズの見積もりを大きく超えた(`isPhaseOverrun()`)。
  */
 export function useOverallProgress(
   job: GetJobResponse | null,
@@ -142,6 +95,7 @@ export function useOverallProgress(
   const [now, setNow] = useState(() => Date.now());
   const phaseStartRef = useRef<PhaseStartSample | null>(null);
   const prevStatusRef = useRef<{ jobId: string; status: JobStatus } | null>(null);
+  const rateSampleRef = useRef<RateSample | null>(null);
   const maxStepRef = useRef<MaxStepSample | null>(null);
   const retrySuspectedRef = useRef<RetrySuspectedSample | null>(null);
 
@@ -180,12 +134,37 @@ export function useOverallProgress(
 
     prevStatusRef.current = { jobId: job.jobId, status: job.status };
 
+    // 録画の進捗0は起動待ちで、再生はまだ始まっていない。混ぜると速度を遅く見積もる。
+    if (job.progress !== null && (job.status !== "recording" || job.progress > 0)) {
+      const atMs = Date.parse(job.updatedAt);
+      const sample = rateSampleRef.current;
+      if (
+        !sample ||
+        sample.jobId !== job.jobId ||
+        sample.status !== job.status ||
+        job.progress < sample.lastProgress
+      ) {
+        rateSampleRef.current = {
+          jobId: job.jobId,
+          status: job.status,
+          firstProgress: job.progress,
+          firstAtMs: atMs,
+          lastProgress: job.progress,
+          lastAtMs: atMs,
+        };
+      } else if (job.progress > sample.lastProgress) {
+        // `updatedAt`は進捗以外の更新でも進むので、進捗が増えたときだけ記録する。
+        sample.lastProgress = job.progress;
+        sample.lastAtMs = atMs;
+      }
+    }
+
     // retrySuspectedRef/phaseStartRefはrefのミューテーションのため、それ自体は再レンダーを
     // 起こさない。ここで明示的に状態を更新し、このeffect内での判定結果が同じコミット内で
     // 即座に描画へ反映されるようにする(activeの値がフェーズ遷移前後で変化しない場合、後段の
     // ティック用effectだけには頼れないため)。
     setNow(Date.now());
-  }, [job?.jobId, job?.status, job?.updatedAt]);
+  }, [job?.jobId, job?.status, job?.progress, job?.updatedAt]);
 
   // done/failed(終端状態)以外は、フェーズ開始からの実経過時間を追跡し続ける必要があるため
   // 常にティックさせる(launchingはprogressシグナルが無くこれが唯一の情報源、
@@ -205,42 +184,34 @@ export function useOverallProgress(
     return { percent: 0, remainingMinutes: null, retrySuspected: false };
   }
 
-  const budgets = computePhaseBudgets(
-    job.replayInfo?.estimatedDurationSeconds ?? null,
-    // 録画の速さは段とタイトルで大きく違う。これを渡さないと残り時間が大きく外れる。
-    recordingScaleForJob(job),
-    job.uploadTotalBytes,
-  );
+  const estimate = phaseEstimateOf(job);
   const phaseStart = phaseStartRef.current;
   const phaseElapsedSeconds =
     phaseStart && phaseStart.jobId === job.jobId && phaseStart.status === job.status
       ? Math.max(0, (now - phaseStart.startAtMs) / 1000)
       : 0;
 
-  const elapsedSeconds = computeElapsedSeconds({
+  const position: PhasePosition = {
     status: job.status,
-    phaseElapsedSeconds,
-    phaseProgressSeconds,
-    uploadTotalBytes: job.uploadTotalBytes,
-    budgets,
-  });
-
-  const done = job.status === "done";
-  const percent = computeOverallPercent(elapsedSeconds, budgets.total, done);
+    elapsedSeconds: phaseElapsedSeconds,
+    progress: phaseProgressSeconds,
+    total: job.status === "uploading" ? job.uploadTotalBytes : contentSecondsOf(job),
+  };
+  const percent = computeOverallPercent(estimate, position);
 
   const stickyRetrySuspected =
     retrySuspectedRef.current?.jobId === job.jobId && retrySuspectedRef.current.suspected;
-  const overrunRetrySuspected = isPhaseOverrun(budgetForStatus(job.status, budgets), phaseElapsedSeconds);
-  const retrySuspected = stickyRetrySuspected || overrunRetrySuspected;
+  const retrySuspected =
+    stickyRetrySuspected || isPhaseOverrun(phaseBudgetSeconds(job.status, estimate), phaseElapsedSeconds);
 
-  // estimatedDurationSecondsが不明なジョブはFALLBACK_ESTIMATED_DURATION_SECONDSという
-  // 根拠の薄い仮の目盛りでバーを描画しているため、その数字に基づく「残り約○分」は主張しない。
-  const hasReliableBudget = job.replayInfo?.estimatedDurationSeconds !== null &&
-    job.replayInfo?.estimatedDurationSeconds !== undefined;
+  // 尺が不明なジョブは仮の目盛りでバーを描いているので、残り時間は主張しない。
+  const hasReliableEstimate = typeof job.replayInfo?.estimatedDurationSeconds === "number";
   const remainingMinutes =
-    retrySuspected || !hasReliableBudget
+    !active || retrySuspected || !hasReliableEstimate
       ? null
-      : computeRemainingMinutes(elapsedSeconds, budgets.total);
+      : toRemainingMinutes(
+          computeRemainingSeconds(estimate, position, observedRateOf(rateSampleRef.current, job)),
+        );
 
   return { percent, remainingMinutes, retrySuspected };
 }

@@ -7,6 +7,7 @@ export * from "./recordingSpeed.js";
 export * from "./th10BugfixMarisaB.js";
 export * from "./th06ncLanguage.js";
 export * from "./recordingPlan.js";
+export * from "./progressEstimate.js";
 export * from "./experiment.js";
 export * from "./gpuRecording.js";
 export * from "./job.js";

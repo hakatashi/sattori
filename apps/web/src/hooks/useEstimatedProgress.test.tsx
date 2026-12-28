@@ -40,6 +40,8 @@ function buildJob(overrides: Partial<GetJobResponse> = {}): GetJobResponse {
     posterImageUrl: null,
     replayInfo: REPLAY_INFO,
     recordingSpeed: 1,
+    // 録画は尺と同じ800秒(1倍速)で進む見積もり。
+    phaseEstimate: { launching: 10, recordingStartup: 30, recording: 800, converting: 160, uploading: 60 },
     desyncDetected: null,
     timedOut: null,
     ...overrides,

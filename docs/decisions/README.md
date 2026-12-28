@@ -113,6 +113,7 @@
 | [0099](0099-remove-realtime-recording-path.md) | 2026-12-26 | worker / packages/shared / apps / docs | ワーカーから実時間の録画経路とGPU描画を撤去し、録画方式をフレーム同期の1本にする。ジョブ専用のPulseAudio sink・Xvfb・起動側が渡す`CAPTURE_MODE`は残す(Issue #501) | 有効（残していたMODの倍速・同期マーカーは[0100](0100-remove-realtime-code-from-mods.md)で撤去） |
 | [0100](0100-remove-realtime-code-from-mods.md) | 2026-12-29 | worker / docs | MODから倍速・実時間録画専用のコードを撤去する。`present/limiter`はメニュー操作の区間、`audio/dsound`は仮想ミキサへの通知のために残す(Issue #502) | 有効 |
 | [0101](0101-th17-score-uncap-exe-and-frame-sync-plan.md) | 2026-12-29 | worker / packages/shared | th17はスコアのカンスト解除版(`th17_score_uncap.exe`)で録画し、記録が無印の上限ちょうどのリプレイは再生がそれを超えてもずれとみなさない。段はth14〜th16と同じ(Issue #85) | 有効 |
+| [0102](0102-phase-estimate-from-measured-medians.md) | 2026-12-29 | packages/shared / apps/api / apps/web / docs | ジョブの残り時間はフェーズごとの実測の中央値で見積もり、進行中の速度で補正する。バーの重みは固定して後退させない。自宅の速度は単独実行の実測とする(Issue #519) | 有効 |
 
 ## 書き方
 

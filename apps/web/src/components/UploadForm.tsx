@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import {
   EMAIL_PATTERN,
   DEFAULT_TH06NC_LANGUAGE,
-  estimateRecordingCompletionSeconds,
+  estimatePhases,
   GAME_TITLES,
   isSupportedGame,
   isThpracPracticeReplay,
@@ -17,6 +17,7 @@ import {
   TH06NC_LANGUAGE_LABELS,
   TH06NC_LANGUAGES,
   type GameId,
+  totalPhaseSeconds,
 } from "@sattori/shared";
 import { trackParseError } from "../api/analytics.ts";
 import {
@@ -55,7 +56,7 @@ function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
 /**
  * 録画完了までの推定時間（分）。リプレイの尺が分からなければ null。録画の段（`recordingPlan.ts`）の
  * 最初の段で録れたときの値で、混雑で後の段へ進んだときの延びは含まない
- * （`estimateRecordingCompletionSeconds()`）。
+ * （`estimatePhases()`）。
  */
 function estimatedCompletionMinutes(
   game: GameId,
@@ -65,7 +66,7 @@ function estimatedCompletionMinutes(
   if (durationSeconds === null || durationSeconds === undefined || first === undefined) {
     return null;
   }
-  const seconds = estimateRecordingCompletionSeconds(durationSeconds, first.estimatedRealtimeFactor);
+  const seconds = totalPhaseSeconds(estimatePhases(game, first, durationSeconds));
   return Math.max(1, Math.round(seconds / 60));
 }
 

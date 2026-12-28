@@ -78,11 +78,13 @@
 
 ### 3.1 ポーリング（`hooks/useJobPolling.ts`）
 
-フレーム同期の録画は、段によって尺より速くも遅くもなる。進捗バジェット
-（`hooks/jobProgressBudget.ts`）は録画の実時間を尺から換算して見積もる
-（織り込まないと「残り約○分」を過大に出し続ける）。ワーカーが報告する`progress`は実時間ではなく**コンテンツ秒数**
-なので、バジェット（実時間）と突き合わせる箇所では`recordingContent`を換算係数に使う。
-変換フェーズの`progress`は尺と同じ秒数なのでスケールしない。
+進捗バーと残り時間（`hooks/jobProgressBudget.ts`・`hooks/useOverallProgress.ts`）は、APIが返すフェーズごとの見積もり
+（`GetJobResponse.phaseEstimate`、秒）から計算する（[`0102`](../../docs/decisions/0102-phase-estimate-from-measured-medians.md)）。
+
+- **バー**は見積もりを固定の重みにして進める。実測の速度や転送量で重みを変えないので、同じ試行の中では後退しない。
+- **残り時間**は、進行中のフェーズの実測の速度（`updatedAt`と`progress`の組の差）で補正する。
+- フェーズの経過が見積もりを大きく超えるか、フェーズが前へ戻ったら、リトライを疑って残り時間を隠す。
+- 録画・変換の`progress`は実時間ではなく**コンテンツ秒数**、アップロードの`progress`は**バイト数**である。
 
 `getJob()`を3秒間隔（`POLL_INTERVAL_MS`）で呼び続け、`isTerminalStatus()`
 （`done`/`failed`）に達したら停止する。取得エラー時も（連続失敗を想定して）
@@ -93,15 +95,9 @@
 ベースの進捗を報告する（Issue #202フォローアップ）: `status`が`uploading`へ遷移する
 際、転送予定バイト数（`GetJobResponse.uploadTotalBytes`、転送開始前に判明済み。変換と並列に
 進む生データのアップロードが残っていれば、その残りも含む。Issue #263）を
-同時に記録し、以降`progress`（このフェーズでは転送済みバイト数、単位がrecording/
-convertingの秒数と違う点に注意）が10秒間隔程度で届く。`jobProgressBudget.ts`は
-`uploadTotalBytes`が判明した時点でuploading自体の悲観バジェット（`MIN_UPLOAD_BYTES_PER_SECOND`、
-自宅ワーカーの実測 `docs/reports/2026-09-05-home-worker-upload-bandwidth.md` に基づく）を
-全体バジェットへ積み増し、実際の転送比率（ratio）に応じて全体進捗バーが99%キャップの
-先まで伸びるようにする（変換フェーズの実進捗率按分と同じ設計）。`uploadTotalBytes`が
-未確定（旧ジョブ・最初の報告が届く前）の間は、従来どおり変換完了時点（99%キャップ）で
-足踏みする。EC2ワーカーは同リージョンS3で転送が一瞬なため、この仕組みがあっても
-実質素通りするだけだが、ワーカー内で自宅/EC2を分岐させない方針（`AGENTS.md`）のため
+同時に記録し、以降`progress`（このフェーズでは転送済みバイト数）が10秒間隔程度で届く。
+`uploadTotalBytes`が未確定（旧ジョブ・最初の報告が届く前）の間は、アップロードの先頭で足踏みする。EC2ワーカーは
+同リージョンS3で転送が一瞬なため実質素通りするだけだが、ワーカー内で自宅/EC2を分岐させない方針（`AGENTS.md`）のため
 遷移自体は常に共通。
 
 > WebSocket/SSE ではなく単純ポーリングにした理由と採らなかった選択肢は

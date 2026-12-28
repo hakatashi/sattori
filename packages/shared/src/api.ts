@@ -1,6 +1,7 @@
 import type { GameId } from "./games.js";
 import type { JobStatus, RecordingOptions } from "./job.js";
 import type { SupportedLanguage } from "./language.js";
+import type { PhaseEstimate } from "./progressEstimate.js";
 import type { CaptureMode } from "./recordingPlan.js";
 import type { RecordingSpeed } from "./recordingSpeed.js";
 import type { ReplayInfo } from "./replay.js";
@@ -157,11 +158,10 @@ export interface GetJobResponse {
   /** このジョブの録画方式（Epic #399、Issue #387）。新しいジョブは常に`frameSync`。 */
   captureMode?: CaptureMode;
   /**
-   * `captureMode`が`frameSync`のときの、割り当てた段の実時間効率（尺÷録画の実時間。1なら尺と同じ時間で
-   * 録れる）。段（`RecordingStepLimits.estimatedRealtimeFactor`）の実測値で、フロントの進捗バー・残り時間の
-   * 録画フェーズの伸縮に使う（Issue #390）。段が未割り当て・`realtime`・実測値が無いときは省く。
+   * 進行中のジョブの、フェーズごとの所要時間の見積もり（秒、`estimatePhases()`、Issue #519）。進捗バーと
+   * 残り時間に使う。段が未割り当てなら、最初に試す段の値。終端状態と、廃止した`realtime`のジョブでは省く。
    */
-  estimatedRealtimeFactor?: number;
+  phaseEstimate?: PhaseEstimate;
   /**
    * リプレイずれ（デシンク）の疑い（Issue #103、`JobRecord.desyncDetected`をそのまま
    * 転記）。`true`のときページBは「録画終了時のスコアが記録されたスコアと一致

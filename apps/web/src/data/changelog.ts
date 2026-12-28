@@ -17,6 +17,12 @@ export interface ChangelogEntry {
 export const changelogEntries: ChangelogEntry[] = [
   {
     date: "2026-12-29",
+    ja: "録画の残り時間の表示を実際の所要時間に近づけ、進捗バーが途中で戻ることがある問題を修正",
+    en: "Made the remaining time shown while recording closer to the actual time, and fixed the progress bar sometimes moving backwards",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/519",
+  },
+  {
+    date: "2026-12-29",
     ja: "東方鬼形獣 (th17) の録画に対応",
     en: "Added support for recording Wily Beast and Weakest Creature (th17)",
     issueUrl: "https://github.com/hakatashi/sattori-dev/issues/85",
