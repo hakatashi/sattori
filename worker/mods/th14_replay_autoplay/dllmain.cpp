@@ -11,9 +11,7 @@
 // th14.cfgのオフセット0x39が1だと起動時に解像度選択ダイアログが出て止まる(0にしておくこと)。
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 
 using namespace autoplay;
 
@@ -29,21 +27,13 @@ const MenuStep kMenu[] = {
 
 const TitleSpec kSpec = {
     .name = "th14",
-    // 起動直後はロード中画面がタイトル画面と誤認されうるので10秒待つ(th15・th20と同じ。
-    // フレーム同期は11.5秒)。この区間は配信版でカットされる(`recording/cut.py`)ので、
+    // 起動直後はロード中画面がタイトル画面と誤認されうるので11.5秒待つ(th15と同じ)。
+    // この区間は配信版でカットされる(`recording/cut.py`)ので、
     // 長くても動画には残らない。
-    .titleWaitMs = 10000,
-    .titleWaitMsFrameSync = 11500,
+    .titleWaitMs = 11500,
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // D3D9 Presentフックでフレームレートを60fpsに制限する(th15と同じ)。
-    .installLimiter = InstallFpsLimiterHook,
-    // 低速録画でfps表示が低いままになる問題の補正(th15と同じ構造、touhou-recorder
-    // reports/93・103)。fpsの更新(0x2e4d0)が時刻取得関数(0x6ac20)を呼ぶ経路(戻り先
-    // 0x2e4e0)だけを偽装する。0x6ac20内のQueryPerformanceCounterの戻り先は0x6ac5e。
-    // 等倍・倍速録画では倍率1.0となり無効。
-    .realtimeExtra = [] { InstallFpsDisplayCorrectionHookViaCaller(0x0006ac5e, 0x0002e4e0); },
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac(thprac_th14.cpp)の
     // 絶対VAからimage base(0x400000)を引いたもの:
     //   score: 0x4f5830 (+0x00、内部値=表示値の1/10)

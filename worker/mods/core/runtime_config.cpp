@@ -20,11 +20,8 @@ const RuntimeConfig& Config() {
 
 void InitRuntimeConfig() {
     const RuntimeConfig& c = Config();
-    Log("RuntimeConfig: FPS_LIMIT_TARGET_HZ=%.2f SPEED_HACK_MULTIPLIER=%.4f D3D11_DECODE_BC7=%d "
-        "D3DX_AREA_FILTER=%s MENU_WAIT_EXTRA_SCALE=%.2f SYNC_MARKER_TRIGGER=%s",
-        c.fpsLimitTargetHz, c.speedHackMultiplier, (int)c.d3d11DecodeBc7,
-        c.d3dxAreaFilterDisabled ? "0" : "(default)", c.menuWaitExtraScale,
-        c.syncMarkerTrigger[0] ? c.syncMarkerTrigger : "(none)");
+    Log("RuntimeConfig: D3D11_DECODE_BC7=%d D3DX_AREA_FILTER=%s", (int)c.d3d11DecodeBc7,
+        c.d3dxAreaFilterDisabled ? "0" : "(default)");
     if (c.FrameSyncEnabled()) {
         Log("RuntimeConfig(FrameSync): pipe=%s stop=%s audio=%s step_div=%d skip_present=%d "
             "pipeline=%d throttle_while_threads=%d thread_max_ms=%lu refill_wait_ms=%lu",

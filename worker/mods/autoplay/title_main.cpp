@@ -4,20 +4,16 @@
 
 #include "audio/dsound.h"
 #include "autoplay/window_wait.h"
-#include "clock/speed_hack.h"
 #include "core/log.h"
 #include "core/runtime_config.h"
 #include "core/time_scale.h"
 #include "input/dinput.h"
 #include "monitor/score_monitor.h"
-#include "present/capture/frame_sync.h"
 
 namespace autoplay {
 namespace {
 
-// 起動待ちの上限。倍速録画でも縮めない: ゲームの起動・ウィンドウ生成は実時間で進むため、
-// 2倍速で15秒に縮めたところ本番E2Eで起動待ちがタイムアウトした(Issue #288)。
-// MenuSleep の倍率を掛けないこと(core/time_scale.h)。
+// 起動待ちの上限(実時間)。ゲームの起動・ウィンドウ生成は実時間で進む。
 constexpr unsigned int kStartupTimeoutMs = 30000;
 constexpr unsigned int kWindowStableMs = 800;
 
@@ -62,25 +58,11 @@ DWORD WINAPI AutoPlayThread(LPVOID param) {
         return 1;
     }
 
-    DWORD titleWaitMs = spec.titleWaitMs;
-    if (spec.titleWaitMsFrameSync != 0 && frame_sync::Active()) titleWaitMs = spec.titleWaitMsFrameSync;
-    Log("Buffering %lums (scaled) for title screen...", (unsigned long)titleWaitMs);
-    time_scale::MenuSleep(titleWaitMs);
+    Log("Buffering %lums for title screen...", (unsigned long)spec.titleWaitMs);
+    time_scale::MenuSleep(spec.titleWaitMs);
 
     PressFn press = spec.input == InputPath::kKeyboardState ? PressKeyboardState : PressDInput;
     return RunMenuScript(spec.name, spec.menu, spec.firstStep, press) ? 0 : 1;
-}
-
-void InstallRealtimeHooks(const TitleSpec& spec) {
-    // 倍速録画(reports/89): SPEED_HACK_MULTIPLIER未設定(等倍)なら何もしない。
-    InstallSpeedHackHook();
-    if (spec.installLimiter) {
-        const double targetHz = Config().fpsLimitTargetHz;
-        if (!spec.limiterOnlyWhenScaled || (targetHz > 0.0 && targetHz != 60.0)) {
-            spec.installLimiter();
-        }
-    }
-    if (spec.realtimeExtra) spec.realtimeExtra();
 }
 
 }  // namespace
@@ -98,9 +80,9 @@ BOOL TitleDllMain(const TitleSpec& spec, HINSTANCE hinst, DWORD reason) {
     InstallDinputHook();
     if (spec.input == InputPath::kKeyboardState) InstallKeyboardStateHook();
     if (spec.textFilter) spec.textFilter();
-    if (!spec.installFrameSync(spec.frameSyncStepDiv)) InstallRealtimeHooks(spec);
-    // BGM/SEの再生周波数をFPS_LIMIT_TARGET_HZ/60倍にスケールし(等倍なら無変更)、
-    // A/V同期マーカー(reports/88)を有効にする。
+    // FRAME_SYNC_PIPE が無ければ録画用のフックは入らず、メニュー操作とスコア監視だけになる。
+    if (!spec.installFrameSync(spec.frameSyncStepDiv)) Log("FRAME_SYNC_PIPE 未設定: フレーム同期は無効です");
+    // フレーム同期の仮想ミキサ(audio/virtual/dsound_mixer)へバッファの生成を通知する。
     InstallDSoundHook();
     StartScoreMonitorThread(spec.scoreMonitor);
 

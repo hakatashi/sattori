@@ -8,8 +8,8 @@
 // 全タイトルのメニュー操作は「キーを押す → 画面遷移が終わるまで待つ」の繰り返しにすぎないので、
 // タイトルごとに書くのは `MenuStep` の並び(キー・回数・待ち時間・Stepの文言)だけにする。
 // 実行部は **契約行(core/log_contract.h の `Step N:`・`sequence complete`)を出す唯一の場所**で、
-// 待ちは必ず `time_scale::MenuSleep`(倍速録画・フレーム同期の切り替え込み)で行う。
-// **タイトル側で待ちの倍率やフレーム同期の分岐を計算しないこと**。
+// 待ちは必ず `time_scale::MenuSleep`(フレーム同期ではフレーム数で数える)で行う。
+// **タイトル側でフレーム同期の分岐を書かないこと**。
 
 namespace autoplay {
 
@@ -27,8 +27,6 @@ struct MenuStep {
     int repeat = 1;
     // 押した後(repeat 回なら各回の後)の MenuSleep の基準時間(ms)。
     DWORD waitMs = 0;
-    // フレーム同期時だけ別の待ちにするときの値(0なら waitMs と同じ)。
-    DWORD waitMsFrameSync = 0;
     // `Step N:` 行の文言。`custom` を使う Step では custom の中で出す。
     const char* label = nullptr;
     // キーを送るだけで表せない Step(th06c の「カーソル位置を読んでから Down を送る」など)。

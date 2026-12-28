@@ -87,7 +87,7 @@
 | [0073](0073-gpu-lease-for-next-ec2-step-and-capture-mode.md) | 2026-11-21 | packages/shared / apps/api | 録画の段に`captureMode`（realtime / frameSync）と`maxEstimatedDurationSeconds`を足し、GPUのvCPUリースは「次のEC2の段」で判定してGPUの段が配列の最後にあっても動くようにする（Issue #387、Epic #399） | 有効（[0056](0056-gpu-vcpu-lease-and-queue.md)の「次の段がGPUのとき」の判定を改訂。GPUリースの判定は[0098](0098-remove-gpu-steps.md)で廃止） |
 | [0074](0074-import-touhou-recorder-snapshot.md) | 2026-11-21 | research / docs | 旧 PoC リポジトリ touhou-recorder を、伏せ字化した履歴なしスナップショットとして `research/touhou-recorder/` へ取り込み、「touhou-recorder reports/NN」を同ディレクトリの `reports/NN_*.md` と定義する（Issue #396、Epic #399） | 有効 |
 | [0075](0075-experiment-jobs-and-experimental-ecr.md) | 2026-11-21 | packages/shared / apps/api / infra / docs | クラウドでの技術検証は、段を明示した「実験ジョブ」（管理API）と検証用ECRリポジトリ（CDK管理）で本番パイプラインに乗せ、手作業のEC2・terraformでの検証はやめる（Issue #397、Epic #399） | 有効（GPU用の検証用ECRと`platform: "gpu"`は[0098](0098-remove-gpu-steps.md)で廃止） |
-| [0076](0076-mod-core-and-present-bus.md) | 2026-11-21 | worker / docs | MODを共通基盤(`core/`)と機能別のディレクトリへ再編し、Presentをイベントバスにする。メニュー待ちは`60/FPS_LIMIT_TARGET_HZ`の1系統、起動待ちは低速録画でだけ伸ばし、`TH06NC_TIME_SCALE`は廃止(Issue #393、Epic #399) | 有効 |
+| [0076](0076-mod-core-and-present-bus.md) | 2026-11-21 | worker / docs | MODを共通基盤(`core/`)と機能別のディレクトリへ再編し、Presentをイベントバスにする。メニュー待ちは`60/FPS_LIMIT_TARGET_HZ`の1系統、起動待ちは低速録画でだけ伸ばし、`TH06NC_TIME_SCALE`は廃止(Issue #393、Epic #399) | 有効（メニュー待ちの倍率・低速録画の起動待ち・同期マーカーは[0100](0100-remove-realtime-code-from-mods.md)で廃止） |
 | [0077](0077-worker-frame-sync-recording-path.md) | 2026-11-22 | worker | ワーカーにフレーム同期キャプチャの録画経路(`CAPTURE_MODE=frame_sync`、`recording/framesync.py`)を足す。経路の分岐は`CAPTURE_MODE`だけで、ワーカーの中ではリトライせず、重複フレーム率の代わりに三者照合と理論尺(短い側-30%・長い側+10%)で判定する(Issue #389、Epic #399) | 有効(尺ずれの扱いは[0082](0082-framesync-duration-mismatch-is-warning-not-failure.md)が優先。実時間の経路との分岐は[0099](0099-remove-realtime-recording-path.md)で廃止) |
 | [0078](0078-frame-sync-plan-and-instance-type-verification-policy.md) | 2026-11-22 | packages/shared / apps/api / apps/web / docs | th12・th15の録画の段をフレーム同期（自宅→2xlarge/4xlarge帯→GPU）中心にする。フレーム同期のインスタンスタイプは品質に影響しないので綿密な実機検証をせず（速度のみ）、新しい作品タイトルの追加と実時間の段のタイプは従来どおり実機検証する(Issue #390、Epic #399) | 有効（最後のGPUの段は[0098](0098-remove-gpu-steps.md)で廃止） |
 | [0079](0079-home-worker-accepts-frame-sync-gpu-titles.md) | 2026-11-22 | packages/shared / home-worker / docs | GPUの段を持つタイトルでも、フレーム同期の段なら自宅ワーカーへオファーする。自宅へ出すかは録画の段だけが決める（0047を置き換え。Issue #390） | 有効 |
@@ -110,7 +110,8 @@
 | 0096 | 2026-12-25 | worker | 有効 | [th10の複数回保存リプレイは、録画前にファイルを作り直してフレーム数を直す](0096-th10-resave-frame-count-rewrite-file.md) |
 | [0097](0097-raw-recording-served-as-is-and-uploaded-in-parallel.md) | 2026-12-25 | worker / apps/web / apps/api | 「変換前の動画」は録画の生データをそのまま配信し、そのアップロードは変換と並列に行う（`done` の後も生データを消さない） | 有効 |
 | [0098](0098-remove-gpu-steps.md) | 2026-12-26 | packages/shared / apps/api / apps/web / infra / docs | GPUの録画の段（`g6f.2xlarge`、実時間の倍速・等倍）とvCPUリース・専用ECR・AMIを廃止し、CPUのフレーム同期だけで録画する。過去ジョブの`gpu:*`を読む処理は残す(Issue #500、親 #499) | 有効 |
-| [0099](0099-remove-realtime-recording-path.md) | 2026-12-26 | worker / packages/shared / apps / docs | ワーカーから実時間の録画経路とGPU描画を撤去し、録画方式をフレーム同期の1本にする。ジョブ専用のPulseAudio sink・Xvfb・起動側が渡す`CAPTURE_MODE`は残す(Issue #501) | 有効 |
+| [0099](0099-remove-realtime-recording-path.md) | 2026-12-26 | worker / packages/shared / apps / docs | ワーカーから実時間の録画経路とGPU描画を撤去し、録画方式をフレーム同期の1本にする。ジョブ専用のPulseAudio sink・Xvfb・起動側が渡す`CAPTURE_MODE`は残す(Issue #501) | 有効（残していたMODの倍速・同期マーカーは[0100](0100-remove-realtime-code-from-mods.md)で撤去） |
+| [0100](0100-remove-realtime-code-from-mods.md) | 2026-12-29 | worker / docs | MODから倍速・実時間録画専用のコードを撤去する。`present/limiter`はメニュー操作の区間、`audio/dsound`は仮想ミキサへの通知のために残す(Issue #502) | 有効 |
 
 ## 書き方
 

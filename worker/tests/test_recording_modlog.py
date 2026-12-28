@@ -277,14 +277,6 @@ def test_check_replay_desync_accepts_preloaded_scores():
     assert modlog.check_replay_desync(config, 481237400, scores=[], log=lambda msg: None) is None
 
 
-# --- リプレイの再生を確定したキー入力の時刻(Issue #266) ------------------------
-
-# 2026-10-04 12:34:56.000 UTC
-_EPOCH_123456 = 1791117296.0
-_MARKER = (f"SYNC_MARKER played epoch={_EPOCH_123456:.6f} play_call_sec=0.1 rate=44100 "
-           "samples=131072 amp=256 seed=0x2545F491 hr=0x00000000")
-
-
 def test_game_score_multipliers_includes_th13():
     # th13はthprac_th13.cppのscore(内部値)が画面表示値の1/10(touhou-recorder reports/100)。
     assert modlog.GAME_SCORE_MULTIPLIERS["th13"] == 10

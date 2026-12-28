@@ -98,9 +98,7 @@ th06ncもCPU描画(MODによるBC7展開)・フレーム同期でこのマシン
 
 ### 3.3 見るべき結果
 
-- MODログに `sequence complete`(メニュー操作の完走)、`run.log` に終了検知が出ていること
-  (メニュー操作の待ちを延ばす検証用の変数`MENU_WAIT_EXTRA_SCALE`を7にするとメニュー操作が20秒を超えるため、`run.log` 側の
-  「キーシーケンス完了ログが検出できませんでした」警告は無視してよい)。
+- MODログに `sequence complete`(メニュー操作の完走)、`run.log` に終了検知が出ていること。
 - `desync.json` が一致(`desyncDetected: false`)であること。MODログ
   (`th06nc_autoplay.log`)の `ScoreMonitor: score=` が0やゴミ値のまま動かない場合は
   **RVAがずれている**(th06nc ver 1.0.6で実際に発生。画面上の得点は進んでいるのに

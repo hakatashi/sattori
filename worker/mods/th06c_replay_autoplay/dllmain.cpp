@@ -35,18 +35,15 @@
 #include <cstdint>
 #include <cstring>
 
-#include "audio/wasapi.h"
 #include "autoplay/dxlib_common.h"
 #include "autoplay/menu_script.h"
 #include "autoplay/window_wait.h"
-#include "clock/speed_hack.h"
 #include "core/log.h"
 #include "core/runtime_config.h"
 #include "core/time_scale.h"
 #include "input/dxlib_input.h"
 #include "monitor/score_monitor.h"
 #include "present/capture/d3d11_readback.h"
-#include "present/capture/frame_sync.h"
 
 using namespace autoplay;
 using autoplay::dxlib::g_pollCount;
@@ -179,7 +176,7 @@ bool NavigateStep(int /*step*/) {
 
 // メニュー操作(Step 1〜5)。待ちは autoplay/menu_script が MenuSleep で行う。
 const MenuStep kMenu[] = {
-    {.key = Key::kReturn, .waitMs = 500, .waitMsFrameSync = 1200,
+    {.key = Key::kReturn, .waitMs = 1200,
      .label = "Enter (デモ再生を抜けてメインメニューを表示)"},
     {.custom = NavigateStep},
     {.key = Key::kReturn, .waitMs = 2000, .label = "Enter ('Replay' を確定、リプレイ一覧へ)"},
@@ -224,16 +221,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         InitRuntimeConfig();
         Log("=== th06c_replay_autoplay DllMain: DLL_PROCESS_ATTACH ===");
 
-        const bool fs = InstallFrameSyncD3D11(64);
+        InstallFrameSyncD3D11(64);
         // 入力・時刻・音声のGetProcAddress横取り(autoplay/dxlib_common.h)。
         dxlib::InstallHooks(dxlib::Options{});
-        if (!fs) {
-            // 倍速録画(Issue #288): QPC偽装とWASAPIのレート偽装・同期マーカーの準備。
-            // FPS_LIMIT_TARGET_HZ未設定(等倍)ならレートは変えない。
-            InstallSpeedHackHook();
-            InstallWasapiHook();
-        }
-
         // リプレイずれ判定用のスコア監視(Issue #103)。th06cはオリジナルth06の完全な
         // 再実装であり、thpracのth06用RVAは一切流用できない。touhou-recorder reports/75の
         // メモリ探索で特定した内部スコア(即時加算される真の値、画面表示用の追いかけ値

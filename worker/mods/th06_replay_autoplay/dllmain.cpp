@@ -23,7 +23,6 @@
 // (DirectInput GetDeviceState vtable hook), shared with the th07/th08 MODs.
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d8_readback.h"
 
 using namespace autoplay;
@@ -44,17 +43,6 @@ const TitleSpec kSpec = {
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D8,
     .frameSyncStepDiv = 1024,
-    // 画面上fpsカウンター表示の倍速録画補正(reports/90)。th06のfps計算
-    // (RVA 0x23f3f〜、書式"%.02ffps")はWINMM.dll!timeGetTimeで経過時間を測る
-    // (0x23f5d=初回のみ基準時刻、0x23f68=毎フレーム現在時刻、500ms毎に更新)。
-    // clock/speed_hackはQPCしか偽装しないため、補正しないと2倍速(vpatch GameFPS=120)で
-    // 「120.00fps」と表示される。両呼び出しの戻り先RVAを対象にする。
-    // なおvpatch.iniのCalcFPS=1だとvpatch自身がfpsを計算・表示するため、倍速録画時は
-    // recording/instance.pyがCalcFPS=0に書き換える。
-    .realtimeExtra = [] {
-        static const ULONG_PTR kFpsTimeRvas[] = {0x00023f63, 0x00023f6e};
-        InstallFpsDisplayCorrectionHookTimeGetTime(kFpsTimeRvas, 2);
-    },
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th06.cpp)の`GAME_MANAGER = (GameManager*)0x69bca0`(絶対VA、
     // ImageBase=0x400000前提、RVA=0x29bca0)由来。GameManager構造体はポインタ

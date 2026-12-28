@@ -14,7 +14,6 @@
 
 #include "autoplay/title_main.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 #include "texture/d3dx_filter.h"
 
 using namespace autoplay;
@@ -39,9 +38,6 @@ const TitleSpec kSpec = {
     .textFilter = InstallD3DXFilterHook,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // VsyncPatchを使わないので、等倍でもPresentを60fpsに制限する(th10・th128と同じ。
-    // FPS_LIMIT_TARGET_HZがあればそちらを優先する)。
-    .installLimiter = InstallFpsLimiterHook,
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th13.cpp)の絶対VAからimage base(0x400000)を引いたもの:
     //   score: 0x4be7c0 (+0x00、内部値=表示値の1/10)

@@ -1,18 +1,17 @@
 #include "present/limiter.h"
 #include "present/bus.h"
-#include "core/runtime_config.h"
 
 namespace autoplay {
 
 namespace {
 
-double g_targetIntervalSec = 1.0 / 60.0;
+constexpr double kTargetIntervalSec = 1.0 / 60.0;
 LARGE_INTEGER g_qpcFreq = {};
 LARGE_INTEGER g_lastPresentQpc = {};
 bool g_haveLastPresent = false;
 
 // QueryPerformanceCounter はこのDLL自身のインポートから呼ぶので、exe の IAT を書き換える
-// clock/speed_hack・clock/fps_display の偽装を受けない(実時間の基準として使える)。
+// clock/virtual_clock の仮想時計の影響を受けない(実時間の基準として使える)。
 void BeforePresent(const present::Frame&, unsigned& flags) {
     if (!(flags & present::kThrottle)) return;
     LARGE_INTEGER now;
@@ -20,7 +19,7 @@ void BeforePresent(const present::Frame&, unsigned& flags) {
     if (g_haveLastPresent) {
         double elapsed = (double)(now.QuadPart - g_lastPresentQpc.QuadPart) /
                          (double)g_qpcFreq.QuadPart;
-        double remaining = g_targetIntervalSec - elapsed;
+        double remaining = kTargetIntervalSec - elapsed;
         if (remaining > 0.0) {
             // Sleep()はミリ秒粒度なので、端数はビジーウェイトで詰める
             // (QueryPerformanceCounterは実測で正確なため信頼できる基準として使う)。
@@ -42,13 +41,10 @@ void AfterPresent(const present::Frame&, unsigned, HRESULT) {
 
 }  // namespace
 
-double InstallFpsLimiterHandlers() {
+void InstallFpsLimiterHandlers() {
     QueryPerformanceFrequency(&g_qpcFreq);
-    const double targetHz = Config().FrameSyncEnabled() ? 60.0 : Config().TargetHzOr(60.0);
-    g_targetIntervalSec = 1.0 / targetHz;
     present::AddPreHandler(BeforePresent, present::kPriorityLimiter);
     present::AddPostHandler(AfterPresent, present::kPriorityLimiter);
-    return targetHz;
 }
 
 }  // namespace autoplay

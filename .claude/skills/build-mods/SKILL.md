@@ -109,10 +109,8 @@ make -C worker/mods steam_api64_th06nc
 
 ### th09
 
-th09はth06/07/08/10/12と同じPressKey（DIK経由）を使う。倍速録画フック（D3D8版
-Present間引き・DirectSound周波数スケーリング・fps表示補正、`worker/docs/titles/th09.md`）も
-ここで組み込む。
-`Makefile`の宣言では`present`（D3D8のアダプタを含む）・`fps_display`を組み込む（th20と異なり`-static`は不要）。
+th09はth06/07/08/10/12と同じPressKey（DIK経由）を使う。
+D3D8版のフレーム同期（`frame_sync_d3d8`）を組み込む（th20と異なり`-static`は不要）。
 
 ```bash
 make -C worker/mods th09
@@ -131,8 +129,6 @@ make -C worker/mods th12
 
 ### th20
 
-th20 はフック3つ（Present 制御・DirectSound 周波数・fps 表示補正）が追加で要る。
-
 `-static` を付けてビルドする（th20 で判明した、wine 実行時に `libgcc_s_dw2-1.dll` /
 `libstdc++-6.dll` が見つからず DLL 注入が失敗する問題への対策、touhou-recorder reports/44）。
 ただし objdump で確認すると、32bit DLL のインポートは `-static` の有無にかかわらず
@@ -145,8 +141,7 @@ make -C worker/mods th20
 
 ### th06 / th07 / th08
 
-th08 と th06 は fps 表示補正（`clock/fps_display.cpp`）を含め、th07 は含めない。
-`score_monitor.cpp`（リプレイずれ判定用のスコア監視、Issue #103）は3タイトルとも共通で含める。
+3タイトルとも同じ構成（D3D8版のフレーム同期、`-static`は不要）。
 
 ```bash
 make -C worker/mods th06
@@ -157,8 +152,7 @@ make -C worker/mods th08
 ### th128
 
 th128はth10/th12と同じPressKey（DIK経由）を使う（`InstallKeyboardStateHook`は不要）。
-倍速録画フック（Presentの間引き・DirectSound周波数スケーリング、`worker/docs/titles/th128.md`）を含む。
-`Makefile`の宣言では`present`を組み込む（`dsound`は全32bitタイトル共通。th20と異なり`-static`は不要）。
+D3D9版のフレーム同期（`frame_sync_d3d9`）を組み込む（th20と異なり`-static`は不要）。
 
 ```bash
 make -C worker/mods th128
@@ -166,7 +160,7 @@ make -C worker/mods th128
 
 ### th13
 
-th13はth128と同じ構成（PressKey（DIK経由）・Presentの上限・DirectSound周波数、`-static`は不要）。
+th13はth128と同じ構成（PressKey（DIK経由）・D3D9版のフレーム同期・文字の縮小フィルタ、`-static`は不要）。
 VsyncPatchは使わない（`worker/docs/titles/th13.md`）。
 
 ```bash
@@ -175,7 +169,7 @@ make -C worker/mods th13
 
 ### th14
 
-th14はth15と同じ構成（PressKey（DIK経由）・Presentの上限・fps表示補正（ViaCaller）、`-static`必須）。
+th14はth15と同じ構成（PressKey（DIK経由）・D3D9版のフレーム同期、`-static`必須）。
 `worker/docs/titles/th14.md`。
 
 ```bash
@@ -184,7 +178,7 @@ make -C worker/mods th14
 
 ### th16
 
-th16はth15と同じ構成（PressKey（DIK経由）・Presentの上限・fps表示補正（ViaCaller）、`-static`必須）。`worker/docs/titles/th16.md`。
+th16はth15と同じ構成（PressKey（DIK経由）・D3D9版のフレーム同期、`-static`必須）。`worker/docs/titles/th16.md`。
 
 ```bash
 make -C worker/mods th16
@@ -194,8 +188,7 @@ make -C worker/mods th16
 
 th15はth10/th12と同じPressKey（DIK経由）を使う（`InstallKeyboardStateHook`は不要。
 「TH10以降のエンジンはGetKeyboardState」という経験則はth15には当てはまらない、
-`worker/docs/titles/th15.md`）。フック構成はth20と同じ（Present制御・DirectSound
-周波数・fps表示補正フック。`ViaCaller`方式で`dllmain.cpp`から組み込む）で、`-static`付きでビルドする
+`worker/docs/titles/th15.md`）。モジュールの構成はth20と同じで、`-static`付きでビルドする
 （th20と同じ理由）。
 
 ```bash

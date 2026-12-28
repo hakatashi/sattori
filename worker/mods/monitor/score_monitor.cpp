@@ -138,15 +138,7 @@ DWORD WINAPI ScoreMonitorThread(LPVOID) {
 void StartScoreMonitorThread(const ScoreMonitorConfig& config) {
     if (!config.baseRva) return;
     g_config = config;
-    // 倍速録画(Issue #288)ではゲーム内時間が実時間のN倍で進むため、実時間の間隔を
-    // 据え置くとサンプル間隔がゲーム内でN倍に広がる。未クリアのリプレイは最終スコア
-    // 到達からメニュー復帰までが短く、本番E2Eでth07(3倍速)・th08(2倍速)の最終スコアを
-    // 取りこぼしてデシンクと誤判定した。ゲーム内時間での間隔を等倍と揃えるため1/Nにする。
-    const double multiplier = Config().speedHackMultiplier;
-    if (multiplier > 1.0) {
-        g_config.intervalMs = (DWORD)(config.intervalMs / multiplier);
-        if (g_config.intervalMs < 1) g_config.intervalMs = 1;
-    } else if (Config().FrameSyncEnabled() && g_config.intervalMs > 20) {
+    if (Config().FrameSyncEnabled() && g_config.intervalMs > 20) {
         // フレーム同期は等速の5〜10倍以上で進むため、粗い間隔では終端のスコアを取りこぼす。
         g_config.intervalMs = 20;
     }

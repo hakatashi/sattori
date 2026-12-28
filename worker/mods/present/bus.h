@@ -5,8 +5,8 @@
 //
 // D3D8・D3D9・DXGI の Present フック(present/d3d8.cpp・d3d9.cpp・dxgi.cpp)は薄いアダプタで、
 // Present の前後に、登録された処理(ハンドラ)を優先度の順に呼ぶだけ。何をするかはハンドラが決める:
-//   - present/limiter: Present の上限(目標fps)。倍速録画の実装基盤
-//   - #388 のフレーム同期: バックバッファの取り込み・上限の解除・Present の省略
+//   - present/limiter: Present の60fpsの上限
+//   - present/capture/frame_sync(フレーム同期): バックバッファの取り込み・上限の解除・Present の省略
 //
 // 前のハンドラは flags を書き換えて、その回の Present の扱いを決める:
 //   kThrottle  上限の待ち(present/limiter)を行う。既定で立っている。フレーム同期のように

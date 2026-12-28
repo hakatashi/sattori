@@ -14,7 +14,6 @@
 // verification log of this specific MOD.
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d8_readback.h"
 
 using namespace autoplay;
@@ -35,15 +34,6 @@ const TitleSpec kSpec = {
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D8,
     .frameSyncStepDiv = 32,
-    // 画面上fpsカウンター表示の倍速録画補正(reports/90)。th08(ver1.00d)の
-    // fps計算(書式"%.02ffps"、RVA 0x47031で参照)はWINMM.dll!timeGetTimeで経過時間を
-    // 測る(0x46fa7=初回のみ基準時刻、0x46fb2=毎フレーム現在時刻、500ms毎に更新)。
-    // clock/speed_hackはQPCしか偽装しないため、補正しないと2倍速で「120.00fps」と
-    // 表示される。
-    .realtimeExtra = [] {
-        static const ULONG_PTR kFpsTimeRvas[] = {0x00046fad, 0x00046fb8};
-        InstallFpsDisplayCorrectionHookTimeGetTime(kFpsTimeRvas, 2);
-    },
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th08.cpp)の`GetMemAddr`ヘルパが辿るプレイヤー状態構造体への
     // ポインタ変数(絶対VA 0x160f510、RVA=0x120f510)由来。1段階のポインタ間接

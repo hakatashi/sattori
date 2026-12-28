@@ -13,9 +13,9 @@ struct Options {
     bool hookAsyncKeyState = false;
 };
 
-// GetProcAddress の横取り(入力・倍速録画の時刻・DirectSound・CoCreateInstance)と、exe の IAT の
-// CoCreateInstance(exe には無く FAILED になるが念のため)を組み込む。DLL_PROCESS_ATTACH で、
-// InstallSpeedHackHook()・InstallWasapiHook() の前に呼ぶ。タイトル固有の差し替え(th06nc の D3D11)は
+// GetProcAddress の横取り(入力と、フレーム同期の時刻・D3D11/DXGI・CoCreateInstance)と、exe の
+// IAT の CoCreateInstance(exe には無いが念のため)を組み込む。DLL_PROCESS_ATTACH で、
+// InstallFrameSyncD3D11() の後に呼ぶ。タイトル固有の差し替え(th06nc の D3D11)は
 // 呼び出し側が procaddr::Override で足す(DllMain の中なら Install の前後どちらでもよい)。
 void InstallHooks(const Options& options);
 

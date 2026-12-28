@@ -31,7 +31,6 @@
 
 #include "autoplay/title_main.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 #include "texture/d3dx_filter.h"
 
 using namespace autoplay;
@@ -50,9 +49,8 @@ const MenuStep kMenu[] = {
 
 const TitleSpec kSpec = {
     .name = "th10",
-    // 6000ms(フレーム同期は8000ms)で安定してタイトルを消せることを確認済み(上のコメント)。
-    .titleWaitMs = 6000,
-    .titleWaitMsFrameSync = 8000,
+    // 6000msで安定してタイトルを消せることを確認済み(上のコメント)。余裕を見て8000ms待つ。
+    .titleWaitMs = 8000,
     .firstStep = 0,
     .menu = kMenu,
     // D3DXLoadSurfaceFromMemoryの縮小フィルタ補完(文字のジャギー対策、touhou-recorder
@@ -60,13 +58,6 @@ const TitleSpec kSpec = {
     .textFilter = InstallD3DXFilterHook,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // 倍速録画(reports/89)ではPresentの上限をFPS_LIMIT_TARGET_HZ(60×倍率)に合わせる
-    // (touhou-recorderでは低速録画検証のフェーズ58・62から同じ構成)。**等倍では入れない**:
-    // このタイトルはVsyncPatchが60fpsへのフレーム制御を担っており、present/limiterは
-    // FPS_LIMIT_TARGET_HZ未設定でも60fpsで間引くため、二重の制御でゲーム進行が約3%遅れた
-    // (MOD統合テストで被弾タイミングが127秒時点で4.1秒遅延、Issue #288)。
-    .installLimiter = InstallFpsLimiterHook,
-    .limiterOnlyWhenScaled = true,
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th10.cpp)の`enum ADDRS`および`THGuiPrac::State()`内の実書き込み
     // コードから収集した絶対VA(0x474c44=score, 0x474c70=life, 0x474c7c=stage)を、

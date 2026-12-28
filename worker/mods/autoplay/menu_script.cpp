@@ -13,11 +13,9 @@ bool RunMenuScript(const char* gameId, std::span<const MenuStep> steps, int firs
             if (!step.custom(stepNo)) return false;
         } else {
             LogStep(stepNo, "%s", step.label);
-            DWORD wait = step.waitMs;
-            if (step.waitMsFrameSync != 0 && frame_sync::Active()) wait = step.waitMsFrameSync;
             for (int i = 0; i < step.repeat; i++) {
                 press(step.key);
-                time_scale::MenuSleep(wait);
+                time_scale::MenuSleep(step.waitMs);
             }
         }
         stepNo++;
