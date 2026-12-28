@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-29",
+    ja: "東方鬼形獣 (th17) の録画に対応",
+    en: "Added support for recording Wily Beast and Weakest Creature (th17)",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/85",
+    important: true,
+  },
+  {
     date: "2026-12-27",
     ja: "東方錦上京 (th20) と妖精大戦争 (th128) の録画時に適用しているthpracをv2.3.1.1へ更新",
     en: "Updated thprac, applied when recording Fossilized Wonders (th20) and Fairy Wars (th128), to v2.3.1.1",

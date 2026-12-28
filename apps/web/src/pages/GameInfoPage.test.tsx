@@ -18,6 +18,7 @@ describe("GameInfoPage", () => {
     expect(screen.getByText("東方神霊廟 ～ Ten Desires.")).toBeTruthy();
     expect(screen.getByText("東方輝針城 ～ Double Dealing Character.")).toBeTruthy();
     expect(screen.getByText("東方天空璋 ～ Hidden Star in Four Seasons.")).toBeTruthy();
+    expect(screen.getByText("東方鬼形獣 ～ Wily Beast and Weakest Creature.")).toBeTruthy();
     expect(screen.getByText("東方錦上京 ～ Fossilized Wonders.")).toBeTruthy();
     // th13とth20がどちらもver 1.00c。
     expect(screen.getAllByText("ver 1.00c")).toHaveLength(2);
@@ -29,6 +30,11 @@ describe("GameInfoPage", () => {
       screen.getByText("魔理沙Bのショット威力バグ修正オプションが利用可能 (BugFixTh10Power3)"),
     ).toBeTruthy();
     expect(screen.getByText("スコア21億でのオーバーフローバグ修正適用済み")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "スコアのカンスト（99億9999万9990点）解除パッチ適用済み (WBaWC score cap mod by 32th System)",
+      ),
+    ).toBeTruthy();
   });
 
   it("th20・th128にthpracの適用バージョンを表示する(適用理由はタイトルごとに異なる)", () => {

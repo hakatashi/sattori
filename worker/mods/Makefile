@@ -59,7 +59,7 @@ BASE32 := core dinput window_wait dsound score menu_script title_main
 #   <t>_ARCH: 32 / 64、<t>_MODS: 使うモジュール、<t>_STATIC: 1 なら -static、<t>_LIBS: 追加のライブラリ
 #   出力は <t>_replay_autoplay/build/<t>_hook.dll(タイトル資産の配置と同じ。変えないこと)。
 # ---------------------------------------------------------------------------
-TITLES := th06 th06c th06nc th07 th08 th09 th10 th11 th12 th13 th14 th15 th16 th20 th128
+TITLES := th06 th06c th06nc th07 th08 th09 th10 th11 th12 th13 th14 th15 th16 th17 th20 th128
 
 # th06: VsyncPatchを併用する
 th06_ARCH := 32
@@ -101,6 +101,10 @@ th15_STATIC := 1
 th16_ARCH   := 32
 th16_MODS   := $(BASE32) frame_sync_d3d9
 th16_STATIC := 1
+# th17: th16と同じ構成(1280x960、-static)
+th17_ARCH   := 32
+th17_MODS   := $(BASE32) frame_sync_d3d9
+th17_STATIC := 1
 # th20: -static(wine実行時にlibgcc_s等が見つからず注入に失敗した、reports/44)
 th20_ARCH   := 32
 th20_MODS   := $(BASE32) frame_sync_d3d9

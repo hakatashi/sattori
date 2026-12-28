@@ -44,6 +44,7 @@ GAME_SCORE_MULTIPLIERS = {
     "th14": 10,
     "th15": 10,
     "th16": 10,
+    "th17": 10,
     "th20": 10,
     "th128": 10,
 }
@@ -70,6 +71,11 @@ DESYNC_SHORTFALL_TOLERANCE = 0.003
 # 0点で)必ず一致してしまう。2.0.0以降はヘッダのスコアから導いた値なので、照合に足しても意味が無い。
 # 古いジョブの再実行があるので、対象は広げないこと。
 FINAL_STAGE_SCORE_AT_STAGE_END_GAMES = frozenset({"th06", "th06c", "th06nc", "th07", "th08"})
+
+# スコアの上限を解除した実行ファイルで録画するタイトルの、無印の実行ファイルでの記録スコアの上限(表示値)。
+# 無印で上限に達したリプレイは、ヘッダには上限の値が残るが、解除版で再生するとそれを超えて伸びる
+# (docs/decisions/0101)。
+UNCAPPED_GAME_SCORE_CAPS = {"th17": 9_999_999_990}
 
 
 def wait_for_log_marker(log_path, marker, timeout, poll_interval=0.1, log_all=False, seen_lines=None, log=print):
@@ -255,11 +261,13 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
     reports/54_phase54_th07_ver100b_reverification.md、旧: 末尾サンプルのみを
     見る実装ではこの末尾ゴミ値パターンを誤って不一致と判定していた)。
 
-    次のどちらかでも一致とみなす(偽陽性の対策、同報告書 §5)。
+    次のいずれかでも一致とみなす(P2・P3は偽陽性の対策、同報告書 §5)。
     - P2: 最終ステージのステージ記録のスコア(`final_stage_score`)と完全一致するサンプルがある
       (th06系はヘッダのスコアと最終ステージの記録が食い違うリプレイがある)。この値が面の終了時の
       スコアであるタイトル(`FINAL_STAGE_SCORE_AT_STAGE_END_GAMES`)だけに適用する。
     - P3: 最大値が記録スコアを下回り、その差が記録スコアの`DESYNC_SHORTFALL_TOLERANCE`以内。
+    - 上限を解除して録画するタイトル(`UNCAPPED_GAME_SCORE_CAPS`)で、記録スコアが無印の上限ちょうどで、
+      最大値がその上限に届いている(上限より上の本来のスコアは記録に無いので、照合できるのはここまで)。
 
     戻り値: True=不一致(リプレイずれの疑い)、False=一致、None=検証できなかった
     (期待スコア未取得、またはMODのログから有効なスコアが読み取れなかった)。
@@ -281,6 +289,12 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
     if (config.game_id in FINAL_STAGE_SCORE_AT_STAGE_END_GAMES
             and final_stage_score is not None and final_stage_score in scores):
         log(f"リプレイずれ検証: 最終ステージの記録スコア({final_stage_score})と一致するサンプルを確認しました")
+        return False
+    if expected_score == UNCAPPED_GAME_SCORE_CAPS.get(config.game_id) and max(scores) >= expected_score:
+        log(
+            f"リプレイずれ検証: 記録スコア({expected_score})は無印の上限で、再生はそれ以上"
+            f"(最大値{max(scores)})に達したため、ずれ無しとみなします"
+        )
         return False
     shortfall = expected_score - max(scores)
     if 0 < shortfall <= expected_score * DESYNC_SHORTFALL_TOLERANCE:

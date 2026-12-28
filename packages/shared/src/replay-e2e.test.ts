@@ -22,6 +22,8 @@ const TH07_FIXTURE = path.join(FIXTURES_DIR, "th07/th7_07.rpy");
 // (th11はth11対応で録画対応タイトルに追加されたため、この検証には使えなくなった)
 const TH16_FIXTURE_ENDURANCE = path.join(FIXTURES_DIR, "th16/th16_03.rpy");
 const TH16_FIXTURE_DEFEAT = path.join(FIXTURES_DIR, "th16/th16_04.rpy");
+const TH17_FIXTURE_ENDURANCE = path.join(FIXTURES_DIR, "th17/th17_02.rpy");
+const TH17_FIXTURE_DEFEAT = path.join(FIXTURES_DIR, "th17/th17_03.rpy");
 const TH143_FIXTURE = path.join(FIXTURES_DIR, "th143/th143_01.rpy");
 
 describe("replay-parser -> ReplayInfo end-to-end (th07)", () => {
@@ -88,6 +90,27 @@ describe("parseReplayInfo end-to-end (Issue #8)", () => {
         player: "koyi",
         character: "Reimu",
         difficulty: "Lunatic",
+        score,
+        cleared: false,
+      });
+      expect(result.info.estimatedDurationSeconds).toBeCloseTo(frames / 60, 0);
+    }
+  });
+
+  it("th17（Issue #85で録画対応）のスペルプラクティス（耐久・撃破）は unsupported_game にならない", async () => {
+    for (const [fixture, score, frames] of [
+      [TH17_FIXTURE_ENDURANCE, 0, 2088],
+      [TH17_FIXTURE_DEFEAT, 778180, 1217],
+    ] as const) {
+      const result = parseReplayInfo(new Uint8Array(await readFile(fixture)));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      expect(result.info).toMatchObject({
+        game: "th17",
+        player: "koyi",
+        character: "Reimu O",
+        difficulty: "Normal",
         score,
         cleared: false,
       });

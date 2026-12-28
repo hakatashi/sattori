@@ -23,6 +23,8 @@ describe("shared", () => {
     expect(isSupportedGame("th14")).toBe(true);
     // th16はIssue #83で録画対応。
     expect(isSupportedGame("th16")).toBe(true);
+    // th17はIssue #85で録画対応。
+    expect(isSupportedGame("th17")).toBe(true);
     expect(isSupportedGame("th143")).toBe(false);
     expect(isGameId("th143")).toBe(true);
     expect(isGameId("th16")).toBe(true);
