@@ -20,9 +20,7 @@
 // (th09ではなくth9)である点に注意(実機検証で判明)。
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d8_readback.h"
-#include "present/limiter.h"
 
 using namespace autoplay;
 
@@ -42,17 +40,6 @@ const TitleSpec kSpec = {
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D8,
     .frameSyncStepDiv = 32,
-    // Presentの上限(present/limiter)。th09はDirect3D8エンジンのため、D3D8のアダプタを使う。
-    // 倍速録画ではPresentの上限を60×倍率へ引き上げる。FPS_LIMIT_TARGET_HZ未設定時は
-    // 60fpsの上限。
-    .installLimiter = InstallFpsLimiterHookD3D8,
-    // 低速録画時の画面上fpsカウンター表示補正(touhou-recorder reports/69)。
-    // th09はtouhou-recorder の `mods/common/timer_probe_hook.*`による調査の結果、th20と異なり
-    // QueryPerformanceCounterではなくWINMM.dll!timeGetTime(rva=0x00031701、
-    // Present呼び出し頻度と1:1で相関する唯一の持続的なtimeGetTime呼び出し元)が
-    // fps表示計算に使われていることが判明した。FPS_LIMIT_TARGET_HZ未設定時は
-    // scale=1.0で実質無効化。
-    .realtimeExtra = [] { InstallFpsDisplayCorrectionHookTimeGetTime(0x00031701); },
     // P1残機の監視(Issue #103の枠組み、touhou-recorder reports/68)。
     // thprac(thprac_th09.cpp)のTH09Toolsから収集したRVA(絶対VA 0x4a7d94、
     // image base 0x400000)を基点(RVA=0xa7d94)としたポインタ間接参照で、

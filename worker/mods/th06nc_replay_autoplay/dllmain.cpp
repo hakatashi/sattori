@@ -10,10 +10,8 @@
 //     `worker/record_th06nc.py`が起動前に書き換える)。DismissStartupDialog()
 //     相当の処理は不要で、代わりに「ダイアログが復活していないか」を1秒だけ
 //     監視する WarnIfStartupDialogPresent() のみ行う。
-//   * **GPU描画が必須**。Xvfb+wined3d+llvmpipeのソフトウェア描画では
-//     1280x720で約9fpsしか出ず60fpsに遠く届かない。録画は
-//     Xorg+NVIDIA GRIDドライバ+DXVKのGPU描画面で行う(`worker/recording/
-//     gpu_display.py`)。
+//   * **BC7テクスチャの展開が必須**。Xvfb+wined3d+llvmpipeのソフトウェア描画は、
+//     そのままでは1280x720で約9fpsしか出ない(texture/d3d11_bc7、worker/docs/titles/th06nc.md)。
 //   * Steam AppIDは4763590(th06cは4771400)。スタブは共通の設計だが
 //     AppID差分のため`th06nc_steam_stub/`として別ビルドする。
 //   * メニューカーソル位置のRVAは未特定のため、固定3回のDownでフォールバックする。
@@ -45,11 +43,9 @@
 #include <cstdint>
 #include <cstring>
 
-#include "audio/wasapi.h"
 #include "autoplay/dxlib_common.h"
 #include "autoplay/menu_script.h"
 #include "autoplay/window_wait.h"
-#include "clock/speed_hack.h"
 #include "core/log.h"
 #include "core/pe_iat.h"
 #include "core/runtime_config.h"
@@ -57,7 +53,6 @@
 #include "input/dxlib_input.h"
 #include "monitor/score_monitor.h"
 #include "present/capture/d3d11_readback.h"
-#include "present/capture/frame_sync.h"
 #include "texture/d3d11_bc7.h"
 
 using namespace autoplay;
@@ -164,7 +159,7 @@ bool NavigateStep(int /*step*/) {
 
 // メニュー操作(Step 1〜5)。待ちは autoplay/menu_script が MenuSleep で行う。
 const MenuStep kMenu[] = {
-    {.key = Key::kReturn, .waitMs = 500, .waitMsFrameSync = 1200,
+    {.key = Key::kReturn, .waitMs = 1200,
      .label = "Enter (デモ再生を抜けてメインメニューを表示)"},
     {.custom = NavigateStep},
     {.key = Key::kReturn, .waitMs = 2000, .label = "Enter ('Replay' を確定、リプレイ一覧へ)"},
@@ -187,7 +182,7 @@ DWORD WINAPI AutoPlayThread(LPVOID) {
         return 1;
     }
     Log("入力ポーリング開始を検出");
-    if (frame_sync::Active()) StartTh06ncScoreMonitor();
+    StartTh06ncScoreMonitor();
 
     // th06ncには起動ダイアログが無い。復活していないかの確認だけ行う(1秒)。
     WarnIfStartupDialogPresent(/*watchMs=*/1000);
@@ -199,10 +194,9 @@ DWORD WINAPI AutoPlayThread(LPVOID) {
     }
 
     // th06ncはタイトル画面が表示されてから4秒ほどでキー入力を受け付けるように
-    // なる(ユーザー提供情報)。余裕を見て5秒待つ。
-    const DWORD titleWaitMs = frame_sync::Active() ? 7000 : 5000;
-    Log("タイトル画面のキー入力受付開始を待ちます(%lums x MENU_SCALE=%.2f)...",
-        (unsigned long)titleWaitMs, time_scale::Menu());
+    // なる(ユーザー提供情報)。余裕を見て7秒待つ。
+    const DWORD titleWaitMs = 7000;
+    Log("タイトル画面のキー入力受付開始を待ちます(%lums)...", (unsigned long)titleWaitMs);
     time_scale::MenuSleep(titleWaitMs);
 
     return RunMenuScript("th06nc", kMenu, /*firstStep=*/1, PressMenuKey) ? 0 : 1;
@@ -217,7 +211,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         InitRuntimeConfig();
         Log("=== th06nc_replay_autoplay DllMain: DLL_PROCESS_ATTACH ===");
 
-        const bool fs = InstallFrameSyncD3D11(64);
+        InstallFrameSyncD3D11(64);
         // CPU描画(Xvfb+wined3d+llvmpipe)のときだけBC7テクスチャをRGBA8へ展開する
         // (`D3D11_DECODE_BC7=1`、touhou-recorder reports/96)。DXライブラリはd3d11も動的に取得する。
         // 環境変数が無ければ元の関数をそのまま返すので、GPU描画には影響しない。
@@ -225,14 +219,6 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
         procaddr::Override("D3D11CreateDeviceAndSwapChain", WrapD3D11CreateDeviceAndSwapChainForBc7);
         // 入力・時刻・音声のGetProcAddress横取り(autoplay/dxlib_common.h)。
         dxlib::InstallHooks(dxlib::Options{/*hookAsyncKeyState=*/true});
-        if (!fs) {
-            // 倍速録画(Issue #288): QPC偽装とWASAPIのレート偽装・同期マーカーの準備。
-            // FPS_LIMIT_TARGET_HZ未設定(等倍)ならレートは変えない。
-            InstallSpeedHackHook();
-            InstallWasapiHook();
-            StartTh06ncScoreMonitor();
-        }
-
         CreateThread(nullptr, 0, AutoPlayThread, nullptr, 0, nullptr);
     }
     return TRUE;

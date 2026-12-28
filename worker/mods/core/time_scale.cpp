@@ -13,7 +13,7 @@ void MenuSleep(unsigned long baseMs) {
         g_menuSleepHandler(baseMs);
         return;
     }
-    Sleep((DWORD)(baseMs * Menu()));
+    Sleep((DWORD)baseMs);
 }
 
 }  // namespace autoplay::time_scale

@@ -21,9 +21,7 @@
 // (record_th15.py)は投入リプレイをこの名前へ正規化すること。
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 
 using namespace autoplay;
 
@@ -40,21 +38,12 @@ const MenuStep kMenu[] = {
 
 const TitleSpec kSpec = {
     .name = "th15",
-    // th20と同じ10秒(フレーム同期は11.5秒)。短くした5秒では1/3倍速の`c7i.4xlarge`で
-    // メニュー操作を取りこぼした(Issue #316)。この区間は配信版でカットされる(`recording/cut.py`)ので、
+    // かつて5秒に短くしたとき、遅い環境でメニュー操作を取りこぼした(Issue #316)。この区間は配信版でカットされる(`recording/cut.py`)ので、
     // 長くても動画には残らない。
-    .titleWaitMs = 10000,
-    .titleWaitMsFrameSync = 11500,
+    .titleWaitMs = 11500,
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // D3D9 Presentフックでフレームレートを制限する(th20と同じ経路、touhou-recorder reports/82で動作確認済み)。
-    .installLimiter = InstallFpsLimiterHook,
-    // 低速録画でfps表示が低いままになる問題の補正(touhou-recorder reports/93)。FPSInfの
-    // 更新(0x335f0)が時刻取得関数(0x72c90)を呼ぶ経路だけを偽装する。0x72c90はフレーム
-    // ペーシング等と共有なのでQPCの戻り先だけでは絞り込めない。等倍・倍速録画では倍率
-    // 1.0となり無効。
-    .realtimeExtra = [] { InstallFpsDisplayCorrectionHookViaCaller(0x00072ccb, 0x00033600); },
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th15.cpp)のth15_patch_mainフック内の絶対アドレス書き込み
     // (0x4E740C=score/10, 0x4E7450=life, 0x4E741C=graze)から、th15.exeの

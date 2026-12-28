@@ -25,9 +25,7 @@
 // on it.
 
 #include "autoplay/title_main.h"
-#include "clock/fps_display.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 
 using namespace autoplay;
 
@@ -53,15 +51,6 @@ const TitleSpec kSpec = {
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // AWS実機(Intel Xeon/Nitro仮想化)でth20のフレームペーシングが崩れ、
-    // ゲーム内fpsカウンターが常時75fps前後(本来60fps)になりリプレイが
-    // 早回しになる不具合への対策(フェーズ46追加調査、詳細はpresent/limiter.h参照)。
-    .installLimiter = InstallFpsLimiterHook,
-    // th20自身のfpsカウンター表示がスローモーション化(FPS_LIMIT_TARGET_HZ)
-    // に連動して低い値を表示してしまう問題(reports/47の既知の制約)への対策。
-    // 表示計算に使われていることを実証済みの特定コールサイトのみ時刻の
-    // 進み方を補正し、等倍相当のfps値を表示させる(reports/48参照)。
-    .realtimeExtra = [] { InstallFpsDisplayCorrectionHook(0x0001cb54); },
     // リプレイずれ判定用に、ゲーム内スコア・ステージ番号・残機・グレイズを
     // 1秒間隔でMODログへ出力する(Issue #103、reports/50)。
     // RVAはthpracのthprac_th20.cpp(rel_addrs::GAME_SIDE0 = 0x1ba568 と

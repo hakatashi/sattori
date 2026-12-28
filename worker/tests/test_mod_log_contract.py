@@ -27,7 +27,7 @@ def _write_log(tmp_path, lines):
 
 
 def test_every_golden_line_has_log_line_prefix():
-    assert len(GOLDEN_LINES) == 8
+    assert len(GOLDEN_LINES) == 7
     for line in GOLDEN_LINES:
         assert modlog._LOG_LINE_TIME_RE.match(line), line
 

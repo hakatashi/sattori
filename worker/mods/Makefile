@@ -26,15 +26,11 @@ OBJ_DIR := obj
 # モジュール(ディレクトリの構成は worker/docs/mods.md)
 # ---------------------------------------------------------------------------
 MOD_core        := core/log.cpp core/pe_iat.cpp core/runtime_config.cpp core/time_scale.cpp
-MOD_code_patch  := core/code_patch.cpp
 MOD_dinput      := input/dinput.cpp
 MOD_window_wait := autoplay/window_wait.cpp
 # メニュー操作のスクリプト実行部(全タイトル)と、32bitタイトルのDllMain・AutoPlayThreadの共通部(Issue #394)
 MOD_menu_script := autoplay/menu_script.cpp
 MOD_title_main  := autoplay/title_main.cpp
-MOD_speed_hack  := clock/speed_hack.cpp
-MOD_fps_display := clock/fps_display.cpp
-MOD_present     := present/bus.cpp present/limiter.cpp present/d3d8.cpp present/d3d9.cpp
 MOD_frame_sync_core := clock/virtual_clock.cpp present/capture/pipe_writer.cpp \
                        present/capture/frame_sync.cpp
 MOD_frame_sync_d3d9 := $(MOD_frame_sync_core) present/bus.cpp present/limiter.cpp present/d3d9.cpp \
@@ -44,22 +40,19 @@ MOD_frame_sync_d3d8 := $(MOD_frame_sync_core) present/bus.cpp present/limiter.cp
 MOD_frame_sync_d3d11 := $(MOD_frame_sync_core) present/bus.cpp present/limiter.cpp \
                         present/dxgi.cpp present/capture/d3d11_readback.cpp \
                         audio/virtual/wasapi_mixer.cpp
-MOD_dsound      := audio/dsound.cpp audio/sync_marker.cpp
-MOD_wasapi      := audio/wasapi.cpp audio/sync_marker.cpp
+MOD_dsound      := audio/dsound.cpp
 MOD_score       := monitor/score_monitor.cpp
 MOD_d3dx_filter := texture/d3dx_filter.cpp
 MOD_bc7         := texture/d3d11_bc7.cpp
-# th06c/th06nc(DXライブラリ)の共通部。DirectSoundもCoCreateInstance経由でフックするので dsound を含む。
-MOD_dxlib       := autoplay/dxlib_common.cpp input/dxlib_input.cpp $(MOD_dsound) $(MOD_wasapi) \
-                   $(MOD_speed_hack) $(MOD_window_wait)
+# th06c/th06nc(DXライブラリ)の共通部
+MOD_dxlib       := autoplay/dxlib_common.cpp input/dxlib_input.cpp $(MOD_window_wait)
 
 # ビルドはするがどのタイトルにも組み込んでいないソース(-Werror で壊れていないかだけ確かめる)。
 # present/dxgi.cpp は #388 で frame_sync_d3d11 に組み込み済み。
 CHECK_ONLY_SRCS_64 :=
 
-# 倍速録画(Issue #288)のQPC偽装・音声周波数スケールとA/V同期マーカー・スコア監視は、
-# 全32bitタイトル共通で組み込む。
-BASE32 := core dinput window_wait speed_hack dsound score menu_script title_main
+# 全32bitタイトル共通
+BASE32 := core dinput window_wait dsound score menu_script title_main
 
 # ---------------------------------------------------------------------------
 # タイトルの宣言
@@ -68,9 +61,9 @@ BASE32 := core dinput window_wait speed_hack dsound score menu_script title_main
 # ---------------------------------------------------------------------------
 TITLES := th06 th06c th06nc th07 th08 th09 th10 th11 th12 th13 th14 th15 th16 th20 th128
 
-# th06: vpatch＋fps表示補正のtimeGetTime版(touhou-recorder reports/90)
+# th06: VsyncPatchを併用する
 th06_ARCH := 32
-th06_MODS := $(BASE32) fps_display frame_sync_d3d8
+th06_MODS := $(BASE32) frame_sync_d3d8
 # th06c: 64bit(PE32+)。DXライブラリなので入力・音声はGetProcAddress経由
 th06c_ARCH   := 64
 th06c_MODS   := core dxlib score menu_script frame_sync_d3d11
@@ -82,41 +75,38 @@ th06nc_STATIC := 1
 th06nc_LIBS   := -ldxguid
 th07_ARCH := 32
 th07_MODS := $(BASE32) frame_sync_d3d8
-# th08: fps表示補正(timeGetTime版)
 th08_ARCH := 32
-th08_MODS := $(BASE32) fps_display frame_sync_d3d8
-# th09: D3D8のPresentの上限・fps表示補正
+th08_MODS := $(BASE32) frame_sync_d3d8
 th09_ARCH := 32
-th09_MODS := $(BASE32) present fps_display frame_sync_d3d8
+th09_MODS := $(BASE32) frame_sync_d3d8
 # th10・th11・th12・th13・th128: 文字の縮小フィルタ補完(touhou-recorder reports/101・102)
 th10_ARCH := 32
-th10_MODS := $(BASE32) present d3dx_filter frame_sync_d3d9
+th10_MODS := $(BASE32) d3dx_filter frame_sync_d3d9
 th11_ARCH := 32
 th11_MODS := $(BASE32) d3dx_filter frame_sync_d3d9
-# th12: 倍速時のfps表示をコードケーブで補正する(core/code_patch)
 th12_ARCH := 32
-th12_MODS := $(BASE32) present d3dx_filter code_patch frame_sync_d3d9
+th12_MODS := $(BASE32) d3dx_filter frame_sync_d3d9
 # th13: th128と同じ構成(VsyncPatchは使わない、touhou-recorder reports/100)
 th13_ARCH := 32
-th13_MODS := $(BASE32) present d3dx_filter frame_sync_d3d9
+th13_MODS := $(BASE32) d3dx_filter frame_sync_d3d9
 # th14: th15と同じ構成(1280x960。GetDeviceState方式、-static、touhou-recorder reports/103)
 th14_ARCH   := 32
-th14_MODS   := $(BASE32) present fps_display frame_sync_d3d9
+th14_MODS   := $(BASE32) frame_sync_d3d9
 th14_STATIC := 1
-# th15: GetDeviceState方式・Presentの上限・fps表示補正(ViaCaller)、-static(touhou-recorder reports/82)
+# th15: GetDeviceState方式、-static(touhou-recorder reports/82)
 th15_ARCH   := 32
-th15_MODS   := $(BASE32) present fps_display frame_sync_d3d9
+th15_MODS   := $(BASE32) frame_sync_d3d9
 th15_STATIC := 1
 # th16: th15と同じ構成(1280x960、-static)
 th16_ARCH   := 32
-th16_MODS   := $(BASE32) present fps_display frame_sync_d3d9
+th16_MODS   := $(BASE32) frame_sync_d3d9
 th16_STATIC := 1
-# th20: Presentの上限・fps表示補正、-static(wine実行時にlibgcc_s等が見つからず注入に失敗した、reports/44)
+# th20: -static(wine実行時にlibgcc_s等が見つからず注入に失敗した、reports/44)
 th20_ARCH   := 32
-th20_MODS   := $(BASE32) present fps_display frame_sync_d3d9
+th20_MODS   := $(BASE32) frame_sync_d3d9
 th20_STATIC := 1
 th128_ARCH := 32
-th128_MODS := $(BASE32) present d3dx_filter frame_sync_d3d9
+th128_MODS := $(BASE32) d3dx_filter frame_sync_d3d9
 
 # ---------------------------------------------------------------------------
 # ツール(出力パスはタイトル資産の配置と同じ。変えないこと)

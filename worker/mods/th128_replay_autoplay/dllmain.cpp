@@ -21,7 +21,6 @@
 
 #include "autoplay/title_main.h"
 #include "present/capture/d3d9_readback.h"
-#include "present/limiter.h"
 #include "texture/d3dx_filter.h"
 
 using namespace autoplay;
@@ -39,20 +38,16 @@ const MenuStep kMenu[] = {
 const TitleSpec kSpec = {
     .name = "th128",
     // タイトル画面表示後、最大10秒程度までキー入力を受け付けないことがある
-    // (ユーザー申告、touhou-recorder reports/70)という懸念から当初8000msを取っていたが、
-    // sattori本体での実機検証(docs/reports/2026-09-16-th128-title-screen-wait-reduction-verification.md)
-    // で2000msでもシーケンスが安定して成功することを確認し、短縮した(フレーム同期は8000msのまま)。
-    .titleWaitMs = 2000,
-    .titleWaitMsFrameSync = 8000,
+    // (ユーザー申告、touhou-recorder reports/70)という懸念から8000msを取る。実時間の
+    // 録画では2000msでも成功した(docs/reports/2026-09-16-th128-title-screen-wait-reduction-verification.md)が、
+    // フレーム同期では短縮を検証していない。
+    .titleWaitMs = 8000,
     .menu = kMenu,
     // D3DXLoadSurfaceFromMemoryの縮小フィルタ補完(文字のジャギー対策、touhou-recorder
     // reports/101・102)。既定で有効(D3DX_AREA_FILTER=0で無効)。
     .textFilter = InstallD3DXFilterHook,
     .installFrameSync = InstallFrameSyncD3D9,
     .frameSyncStepDiv = 1024,
-    // 低速録画用フック。FPS_LIMIT_TARGET_HZ未設定時はscale=1.0で従来動作と完全互換
-    // (touhou-recorder reports/72で30fps実機検証済み)。
-    .installLimiter = InstallFpsLimiterHook,
     // リプレイずれ判定用のスコア等サンプリング(Issue #103)。RVAはthprac
     // (thprac_th128.cppの`th128_patch_main`フック内で練習モードの初期値を
     // ゲーム内変数へ直接書き込んでいる箇所)の絶対VA(image base 0x400000)から収集し、

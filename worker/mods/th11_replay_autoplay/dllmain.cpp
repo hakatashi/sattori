@@ -44,10 +44,9 @@ const TitleSpec kSpec = {
     .input = InputPath::kKeyboardState,
     // th08 only needs 1500ms here; th11's title logo animation is longer and
     // sending Down/Enter too early lands on the wrong menu item (Practice
-    // Start, Rank Select, etc.) instead of "Replay". 6000ms (8000ms for
-    // frame-sync) was found to reliably reach the main menu.
-    .titleWaitMs = 6000,
-    .titleWaitMsFrameSync = 8000,
+    // Start, Rank Select, etc.) instead of "Replay". 6000ms was
+    // found to reliably reach the main menu; 8000ms leaves some margin.
+    .titleWaitMs = 8000,
     .menu = kMenu,
     // D3DXLoadSurfaceFromMemoryの縮小フィルタ補完(文字のジャギー対策、touhou-recorder
     // reports/101・102)。既定で有効(D3DX_AREA_FILTER=0で無効)。
