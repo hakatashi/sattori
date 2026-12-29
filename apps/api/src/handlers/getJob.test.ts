@@ -3,7 +3,13 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
-import type { GetJobResponse, JobRecord, ReplayInfo } from "@sattori/shared";
+import {
+  estimatePhases,
+  recordingPlanFor,
+  type GetJobResponse,
+  type JobRecord,
+  type ReplayInfo,
+} from "@sattori/shared";
 import { createJobRecord } from "../testSupport/jobRecord.js";
 
 const REQUIRED_ENV: Record<string, string> = {
@@ -364,30 +370,38 @@ describe("GET /jobs/{jobId}", () => {
     expect(parseBody(legacy as APIGatewayProxyStructuredResultV2).recordingSpeed).toBe(1);
   });
 
-  it("フレーム同期の段を割り当てたジョブは、その段の実時間効率を返す（Issue #390）", async () => {
+  it("進行中のジョブは、フェーズごとの所要時間の見積もりを返す（Issue #519）", async () => {
     const { handler } = await import("./getJob.js");
     const fetchBody = async (item: Record<string, unknown>) => {
       ddbMock.on(GetCommand).resolves({ Item: item });
       return parseBody((await handler(makeEvent("job-1"), {} as never, () => {})) as APIGatewayProxyStructuredResultV2);
     };
-    const th12 = { ...doneJob, game: "th12", status: "recording" };
-    const assigned = await fetchBody({
-      ...th12,
-      options: { watermark: true, recordingSpeed: 1, captureMode: "frameSync" },
-      recordingStepId: "cpu-fs-2xl:eu-south-2",
-    });
-    expect(assigned.captureMode).toBe("frameSync");
-    expect(assigned.estimatedRealtimeFactor).toBeGreaterThan(0);
+    const th12 = {
+      ...doneJob,
+      game: "th12",
+      status: "recording",
+      replayInfo: null,
+      estimatedDurationSeconds: 900,
+      options: { watermark: true, captureMode: "frameSync" },
+    };
+    const plan = recordingPlanFor("th12");
+    const ec2 = plan.find((step) => step.kind === "ec2")!;
+    const assigned = await fetchBody({ ...th12, recordingStepId: ec2.id });
+    expect(assigned.phaseEstimate).toEqual(estimatePhases("th12", ec2, 900));
 
-    // 段が未割り当て（キュー中）・実時間の段では返さない。
-    const queued = await fetchBody({ ...th12, options: { watermark: true, recordingSpeed: 1, captureMode: "frameSync" } });
-    expect(queued).not.toHaveProperty("estimatedRealtimeFactor");
-    const realtime = await fetchBody({
-      ...th12,
-      options: { watermark: true, recordingSpeed: 2, captureMode: "realtime" },
-      recordingStepId: "gpu:eu-south-2",
-    });
-    expect(realtime).not.toHaveProperty("estimatedRealtimeFactor");
+    // 段が未割り当て（キュー中）なら、最初に試す段で見積もる。
+    const queued = await fetchBody({ ...th12, status: "queued" });
+    expect(queued.phaseEstimate).toEqual(estimatePhases("th12", plan[0]!, 900));
+
+    // フロントが進捗の分母に使う`replayInfo`の尺を優先する。
+    const withInfo = await fetchBody({ ...th12, replayInfo: { estimatedDurationSeconds: 600 } });
+    expect(withInfo.phaseEstimate).toEqual(estimatePhases("th12", plan[0]!, 600));
+
+    // 終端状態と、廃止した実時間の録画では返さない。
+    expect(await fetchBody({ ...th12, status: "done" })).not.toHaveProperty("phaseEstimate");
+    expect(
+      await fetchBody({ ...th12, options: { watermark: true, captureMode: "realtime" } }),
+    ).not.toHaveProperty("phaseEstimate");
   });
 
   it("旧レコードのフォールバックの記録は返さず、実際の速度だけを返す(Issue #317)", async () => {

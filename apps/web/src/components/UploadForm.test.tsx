@@ -456,13 +456,15 @@ describe("UploadForm の録画完了の目安（Issue #317）", () => {
     expect(screen.queryByText(/1080pで録画する/)).toBeNull();
   });
 
-  it("最初の段（th15は自宅のフレーム同期、実時間効率0.6）で録れたときの目安を表示する", async () => {
+  it("最初の段で録れたときの目安を、ジョブページと同じ見積もりから表示する", async () => {
     mockedShared.parseReplayInfo.mockReturnValue({ ok: true, info: TH15_REPLAY_INFO });
     renderUploadForm();
     selectFile("th15_01.rpy");
 
-    // 20分のリプレイ: 180 + 1200÷0.6 + 1200×0.22 = 2444秒 ≒ 41分。
-    await waitFor(() => expect(screen.getByText(/録画完了までの目安: 約41分/)).toBeTruthy());
+    const first = shared.recordingPlanFor("th15")[0]!;
+    const seconds = shared.totalPhaseSeconds(shared.estimatePhases("th15", first, 1200));
+    const text = `録画完了までの目安: 約${Math.round(seconds / 60)}分`;
+    await waitFor(() => expect(screen.getByText(new RegExp(text))).toBeTruthy());
   });
 
   it("リプレイの尺が分からなければ目安を出さない", async () => {

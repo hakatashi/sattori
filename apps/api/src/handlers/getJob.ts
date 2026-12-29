@@ -1,9 +1,14 @@
 import type { APIGatewayProxyHandlerV2 } from "aws-lambda";
 import {
+  FALLBACK_CONTENT_SECONDS,
   calculateDownloadExpiresAt,
   type GetJobResponse,
   type JobRecord,
+  type PhaseEstimate,
   captureModeOf,
+  currentRecordingStep,
+  estimatePhases,
+  isTerminalStatus,
   recordingPlanOf,
   recordingSpeedOf,
 } from "@sattori/shared";
@@ -12,15 +17,23 @@ import { buildCdnUrl, buildVideoDownloadUrl } from "../downloads.js";
 import { error, json } from "../http.js";
 import { getJob } from "../jobs.js";
 
-/** 割り当て済みのフレーム同期の段が持つ実時間効率（ETA用）。段が未割り当て・実測値が無ければ空。 */
-function frameSyncRealtimeFactor(job: JobRecord): { estimatedRealtimeFactor?: number } {
-  if (captureModeOf(job.options) !== "frameSync") {
+/** 進行中のジョブのフェーズごとの見積もり（Issue #519）。段が未割り当てなら、最初に試す段で見積もる。 */
+function phaseEstimateOf(job: JobRecord): { phaseEstimate?: PhaseEstimate } {
+  if (isTerminalStatus(job.status) || captureModeOf(job.options) !== "frameSync") {
     return {};
   }
-  const step = recordingPlanOf(job).find((candidate) => candidate.id === job.recordingStepId);
-  return step?.estimatedRealtimeFactor !== undefined
-    ? { estimatedRealtimeFactor: step.estimatedRealtimeFactor }
-    : {};
+  const step =
+    recordingPlanOf(job).find((candidate) => candidate.id === job.recordingStepId) ??
+    currentRecordingStep(job);
+  if (!step) {
+    return {};
+  }
+  // フロントは`replayInfo`の尺を進捗の分母に使うので、同じ値から見積もる。
+  const contentSeconds =
+    job.replayInfo?.estimatedDurationSeconds ??
+    job.estimatedDurationSeconds ??
+    FALLBACK_CONTENT_SECONDS;
+  return { phaseEstimate: estimatePhases(job.game, step, contentSeconds) };
 }
 
 /**
@@ -106,7 +119,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     // 廃止した倍速録画の過去のジョブだけが1以外になる。
     recordingSpeed: recordingSpeedOf(job.options),
     captureMode: captureModeOf(job.options),
-    ...frameSyncRealtimeFactor(job),
+    ...phaseEstimateOf(job),
     // `errorCode`と同じ理由（Issue #103追加より前の旧ジョブでは属性自体が無く
     // `undefined`になりうる）で`?? null`を通す。
     desyncDetected: job.desyncDetected ?? null,

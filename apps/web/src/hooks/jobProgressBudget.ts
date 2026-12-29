@@ -1,133 +1,192 @@
-import type { GetJobResponse } from "@sattori/shared";
+import {
+  estimatePhases,
+  FALLBACK_CONTENT_SECONDS,
+  recordingPlanFor,
+  type GetJobResponse,
+  type JobStatus,
+  type PhaseEstimate,
+} from "@sattori/shared";
 
 /**
- * launching(EC2 Spot起動〜ワーカー起動完了)の悲観的所要時間の仮置き値。
- * 実測データが無いための暫定値。運用データが溜まったら見直す。
+ * ジョブページの進捗バーと残り時間の計算（Issue #519、`docs/decisions/0102`）。
+ *
+ * - **バー**はフェーズごとの見積もり（`PhaseEstimate`）を固定の重みにして進める。実測の速度やアップロードの
+ *   サイズで重みを変えないので、フェーズをまたいでも後退しない。
+ * - **残り時間**だけを、進行中のフェーズの実測の速度で補正する。
  */
-export const LAUNCHING_BUDGET_SECONDS = 5 * 60;
 
-/**
- * estimatedDurationSeconds が不明(旧ジョブ・解析失敗等)な場合の全体バー目盛り用フォールバック。
- * 根拠のある実測値ではないため、この値使用時は「残り約○分」テキストは出さない。
- */
-export const FALLBACK_ESTIMATED_DURATION_SECONDS = 10 * 60;
-
-/**
- * converting の悲観的下限速度。recordingの1/3の長さ(3倍速)で終わることを最悪ケースとする。
- * useEstimatedProgress.ts のフェーズ内速度クランプの下限とも共有するためここに集約する。
- */
-export const MIN_CONVERTING_RATE = 3;
-
-/**
- * uploading(配信用動画のアップロード、Issue #202フォローアップ)の悲観的下限速度
- * (バイト/秒)。自宅ワーカー(HakataMatrix)の本番実測では大きめのファイルで概ね
- * 10〜12MB/s(80〜99Mbps)に収束していたが(`docs/reports/2026-09-05-home-worker-upload-bandwidth.md`)、
- * 実使用時は家庭内の他トラフィックとの競合で低下しうるため、実測の10パーセンタイル
- * (9.83MB/s)よりさらに下にマージンを取る。useEstimatedProgress.ts のフェーズ内速度
- * クランプの下限とも共有するためここに集約する(MIN_CONVERTING_RATEと同じ理由)。
- */
-export const MIN_UPLOAD_BYTES_PER_SECOND = 5 * 1024 * 1024;
-
-/** done になるまで到達させない上限(%)。悲観バジェットぴったりで converting が終わっても、
- *  status がまだ converting のまま100%表示になって混乱を招くのを避けるため。 */
+/** done になるまで到達させない上限(%)。 */
 export const OVERALL_PROGRESS_CAP_PERCENT = 99;
 
-/** 現フェーズの経過がバジェットの何倍を超えたらリトライ疑いとするかの係数。 */
-export const PHASE_OVERRUN_FACTOR = 1.5;
-
-export interface PhaseBudgets {
-  launching: number;
-  /** 録画フェーズの悲観バジェット(秒、**実時間**)。段の実時間効率で伸縮する。 */
-  recording: number;
-  /**
-   * 録画されるコンテンツの長さ(秒) = リプレイの再生時間。ワーカーが報告する進捗
-   * (`GetJobResponse.progress`)は**実時間ではなくコンテンツ秒数**なので、
-   * `recording`(実時間)と直接比べてはいけない。両者を突き合わせる箇所は
-   * この値を分母／換算係数として使う。録画速度に依らず一定。
-   */
-  recordingContent: number;
-  converting: number;
-  /**
-   * uploading の悲観バジェット(秒)。`uploadTotalBytes`(アップロード開始時点で判明する
-   * 転送予定バイト数)が分かって初めて計算できるため、launching/recording/converting中は
-   * 常に0(=totalに寄与しない、従来どおりの挙動)。uploading到達後にtotalへ積み増され、
-   * 全体バーがそこから先も進み続けるようになる。
-   */
-  uploading: number;
-  total: number;
-}
-
 /**
- * ジョブ全体(launching + recording + converting + uploading)の悲観的な合計所要時間(秒)を
- * 計算する。
- *
- * recording はリプレイの再生時間に `recordingScale`(`recordingScaleForJob()`)を掛ける。録画の速さは
- * 段(CPUの性能)とタイトルで大きく違うので、**これを織り込まないと残り時間が大きく外れる**。
- *
- * converting は録画結果の動画に対する処理で、録画の速さによらず尺は変わらない——
- * スケールしてはいけない。最悪ケースでも MIN_CONVERTING_RATE 倍速
- * (recordingの1/3の長さ)で終わることを仮定する。
- *
- * uploading(Issue #202フォローアップ)は `uploadTotalBytes` が判明するまで(=launching/
- * recording/converting中)は0とする。転送予定バイト数を事前に見積もる根拠が無いため、
- * 早い段階から憶測でバーに織り込むより「分かってから足す」方を選んでいる
- * (EC2は同リージョンS3で実質一瞬なので、この方針でも実害は無い)。
+ * フェーズの経過が「見積もり × この係数 + 猶予」を超えたらリトライを疑う。見積もりは中央値なので、
+ * 短いジョブの数十秒のぶれで誤って出ないよう、固定の猶予も足す。
  */
-export function computePhaseBudgets(
-  estimatedDurationSeconds: number | null,
-  recordingScale = 1,
-  uploadTotalBytes: number | null = null,
-): PhaseBudgets {
-  const perPhase = estimatedDurationSeconds ?? FALLBACK_ESTIMATED_DURATION_SECONDS;
-  const recording = perPhase * recordingScale;
-  const converting = perPhase / MIN_CONVERTING_RATE;
-  const uploading = uploadTotalBytes !== null ? uploadTotalBytes / MIN_UPLOAD_BYTES_PER_SECOND : 0;
-  return {
-    launching: LAUNCHING_BUDGET_SECONDS,
-    recording,
-    recordingContent: perPhase,
-    converting,
-    uploading,
-    total: LAUNCHING_BUDGET_SECONDS + recording + converting + uploading,
-  };
+export const PHASE_OVERRUN_FACTOR = 2;
+export const PHASE_OVERRUN_GRACE_SECONDS = 60;
+
+/** 実測の速度をこの秒数ぶん観測したら、見積もりの速度を使うのをやめる。それまでは線形に混ぜる。 */
+export const RATE_BLEND_SECONDS = 120;
+
+const FALLBACK_ESTIMATE: PhaseEstimate = {
+  launching: 30,
+  recordingStartup: 30,
+  recording: FALLBACK_CONTENT_SECONDS,
+  converting: FALLBACK_CONTENT_SECONDS / 5,
+  uploading: 30,
+};
+
+/** 進捗の分母（秒）。リプレイの尺が不明なら仮の値で、残り時間を出す根拠にはならない。 */
+export function contentSecondsOf(job: Pick<GetJobResponse, "replayInfo">): number {
+  return job.replayInfo?.estimatedDurationSeconds ?? FALLBACK_CONTENT_SECONDS;
 }
 
-/**
- * 録画フェーズの実時間が、リプレイの尺の何倍かかるか。割り当てた段の実測した実時間効率
- * (`estimatedRealtimeFactor`、Issue #390)の逆数。段が未割り当て・実測値が無ければ1。
- */
-export function recordingScaleForJob(job: Pick<GetJobResponse, "estimatedRealtimeFactor">): number {
-  const factor = job.estimatedRealtimeFactor;
-  return factor !== undefined && factor > 0 ? 1 / factor : 1;
-}
-
-export function computeOverallPercent(
-  elapsedSeconds: number,
-  totalBudgetSeconds: number,
-  done: boolean,
-): number {
-  if (done) {
-    return 100;
+/** APIが見積もりを返さなければ、タイトルの最初の段で見積もる。 */
+export function phaseEstimateOf(
+  job: Pick<GetJobResponse, "game" | "phaseEstimate" | "replayInfo">,
+): PhaseEstimate {
+  if (job.phaseEstimate) {
+    return job.phaseEstimate;
   }
-  if (totalBudgetSeconds <= 0) {
-    return 0;
-  }
-  const raw = (elapsedSeconds / totalBudgetSeconds) * 100;
-  return Math.min(OVERALL_PROGRESS_CAP_PERCENT, Math.max(0, raw));
+  const step = recordingPlanFor(job.game)[0];
+  return step ? estimatePhases(job.game, step, contentSecondsOf(job)) : FALLBACK_ESTIMATE;
 }
 
-/** 残り分数(切り上げ)。バジェットを使い切っていれば null(残り時間を主張しない)。 */
-export function computeRemainingMinutes(
-  elapsedSeconds: number,
-  totalBudgetSeconds: number,
-): number | null {
-  const remaining = totalBudgetSeconds - elapsedSeconds;
-  if (remaining <= 0) {
+/** 現在のフェーズの中での位置。 */
+export interface PhasePosition {
+  status: JobStatus;
+  /** フェーズに入ってからの実時間（秒）。 */
+  elapsedSeconds: number;
+  /** ワーカーが報告した量。録画・変換は尺の秒数、アップロードはバイト数。報告が無ければ null。 */
+  progress: number | null;
+  /** `progress`の分母。不明なら null。 */
+  total: number | null;
+}
+
+/** 実測の速度。`secondsPerUnit`は`progress`の1単位あたりの実時間、`observedSeconds`は観測した長さ。 */
+export interface ObservedRate {
+  secondsPerUnit: number;
+  observedSeconds: number;
+}
+
+function progressRatio(position: PhasePosition): number | null {
+  const { progress, total } = position;
+  if (progress === null || progress <= 0 || total === null || total <= 0) {
     return null;
   }
-  return Math.max(1, Math.ceil(remaining / 60));
+  return Math.min(1, progress / total);
 }
 
-export function isPhaseOverrun(budgetForPhase: number | null, elapsedInPhase: number): boolean {
-  return budgetForPhase !== null && elapsedInPhase > budgetForPhase * PHASE_OVERRUN_FACTOR;
+/**
+ * 現在のフェーズの残り（秒）。進捗の報告が届くまでは経過時間で、届いてからは残りの量と速度で求める。
+ * `rate`が null なら見積もりの速度をそのまま使う。
+ */
+function remainingInPhase(
+  position: PhasePosition,
+  /** 進捗が動き出す前の待ち（録画の起動の分）。 */
+  startupSeconds: number,
+  /** 進捗が0から`total`まで進むのにかかる見積もり。 */
+  workSeconds: number,
+  rate: ObservedRate | null,
+): number {
+  const ratio = progressRatio(position);
+  if (ratio === null) {
+    return Math.max(0, startupSeconds - position.elapsedSeconds) + workSeconds;
+  }
+  const total = position.total ?? 0;
+  const observedWork = rate ? rate.secondsPerUnit * total : workSeconds;
+  const weight = rate ? Math.min(1, rate.observedSeconds / RATE_BLEND_SECONDS) : 0;
+  return (1 - ratio) * ((1 - weight) * workSeconds + weight * observedWork);
+}
+
+/** 完了までの残り（秒）。 */
+export function computeRemainingSeconds(
+  estimate: PhaseEstimate,
+  position: PhasePosition,
+  rate: ObservedRate | null,
+): number {
+  const { launching, recordingStartup, recording, converting, uploading } = estimate;
+  switch (position.status) {
+    case "pending":
+    case "queued":
+      return launching + recordingStartup + recording + converting + uploading;
+    case "launching":
+      return (
+        Math.max(0, launching - position.elapsedSeconds) +
+        recordingStartup + recording + converting + uploading
+      );
+    case "recording":
+      return remainingInPhase(position, recordingStartup, recording, rate) + converting + uploading;
+    case "converting":
+      return remainingInPhase(position, 0, converting, rate) + uploading;
+    case "uploading":
+      return remainingInPhase(position, 0, uploading, rate);
+    case "done":
+    case "failed":
+      return 0;
+  }
+}
+
+/** 全体の進捗(%)。フェーズの重みは見積もりで固定なので、同じ試行の中では後退しない。 */
+export function computeOverallPercent(estimate: PhaseEstimate, position: PhasePosition): number {
+  const { launching, recordingStartup, recording, converting, uploading } = estimate;
+  const total = launching + recordingStartup + recording + converting + uploading;
+  const ratio = progressRatio(position);
+  let elapsed: number;
+  switch (position.status) {
+    case "pending":
+    case "queued":
+    case "failed":
+      elapsed = 0;
+      break;
+    case "launching":
+      elapsed = Math.min(position.elapsedSeconds, launching);
+      break;
+    case "recording":
+      elapsed =
+        launching +
+        (ratio === null
+          ? Math.min(position.elapsedSeconds, recordingStartup)
+          : recordingStartup + ratio * recording);
+      break;
+    case "converting":
+      elapsed = launching + recordingStartup + recording + (ratio ?? 0) * converting;
+      break;
+    case "uploading":
+      elapsed = total - uploading + (ratio ?? 0) * uploading;
+      break;
+    case "done":
+      return 100;
+  }
+  return total > 0
+    ? Math.min(OVERALL_PROGRESS_CAP_PERCENT, Math.max(0, (elapsed / total) * 100))
+    : 0;
+}
+
+/** 残り分数(切り上げ)。未完了のうちは1分より小さくしない。 */
+export function toRemainingMinutes(remainingSeconds: number): number {
+  return Math.max(1, Math.ceil(remainingSeconds / 60));
+}
+
+/** フェーズ全体の見積もり（秒）。リトライの疑いの判定に使わないフェーズは null。 */
+export function phaseBudgetSeconds(status: JobStatus, estimate: PhaseEstimate): number | null {
+  switch (status) {
+    case "launching":
+      return estimate.launching;
+    case "recording":
+      return estimate.recordingStartup + estimate.recording;
+    case "converting":
+      return estimate.converting;
+    case "uploading":
+      return estimate.uploading;
+    default:
+      return null;
+  }
+}
+
+export function isPhaseOverrun(budgetSeconds: number | null, elapsedSeconds: number): boolean {
+  return (
+    budgetSeconds !== null &&
+    elapsedSeconds > budgetSeconds * PHASE_OVERRUN_FACTOR + PHASE_OVERRUN_GRACE_SECONDS
+  );
 }

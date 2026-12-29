@@ -91,7 +91,7 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
   DynamoDBのNULL型はGSIのキー属性として不適合で、「属性が無い」ことをそのまま
   条件式（`attribute_not_exists`）で表現したいため。
 
-## 録画の段（`src/recordingPlan.ts`・`src/recordingSpeed.ts`、Issue #317）
+## 録画の段（`src/recordingPlan.ts`・`src/recordingSpeed.ts`・`src/progressEstimate.ts`、Issue #317）
 
 **どこで録るかは、タイトルごとの録画の段の配列（`RECORDING_PLANS`）が決める**。フロント（推定時間）・API（起動）・自宅ワーカー（対応タイトル）が同じ配列を参照する
 （[`docs/decisions/0066`](../../docs/decisions/0066-recording-fallback-plan-as-config.md)）。
@@ -110,7 +110,10 @@ Issue #60。後述「コスト推定」）、`workerKind`/`assignedWorkerId`ほ�
 - フレーム同期の段の候補は`FRAME_SYNC_2XLARGE_INSTANCE_TYPES`・`FRAME_SYNC_4XLARGE_INSTANCE_TYPES`、組み立ては
   `homeFrameSyncStep()`・`frameSyncCpuStep()`。フレーム同期のインスタンスタイプは品質に影響せず速度だけが変わるので、
   足すときの実機検証は簡略（[`0078`](../../docs/decisions/0078-frame-sync-plan-and-instance-type-verification-policy.md)）。
-  フレーム同期の段は`estimatedRealtimeFactor`（尺÷録画の実時間）をETA用に持つ。
+  フレーム同期の段は`estimatedRealtimeFactor`（尺÷再生の実時間）をETA用に持つ。自宅の値は1並列での実測。
+- **所要時間の見積もり（`src/progressEstimate.ts`）**: `estimatePhases(game, step, 尺)`が起動・録画・変換・アップロードの
+  秒数を返す。値は本番ログと実測の中央値で、悲観的な余裕は入れない
+  （[`0102`](../../docs/decisions/0102-phase-estimate-from-measured-medians.md)）。ジョブページとアップロード画面が使う。
 - **過去のジョブの読み取り**: `captureModeOf()`は`options.captureMode`の無いレコードを実時間（`"realtime"`）、
   `recordingSpeedOf()`は`options.recordingSpeed`の無いレコードを等倍とみなす。新しいジョブは`captureMode`だけを書き、
   `recordingSpeed`は書かない。

@@ -69,7 +69,7 @@ export interface RecordingStepLimits {
    */
   maxEstimatedDurationSeconds?: number;
   /**
-   * 実時間効率（1.0なら尺と同じ時間で録れる）。フロントのETA用で、録画の速度はCPUの性能で
+   * 実時間効率（再生区間の尺÷実時間。1.0なら尺と同じ時間で録れる）。フロントのETA用で、録画の速度はCPUの性能で
    * 決まるため段ごとに実測値を入れる。未設定なら尺と同じ時間とみなす。
    */
   estimatedRealtimeFactor?: number;
@@ -141,7 +141,7 @@ function frameSyncCpuStep(tier: "2xl" | "4xl", limits: RecordingStepLimits = {})
  */
 export const FRAME_SYNC_1280X960_2XL_MAX_ESTIMATED_SECONDS = 55 * 60;
 
-/** フレーム同期の実時間効率（尺÷録画フェーズの実時間）。段ごとの値は下の表。 */
+/** フレーム同期の実時間効率（尺÷再生の実時間。起動の分は`progressEstimate.ts`）。段ごとの値は下の表。 */
 interface FrameSyncFactors {
   home: number;
   twoXl: number;
@@ -154,24 +154,25 @@ interface FrameSyncFactors {
 // docs/reports/2026-11-23-th20-th06nc-frame-sync-ec2-verification.md、th14は
 // docs/reports/2026-11-23-th14-frame-sync-ec2-verification.md、th16は
 // docs/reports/2026-11-30-th16-ec2-verification.md、th17は
-// docs/reports/2026-12-29-th17-ec2-verification.md）、自宅はこのマシンの2並列の実測
-// （docs/reports/2026-11-22-worker-frame-sync-full-length-verification.md）。
-const TH12_FACTORS: FrameSyncFactors = { home: 2.0, twoXl: 2.2, fourXl: 3.1 };
-const TH06_FACTORS: FrameSyncFactors = { home: 3.1, twoXl: 3.9, fourXl: 5.2 };
-const TH06C_FACTORS: FrameSyncFactors = { home: 2.2, twoXl: 3.5, fourXl: 4.5 };
-const TH07_FACTORS: FrameSyncFactors = { home: 2.8, twoXl: 3.8, fourXl: 5.3 };
-const TH08_FACTORS: FrameSyncFactors = { home: 3.2, twoXl: 3.7, fourXl: 5.5 };
-const TH09_FACTORS: FrameSyncFactors = { home: 2.3, twoXl: 2.8, fourXl: 4.5 };
-const TH10_FACTORS: FrameSyncFactors = { home: 2.7, twoXl: 3.3, fourXl: 4.7 };
-const TH11_FACTORS: FrameSyncFactors = { home: 1.9, twoXl: 2.3, fourXl: 3.5 };
-const TH128_FACTORS: FrameSyncFactors = { home: 1.7, twoXl: 2.0, fourXl: 2.8 };
-const TH13_FACTORS: FrameSyncFactors = { home: 1.3, twoXl: 1.9, fourXl: 2.7 };
-const TH06NC_FACTORS: FrameSyncFactors = { home: 0.9, twoXl: 1.2, fourXl: 1.7 };
-const TH14_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.75, fourXl: 1.1 };
-const TH16_FACTORS: FrameSyncFactors = { home: 0.4, twoXl: 0.8, fourXl: 1.3 };
-const TH17_FACTORS: FrameSyncFactors = { home: 0.5, twoXl: 0.7, fourXl: 1.1 };
-const TH15_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.7 };
-const TH20_FACTORS: FrameSyncFactors = { home: 0.6, twoXl: 0.95, fourXl: 1.5 };
+// docs/reports/2026-12-29-th17-ec2-verification.md）、自宅は自宅ワーカー機の単独実行での
+// 実測（docs/reports/2026-12-29-home-worker-single-job-speed.md。th14・th16は本番の自宅ジョブと
+// 合わせた中央値。自宅ワーカーの並列度を上げるなら測り直すこと）。
+const TH12_FACTORS: FrameSyncFactors = { home: 3.6, twoXl: 2.2, fourXl: 3.1 };
+const TH06_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.9, fourXl: 5.2 };
+const TH06C_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.5, fourXl: 4.5 };
+const TH07_FACTORS: FrameSyncFactors = { home: 5.6, twoXl: 3.8, fourXl: 5.3 };
+const TH08_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.7, fourXl: 5.5 };
+const TH09_FACTORS: FrameSyncFactors = { home: 4.4, twoXl: 2.8, fourXl: 4.5 };
+const TH10_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.3, fourXl: 4.7 };
+const TH11_FACTORS: FrameSyncFactors = { home: 3.5, twoXl: 2.3, fourXl: 3.5 };
+const TH128_FACTORS: FrameSyncFactors = { home: 3.0, twoXl: 2.0, fourXl: 2.8 };
+const TH13_FACTORS: FrameSyncFactors = { home: 2.6, twoXl: 1.9, fourXl: 2.7 };
+const TH06NC_FACTORS: FrameSyncFactors = { home: 1.35, twoXl: 1.2, fourXl: 1.7 };
+const TH14_FACTORS: FrameSyncFactors = { home: 1.2, twoXl: 0.75, fourXl: 1.1 };
+const TH16_FACTORS: FrameSyncFactors = { home: 1.2, twoXl: 0.8, fourXl: 1.3 };
+const TH17_FACTORS: FrameSyncFactors = { home: 1.0, twoXl: 0.7, fourXl: 1.1 };
+const TH15_FACTORS: FrameSyncFactors = { home: 1.1, twoXl: 0.95, fourXl: 1.7 };
+const TH20_FACTORS: FrameSyncFactors = { home: 1.1, twoXl: 0.95, fourXl: 1.5 };
 
 /**
  * 640x480のタイトルと th06nc（720p）の計画: 自宅 → `.2xlarge`帯 → `c7i.4xlarge`（すべてフレーム同期）。

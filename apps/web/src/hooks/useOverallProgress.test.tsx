@@ -1,8 +1,8 @@
 import { describe, expect, it, afterEach, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import type { GetJobResponse, ReplayInfo } from "@sattori/shared";
+import type { GetJobResponse, PhaseEstimate, ReplayInfo } from "@sattori/shared";
 import { useOverallProgress } from "./useOverallProgress.ts";
-import { computePhaseBudgets, LAUNCHING_BUDGET_SECONDS, OVERALL_PROGRESS_CAP_PERCENT } from "./jobProgressBudget.ts";
+import { OVERALL_PROGRESS_CAP_PERCENT } from "./jobProgressBudget.ts";
 
 afterEach(() => {
   cleanup();
@@ -23,6 +23,15 @@ const REPLAY_INFO: ReplayInfo = {
   estimatedDurationSeconds: 800,
 };
 
+/** 合計1000秒。録画は尺800秒を400秒で録る。 */
+const ESTIMATE: PhaseEstimate = {
+  launching: 50,
+  recordingStartup: 50,
+  recording: 400,
+  converting: 200,
+  uploading: 300,
+};
+
 function buildJob(overrides: Partial<GetJobResponse> = {}): GetJobResponse {
   return {
     jobId: "job-1",
@@ -41,6 +50,7 @@ function buildJob(overrides: Partial<GetJobResponse> = {}): GetJobResponse {
     posterImageUrl: null,
     replayInfo: REPLAY_INFO,
     recordingSpeed: 1,
+    phaseEstimate: ESTIMATE,
     desyncDetected: null,
     timedOut: null,
     ...overrides,
@@ -69,12 +79,9 @@ describe("useOverallProgress", () => {
     expect(screen.getByTestId("percent").textContent).toBe("0.0");
 
     act(() => {
-      vi.advanceTimersByTime(60_000);
+      vi.advanceTimersByTime(30_000);
     });
-    const value = Number(screen.getByTestId("percent").textContent);
-    const totalBudget = computePhaseBudgets(REPLAY_INFO.estimatedDurationSeconds).total;
-    expect(value).toBeGreaterThan(0);
-    expect(value).toBeCloseTo((60 / totalBudget) * 100, 0);
+    expect(Number(screen.getByTestId("percent").textContent)).toBeCloseTo(3, 0);
   });
 
   it("done到達時はpercentが100固定になる", () => {
@@ -119,7 +126,7 @@ describe("useOverallProgress", () => {
     expect(screen.getByTestId("remaining").textContent).toBe("null");
   });
 
-  it("同一フェーズにバジェットの1.5倍を超えて留まり続けるとretrySuspectedがtrueになる", () => {
+  it("同一フェーズに見積もりを大きく超えて留まり続けるとretrySuspectedがtrueになる", () => {
     vi.useFakeTimers();
     const now = new Date("2026-01-01T00:00:00.000Z");
     vi.setSystemTime(now);
@@ -129,91 +136,69 @@ describe("useOverallProgress", () => {
     expect(screen.getByTestId("retry").textContent).toBe("false");
 
     act(() => {
-      vi.advanceTimersByTime(LAUNCHING_BUDGET_SECONDS * 1.6 * 1000);
+      vi.advanceTimersByTime(200 * 1000);
     });
     // ポーリング結果としてjobオブジェクト自体は変わらないまま経過時間だけが伸びるケース
     rerender(<Probe job={job} phaseProgressSeconds={null} />);
     expect(screen.getByTestId("retry").textContent).toBe("true");
   });
 
-  it("converting中は実際の変換進捗率に応じて全体percentが伸びる(悲観バジェットで早期に頭打ちにならない)", () => {
-    const totalBudget = computePhaseBudgets(REPLAY_INFO.estimatedDurationSeconds).total;
-    // 800秒中400秒(50%)変換済み。悲観バジェット換算(800/3≈266.67秒)に按分されるため、
-    // 99%キャップより明確に低い値になるはず(旧実装ではphaseProgressSecondsをそのまま
-    // budgets.convertingとminしていたため、この時点で早くも100%相当になり99%キャップに
-    // 張り付いていた)。
-    const job = buildJob({ status: "converting", progress: 400, updatedAt: new Date().toISOString() });
-    render(<Probe job={job} phaseProgressSeconds={400} />);
-    const value = Number(screen.getByTestId("percent").textContent);
-    const expected = ((LAUNCHING_BUDGET_SECONDS + 800 + 0.5 * (800 / 3)) / totalBudget) * 100;
-    expect(value).toBeCloseTo(expected, 0);
-    expect(value).toBeLessThan(OVERALL_PROGRESS_CAP_PERCENT);
+  it("変換からアップロードへ移っても、percentは後退せず残り時間も増えない（Issue #519）", () => {
+    const converting = buildJob({ status: "converting", progress: 800 });
+    const { rerender } = render(<Probe job={converting} phaseProgressSeconds={800} />);
+    const percent = Number(screen.getByTestId("percent").textContent);
+    const remaining = Number(screen.getByTestId("remaining").textContent);
+    expect(percent).toBeCloseTo(70, 0);
+    expect(remaining).toBe(5);
+
+    const uploadTotalBytes = 5 * 1024 ** 3;
+    rerender(
+      <Probe
+        job={buildJob({ status: "uploading", progress: 0, uploadTotalBytes })}
+        phaseProgressSeconds={0}
+      />,
+    );
+    expect(Number(screen.getByTestId("percent").textContent)).toBeGreaterThanOrEqual(percent);
+    expect(Number(screen.getByTestId("remaining").textContent)).toBeLessThanOrEqual(remaining);
   });
 
-  it("converting完了間際では全体percentが99%キャップに達する", () => {
-    const job = buildJob({ status: "converting", progress: 799, updatedAt: new Date().toISOString() });
-    render(<Probe job={job} phaseProgressSeconds={799} />);
-    const value = Number(screen.getByTestId("percent").textContent);
-    expect(value).toBeCloseTo(OVERALL_PROGRESS_CAP_PERCENT, 0);
+  it("転送が終わっても、done未到達なら99%で止まる", () => {
+    const job = buildJob({ status: "uploading", progress: 100, uploadTotalBytes: 100 });
+    render(<Probe job={job} phaseProgressSeconds={100} />);
+    expect(Number(screen.getByTestId("percent").textContent)).toBe(OVERALL_PROGRESS_CAP_PERCENT);
   });
 
-  it("uploadTotalBytes未確定のuploadingはconverting完了点(99%キャップ)で足踏みする(Issue #202)", () => {
-    // 転送予定バイト数がまだ届いていない(旧ジョブ・EC2の最初の報告が来る前)間は
-    // budgets.uploadingが0のままなので、従来どおりconverting完了点で頭打ちになる。
-    const job = buildJob({
-      status: "uploading", progress: null, uploadTotalBytes: null, updatedAt: new Date().toISOString(),
-    });
-    render(<Probe job={job} phaseProgressSeconds={null} />);
-    const value = Number(screen.getByTestId("percent").textContent);
-    expect(value).toBeCloseTo(OVERALL_PROGRESS_CAP_PERCENT, 0);
+  it("録画が見積もりより遅ければ、実測の速度で残り時間を延ばす（Issue #519）", () => {
+    const t0 = Date.parse("2026-01-01T00:00:00.000Z");
+    const sample = (seconds: number, progress: number) =>
+      buildJob({ status: "recording", progress, updatedAt: new Date(t0 + seconds * 1000).toISOString() });
+    vi.useFakeTimers();
+    vi.setSystemTime(t0);
+    const { rerender } = render(<Probe job={sample(0, 200)} phaseProgressSeconds={200} />);
+    // 見積もりの速度(尺2秒/秒)なら、録画300秒 + 変換200秒 + アップロード300秒。
+    expect(screen.getByTestId("remaining").textContent).toBe("14");
+
+    // 200秒で尺200秒ぶん = 見積もりの半分の速さ。残り400秒 + 500秒。
+    vi.setSystemTime(t0 + 200_000);
+    rerender(<Probe job={sample(200, 400)} phaseProgressSeconds={400} />);
+    expect(screen.getByTestId("remaining").textContent).toBe("15");
   });
 
-  it("uploadTotalBytes確定後は転送済みバイト数に応じて全体percentが伸び、converting完了点(旧仕様での99%張り付き点)より先へ進む(Issue #202フォローアップ)", () => {
-    // 大きめのファイル(2GiB)にして、uploading自体の悲観バジェットがtotalの中で
-    // 無視できない比率を占める状態を作る。これによりconverting完了時点でのpercentは
-    // 99%キャップよりはっきり低くなり、その後アップロードが進むにつれてpercentが
-    // 99%キャップにぶつからずに滑らかに伸びることを検証できる。
-    const uploadTotalBytes = 2 * 1024 * 1024 * 1024;
-    const totalBudget = computePhaseBudgets(REPLAY_INFO.estimatedDurationSeconds, 1, uploadTotalBytes).total;
-    const convertingCompletePercent =
-      ((LAUNCHING_BUDGET_SECONDS + 800 + 800 / 3) / totalBudget) * 100;
-    expect(convertingCompletePercent).toBeLessThan(OVERALL_PROGRESS_CAP_PERCENT);
-
-    // 半分転送済み。
-    const job = buildJob({
-      status: "uploading",
-      progress: uploadTotalBytes / 2,
-      uploadTotalBytes,
-      updatedAt: new Date().toISOString(),
-    });
-    render(<Probe job={job} phaseProgressSeconds={uploadTotalBytes / 2} />);
-    const value = Number(screen.getByTestId("percent").textContent);
-    const expected =
-      ((LAUNCHING_BUDGET_SECONDS + 800 + 800 / 3 + 0.5 * (uploadTotalBytes / (5 * 1024 * 1024))) / totalBudget) * 100;
-    expect(value).toBeCloseTo(expected, 0);
-    expect(value).toBeGreaterThan(convertingCompletePercent);
-    expect(value).toBeLessThan(OVERALL_PROGRESS_CAP_PERCENT);
-  });
-
-  it("uploadTotalBytesの転送が完了(ratio=1)するとuploadingバジェットを使い切る(done未到達でも99%張り付き)", () => {
-    const uploadTotalBytes = 100 * 1024 * 1024;
-    const job = buildJob({
-      status: "uploading",
-      progress: uploadTotalBytes,
-      uploadTotalBytes,
-      updatedAt: new Date().toISOString(),
-    });
-    render(<Probe job={job} phaseProgressSeconds={uploadTotalBytes} />);
-    const value = Number(screen.getByTestId("percent").textContent);
-    // ratio=1でelapsedSeconds=budgets.totalに達するため、done未到達でも99%キャップに張り付く
-    // (computeOverallPercentのdone===falseケースと同じ天井)。
-    expect(value).toBeCloseTo(OVERALL_PROGRESS_CAP_PERCENT, 0);
+  it("進捗以外の更新でupdatedAtだけが進んでも、実測の速度は変わらない", () => {
+    const t0 = Date.parse("2026-01-01T00:00:00.000Z");
+    const sample = (seconds: number, progress: number) =>
+      buildJob({ status: "converting", progress, updatedAt: new Date(t0 + seconds * 1000).toISOString() });
+    vi.useFakeTimers();
+    vi.setSystemTime(t0);
+    const { rerender } = render(<Probe job={sample(0, 0)} phaseProgressSeconds={0} />);
+    rerender(<Probe job={sample(100, 400)} phaseProgressSeconds={400} />);
+    const before = screen.getByTestId("remaining").textContent;
+    rerender(<Probe job={sample(150, 400)} phaseProgressSeconds={400} />);
+    expect(screen.getByTestId("remaining").textContent).toBe(before);
   });
 
   it("converting中に実進捗が進んでいるだけではretrySuspectedにならない(進捗値とwall-clock経過時間の単位混同の回帰防止)", () => {
-    // 変換済み700/800秒(87.5%)は、旧実装のバジェット比較(悲観バジェット266.67秒の1.5倍=400秒)
-    // では超過扱いになってしまっていたが、convertingフェーズに入ってからの実経過時間はまだ
-    // ごくわずかなので、誤ってリトライ疑いにならないことを確認する。
+    // 進捗(尺の秒数)と、フェーズに入ってからの実時間を取り違えないこと。
     const job = buildJob({ status: "converting", progress: 700, updatedAt: new Date().toISOString() });
     render(<Probe job={job} phaseProgressSeconds={700} />);
     expect(screen.getByTestId("retry").textContent).toBe("false");
