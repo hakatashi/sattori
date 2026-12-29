@@ -103,6 +103,56 @@ def test_prepare_instance_clears_stale_replays_from_the_appdata_profile(tmp_path
     assert sorted(p.name for p in (appdata / "replay").iterdir()) == ["th20_ud0000.rpy"]
 
 
+def test_prepare_instance_clears_subfolders_left_by_the_previous_recording(tmp_path, monkeypatch):
+    """th17は起動すると`replay/snapshot/`フォルダを作る。WINEPREFIXを使い回す自宅ワーカーで
+    2回目以降の録画が必ず失敗していた(Issue #520)。"""
+    monkeypatch.setattr(instance.getpass, "getuser", lambda: "root")
+    game_dir = tmp_path / "games" / "th17"
+    game_dir.mkdir(parents=True)
+    (game_dir / "th17.cfg").write_bytes(b"cfg")
+    replay = tmp_path / "upload.rpy"
+    replay.write_bytes(b"replay")
+    injector = tmp_path / "injector.exe"
+    injector.write_bytes(b"i")
+    hook = tmp_path / "th17_hook.dll"
+    hook.write_bytes(b"h")
+
+    config = make_config(
+        game_id="th17",
+        wineprefix=str(tmp_path / "prefix"),
+        instance_dir=str(tmp_path / "instance"),
+        game_dir_src=str(game_dir),
+        canonical_slot="th17_ud0000.rpy",
+        injector_path=str(injector),
+        hook_dll_path=str(hook),
+        uses_appdata_profile=True,
+    )
+    appdata = tmp_path / "prefix/drive_c/users/root/AppData/Roaming/ShanghaiAlice/th17"
+    replay_dirs = (tmp_path / "instance/replay", appdata / "replay")
+    for replay_dir in replay_dirs:
+        (replay_dir / "snapshot").mkdir(parents=True)
+        (replay_dir / "snapshot/th17_001.bmp").write_bytes(b"stale")
+
+    instance.prepare_instance(config, str(replay), log=lambda _m: None)
+
+    for replay_dir in replay_dirs:
+        assert [p.name for p in replay_dir.iterdir()] == ["th17_ud0000.rpy"]
+
+
+def test_clear_directory_does_not_follow_symlinks(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_bytes(b"keep")
+    target = tmp_path / "replay"
+    target.mkdir()
+    (target / "link").symlink_to(outside, target_is_directory=True)
+
+    instance.clear_directory(str(target))
+
+    assert list(target.iterdir()) == []
+    assert (outside / "keep.txt").exists()
+
+
 def test_prepare_instance_skips_the_appdata_profile_for_other_titles(tmp_path, monkeypatch):
     monkeypatch.setattr(instance.getpass, "getuser", lambda: "root")
     game_dir = tmp_path / "games" / "th11"
