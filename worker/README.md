@@ -43,6 +43,7 @@
 | th14 東方輝針城 | `record_th14.py` | [docs/titles/th14.md](docs/titles/th14.md) | 画面静止のみ | 1280x960 |
 | th15 東方紺珠伝 | `record_th15.py` | [docs/titles/th15.md](docs/titles/th15.md) | 画面静止のみ | 1280x960 |
 | th16 東方天空璋 | `record_th16.py` | [docs/titles/th16.md](docs/titles/th16.md) | 画面静止＋一覧画面の照合 | 1280x960 |
+| th17 東方鬼形獣 | `record_th17.py` | [docs/titles/th17.md](docs/titles/th17.md) | 画面静止＋一覧画面の照合 | 1280x960 |
 | th20 東方錦上京 | `record_th20.py` | [docs/titles/th20.md](docs/titles/th20.md) | 画面静止のみ | 1280x960 |
 | th128 妖精大戦争 | `record_th128.py` | [docs/titles/th128.md](docs/titles/th128.md) | 画面静止のみ | 640x480 |
 
@@ -85,7 +86,7 @@
 | 変数 | 説明 |
 | --- | --- |
 | `JOB_ID` | ジョブ ID(DynamoDB キー・出力キーに使用) |
-| `GAME` | タイトル(`th06` / `th06c` / `th06nc` / `th07` / `th08` / `th09` / `th10` / `th11` / `th12` / `th13` / `th14` / `th15` / `th16` / `th20` / `th128`) |
+| `GAME` | タイトル(`th06` / `th06c` / `th06nc` / `th07` / `th08` / `th09` / `th10` / `th11` / `th12` / `th13` / `th14` / `th15` / `th16` / `th17` / `th20` / `th128`) |
 | `REPLAY_BUCKET` / `REPLAY_KEY` | アップロード済みリプレイの S3 位置 |
 | `OUTPUT_BUCKET` / `OUTPUT_BUCKET_REGION` | 録画動画・プレビュー画像の出力先バケット(CloudFront オリジン)とそのリージョン。パスを書くときに`outputRegion`としてDynamoDBへ記録する(`status.py`)。リージョン省略時は`AWS_REGION` |
 | `CHECKPOINT_BUCKET` / `CHECKPOINT_BUCKET_REGION` | 変換から再開するときに読む生データのチェックポイントの置き場。起動側は常に`OUTPUT_BUCKET`と同じ値を渡す(出力バケットが複数リージョンにあった頃の名残、[`0093`](../docs/decisions/0093-remove-gpu-fallback-region.md))。省略時も`OUTPUT_BUCKET` |
@@ -265,7 +266,7 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
   できない**。利用者の自己申告(`th10BugfixMarisaB`、既定false)に頼っており、誤った申告の
   リプレイはデシンクする([known-limitations §1](../docs/known-limitations.md#1-対応タイトルの拡大)、
   [`titles/th10.md`](docs/titles/th10.md))。
-- **対応タイトルは §1 の15本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
+- **対応タイトルは §1 の16本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
   対応 —— MOD 移植・実機検証。Issue #13 配下。同 §1)。
 
 **想定尺より大幅に早く終了した/タイムアウトへ近づいたジョブでは、検知ロジック側を疑う前に

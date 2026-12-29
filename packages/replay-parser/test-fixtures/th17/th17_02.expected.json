@@ -1,0 +1,49 @@
+{
+  "game": "th17",
+  "gameTitle": "東方鬼形獣 ～ Wily Beast and Weakest Creature.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/29 04:44",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 29,
+    "hours": 4,
+    "minutes": 44,
+    "seconds": null
+  },
+  "recordedAt": 1798487055,
+  "character": "Reimu O",
+  "characterNameJa": "霊夢O",
+  "characterNameEn": "Reimu Otter",
+  "difficulty": "Normal",
+  "stage": "Stage 1",
+  "score": 0,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "4.00",
+      "piv": 10000,
+      "lives": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 0,
+      "additional": null,
+      "frameCount": 2088
+    }
+  ],
+  "frameCount": 2088,
+  "saveCount": null,
+  "thprac": null
+}

@@ -112,6 +112,7 @@
 | [0098](0098-remove-gpu-steps.md) | 2026-12-26 | packages/shared / apps/api / apps/web / infra / docs | GPUの録画の段（`g6f.2xlarge`、実時間の倍速・等倍）とvCPUリース・専用ECR・AMIを廃止し、CPUのフレーム同期だけで録画する。過去ジョブの`gpu:*`を読む処理は残す(Issue #500、親 #499) | 有効 |
 | [0099](0099-remove-realtime-recording-path.md) | 2026-12-26 | worker / packages/shared / apps / docs | ワーカーから実時間の録画経路とGPU描画を撤去し、録画方式をフレーム同期の1本にする。ジョブ専用のPulseAudio sink・Xvfb・起動側が渡す`CAPTURE_MODE`は残す(Issue #501) | 有効（残していたMODの倍速・同期マーカーは[0100](0100-remove-realtime-code-from-mods.md)で撤去） |
 | [0100](0100-remove-realtime-code-from-mods.md) | 2026-12-29 | worker / docs | MODから倍速・実時間録画専用のコードを撤去する。`present/limiter`はメニュー操作の区間、`audio/dsound`は仮想ミキサへの通知のために残す(Issue #502) | 有効 |
+| [0101](0101-th17-score-uncap-exe-and-frame-sync-plan.md) | 2026-12-29 | worker / packages/shared | th17はスコアのカンスト解除版(`th17_score_uncap.exe`)で録画し、記録が無印の上限ちょうどのリプレイは再生がそれを超えてもずれとみなさない。段はth14〜th16と同じ(Issue #85) | 有効 |
 
 ## 書き方
 

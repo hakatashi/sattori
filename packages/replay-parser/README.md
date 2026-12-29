@@ -110,7 +110,7 @@ version word at offset 0x04.
 | `th15` | 東方紺珠伝 (LoLK) | Verified with `test-fixtures/` + screenshots |
 | `th16` | 東方天空璋 (HSiFS) | Verified with Silent Selene samples |
 | `th165` | 秘封ナイトメアダイアリー (VD) | **Unverified** (ported from threplay only; no test data obtained yet) |
-| `th17` | 東方鬼形獣 (WBaWC) | Verified with Silent Selene samples |
+| `th17` | 東方鬼形獣 (WBaWC) | Verified with checked-in replays in `test-fixtures/` (spell practice) + Silent Selene samples |
 | `th18` | 東方虹龍洞 (UM) | Same as above |
 | `th20` | 東方錦上京 (FW) | Verified with checked-in replays in `test-fixtures/` (full clears, a game over, Extra, spell practice and stage practice) + screenshots + Silent Selene samples; see "Notes on th20" below for fields this package reverse-engineered itself |
 

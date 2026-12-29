@@ -267,14 +267,16 @@ export const GAME_TITLES: Record<GameId, GameTitleInfo> = {
  * 録画、touhou-recorder reports/103・110、Issue #80）を追加した。
  * th16（東方天空璋。ver1.00a。th14・th15と同じ1280x960・DIK経由の入力注入、フレーム同期で
  * 録画、Issue #83）を追加した。
+ * th17（東方鬼形獣。ver1.00b＋スコアの上限を解除するパッチ。th14〜th16と同じ1280x960・DIK経由の
+ * 入力注入、フレーム同期で録画、Issue #85）を追加した。
  * th06とはリプレイのバージョンが非互換（`packages/replay-parser`がバージョン語で判別）
  * なため別`GameId`として扱う。
- * PoC（touhou-recorder）で E2E 実証済みなのはこの15本のみで、他タイトルは
+ * PoC（touhou-recorder）で E2E 実証済みなのはこの16本のみで、他タイトルは
  * MOD 移植（録画対応）が未着手（AGENTS.md 参照）。
  */
 export const SUPPORTED_GAME_IDS: readonly GameId[] = [
-  "th06", "th06c", "th06nc", "th07", "th08", "th09", "th10", "th11", "th12", "th13", "th14", "th15", "th16", "th20",
-  "th128",
+  "th06", "th06c", "th06nc", "th07", "th08", "th09", "th10", "th11", "th12", "th13", "th14", "th15", "th16", "th17",
+  "th20", "th128",
 ];
 
 export function isGameId(game: string): game is GameId {

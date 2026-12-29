@@ -101,6 +101,7 @@
     "cherryBugFix": "Cherry point display bug fix applied (BugFixCherry = 1)",
     "th10BugfixOption": "Marisa B's shot power bug fix option is available (BugFixTh10Power3)",
     "th12ScoreOverflowFix": "Score overflow bug fix at 2.1 billion points applied",
+    "th17ScoreUncap": "Score cap (9,999,999,990 points) removal patch applied (WBaWC score cap mod by 32th System)",
     "thpracApplied": "thprac v{{version}} applied",
     "thpracPurposeDesync": "Applied during recording to mitigate replay desync",
     "thpracPurposeFreezeFix": "Applied during recording to work around a bug that freezes the game right after selecting a replay"

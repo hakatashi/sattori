@@ -15,6 +15,8 @@ interface TitleInfo {
   th10BugfixOption?: boolean;
   /** スコア21億到達時のオーバーフローバグ修正がvpatchで適用済みか（th12）。 */
   th12ScoreOverflowFix?: boolean;
+  /** スコアの上限(99億9999万9990点)を解除するパッチが適用済みか（th17、worker/docs/titles/th17.md）。 */
+  th17ScoreUncap?: boolean;
   /** 録画時にアタッチしているthpracのバージョン（Issue #105）。`worker/games/{id}/`に
       同梱する実行ファイル名（`thprac.v{version}.exe`）と一致させること。 */
   thpracVersion?: string;
@@ -42,6 +44,7 @@ const TITLE_INFO: TitleInfo[] = [
   { id: "th14", version: "ver 1.00b" },
   { id: "th15", version: "ver 1.00b" },
   { id: "th16", version: "ver 1.00a" },
+  { id: "th17", version: "ver 1.00b", th17ScoreUncap: true },
   { id: "th20", version: "ver 1.00c", thpracVersion: "2.3.1.1", thpracPurpose: "desync" },
   { id: "th128", version: "ver 1.00a", thpracVersion: "2.3.1.1", thpracPurpose: "freezeFix" },
 ];
@@ -62,6 +65,7 @@ export function GameInfoPage() {
           cherryBugFix,
           th10BugfixOption,
           th12ScoreOverflowFix,
+          th17ScoreUncap,
           thpracVersion,
           thpracPurpose,
         }) => (
@@ -79,6 +83,9 @@ export function GameInfoPage() {
               )}
               {th12ScoreOverflowFix && (
                 <li className={styles.nestedItem}>{t("gameInfo.th12ScoreOverflowFix")}</li>
+              )}
+              {th17ScoreUncap && (
+                <li className={styles.nestedItem}>{t("gameInfo.th17ScoreUncap")}</li>
               )}
               {thpracVersion !== undefined && (
                 <>
