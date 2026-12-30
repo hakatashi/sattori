@@ -16,7 +16,7 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
-    date: "2026-12-30",
+    date: "2026-12-31",
     ja: "東方虹龍洞 (th18) の録画に対応",
     en: "Added support for recording Unconnected Marketeers (th18)",
     issueUrl: "https://github.com/hakatashi/sattori-dev/issues/86",
