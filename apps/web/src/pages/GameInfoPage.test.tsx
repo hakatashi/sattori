@@ -19,6 +19,7 @@ describe("GameInfoPage", () => {
     expect(screen.getByText("東方輝針城 ～ Double Dealing Character.")).toBeTruthy();
     expect(screen.getByText("東方天空璋 ～ Hidden Star in Four Seasons.")).toBeTruthy();
     expect(screen.getByText("東方鬼形獣 ～ Wily Beast and Weakest Creature.")).toBeTruthy();
+    expect(screen.getByText("東方虹龍洞 ～ Unconnected Marketeers.")).toBeTruthy();
     expect(screen.getByText("東方錦上京 ～ Fossilized Wonders.")).toBeTruthy();
     // th13とth20がどちらもver 1.00c。
     expect(screen.getAllByText("ver 1.00c")).toHaveLength(2);
@@ -35,18 +36,23 @@ describe("GameInfoPage", () => {
         "スコアのカンスト（99億9999万9990点）解除パッチ適用済み (WBaWC score cap mod by 32th System)",
       ),
     ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "スコアのカンスト（99億9999万9990点）解除パッチ適用済み (Unconnected Marketeers - Counterstop Removal Patch by 32th System)",
+      ),
+    ).toBeTruthy();
   });
 
-  it("th20・th128にthpracの適用バージョンを表示する(適用理由はタイトルごとに異なる)", () => {
+  it("th18・th20・th128にthpracの適用バージョンを表示する(適用理由はタイトルごとに異なる)", () => {
     // ワーカーがゲーム起動直後にアタッチしているthprac（Issue #105）。
-    // worker/games/th20/・worker/games/th128/ に同梱している thprac.v2.3.1.1.exe と
-    // 一致させること。th20はデシンク軽減が目的だが、th128はリプレイ選択直後の
+    // worker/games/ の th18・th20・th128 に同梱している thprac.v2.3.1.1.exe と
+    // 一致させること。th18・th20はデシンク軽減が目的だが、th128はリプレイ選択直後の
     // フリーズ回避が目的で理由が異なる(worker/docs/titles/th128.md)ため、
     // 表示文言もタイトルごとに分ける。
     render(<GameInfoPage />);
 
-    expect(screen.getAllByText("thprac v2.3.1.1 適用済み")).toHaveLength(2);
-    expect(screen.getByText("リプレイずれの軽減のため、録画時に適用しています")).toBeTruthy();
+    expect(screen.getAllByText("thprac v2.3.1.1 適用済み")).toHaveLength(3);
+    expect(screen.getAllByText("リプレイずれの軽減のため、録画時に適用しています")).toHaveLength(2);
     expect(
       screen.getByText("リプレイ選択直後にゲーム本体が停止する不具合を回避するため、録画時に適用しています"),
     ).toBeTruthy();

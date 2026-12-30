@@ -85,7 +85,7 @@ describe("RECORDING_PLANS", () => {
     ],
     [
       // 1280x960のタイトルは4xlarge帯が先。
-      ["th14", "th15", "th16", "th17", "th20"],
+      ["th14", "th15", "th16", "th17", "th18", "th20"],
       [
         "home",
         "cpu-fs-4xl:eu-south-2 c7i.4xlarge",

@@ -16,6 +16,13 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2026-12-30",
+    ja: "東方虹龍洞 (th18) の録画に対応",
+    en: "Added support for recording Unconnected Marketeers (th18)",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/86",
+    important: true,
+  },
+  {
     date: "2026-12-29",
     ja: "録画の残り時間の表示を実際の所要時間に近づけ、進捗バーが途中で戻ることがある問題を修正",
     en: "Made the remaining time shown while recording closer to the actual time, and fixed the progress bar sometimes moving backwards",
