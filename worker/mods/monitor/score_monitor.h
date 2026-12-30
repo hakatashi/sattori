@@ -45,10 +45,8 @@
 // 同様に完全一致を確認済み(reports/57、dllmain.cppのコメント参照)。ゲームデータの
 // バージョンが変われば無意味な値になりうる点には注意すること。
 //
-// th09はthprac(thprac_th09.cpp)にスコア表示/編集UIが無く、実機でのメモリ全域
-// スキャンでもスコアのRVAを特定できなかった(touhou-recorder reports/68)。
-// この場合`scoreWidth=0`を指定するとスコア読み取り自体をスキップし、
-// `baseResolved`のみをログ出力のゲートにしてlife等だけ監視できる。
+// th09はthpracにスコアの項目が無く、opentouhou(東方の移植版)の調査結果とth09.exe
+// ver1.50aの逆アセンブルから特定した(worker/docs/titles/th09.md)。
 
 namespace autoplay {
 
@@ -61,7 +59,7 @@ struct ScoreMonitorConfig {
     bool baseIsPointer = false;
 
     // スコア(基点からのオフセット、符号なし整数として読む)。
-    // widthが0なら記録しない(th09のようにスコアのRVAが未特定/存在しない場合向け)。
+    // widthが0なら記録しない(スコアのRVAが未特定/存在しない場合向け)。
     // この場合baseResolvedのみがログ出力のゲートになる。
     uint32_t scoreOffset = 0;
     uint8_t scoreWidth = 4;       // 1/2/4/8バイト、0で無効
@@ -80,6 +78,9 @@ struct ScoreMonitorConfig {
     uint8_t stageWidth = 0;
 
     // 残機(符号付き整数、またはfloat)。widthが0なら記録しない
+    // livesBaseRvaが0以外なら、残機だけは別の構造体から読む((moduleBase+livesBaseRva)に
+    // あるポインタの指す先が基点)。th09はスコアと対戦中の残機が別の構造体にある。
+    uint32_t livesBaseRva = 0;
     uint32_t livesOffset = 0;
     uint8_t livesWidth = 0;
     bool livesIsFloat = false;

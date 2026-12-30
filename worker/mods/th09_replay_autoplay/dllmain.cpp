@@ -40,22 +40,18 @@ const TitleSpec kSpec = {
     .menu = kMenu,
     .installFrameSync = InstallFrameSyncD3D8,
     .frameSyncStepDiv = 32,
-    // P1残機の監視(Issue #103の枠組み、touhou-recorder reports/68)。
-    // thprac(thprac_th09.cpp)のTH09Toolsから収集したRVA(絶対VA 0x4a7d94、
-    // image base 0x400000)を基点(RVA=0xa7d94)としたポインタ間接参照で、
-    // +0xa8がlife(0.5刻みの残機を2倍した整数、1〜10)。
-    //
-    // スコアはthprac_th09.cppにスコア表示/編集UIが無く既知のRVAが得られず、
-    // 実機でのメモリ全域スキャン(プレイヤー構造体・弾幕マネージャ構造体・
-    // BSS領域をint32/int64/floatで解釈)でも表示スコアと一致するアドレスを
-    // 発見できなかった(touhou-recorder reports/68)。scoreWidth=0を指定し
-    // スコア読み取り自体をスキップする(score_monitor.h参照)。P2側は
-    // ScoreMonitorConfigが単一のstage/lives/graze欄しか持たない構造上、
-    // 今回は自分側(P1)のみ監視する。
+    // P1のスコアと残機の監視(絶対VAはver1.50a、image base 0x400000。根拠はdocs/titles/th09.md)。
+    // スコアと残機は別の構造体にある。
+    // - スコア: 0x4a7dacのポインタの先(P1の成績)の+8。表示値の1/10。+4は画面に出ている値で、
+    //   +8へ数フレームかけて追いつく。P2は0x4a7de4。
+    // - 残機: 0x4a7d94のポインタの先(P1のPlayer)の+0xa8。0.5刻みの残機を2倍した整数(1〜10)。
+    // ScoreMonitorConfigが片側ぶんの欄しか持たないので、自分側(P1)だけを監視する。
     .scoreMonitor = {
-        .baseRva = 0xa7d94,
+        .baseRva = 0xa7dac,
         .baseIsPointer = true,
-        .scoreWidth = 0,
+        .scoreOffset = 0x8,
+        .scoreWidth = 4,
+        .livesBaseRva = 0xa7d94,
         .livesOffset = 0xa8,
         .livesWidth = 4,
     },

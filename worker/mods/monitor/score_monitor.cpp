@@ -40,6 +40,14 @@ bool ReadSigned(uintptr_t addr, uint8_t width, bool isFloat, int32_t* out) {
     return score_read::DecodeSigned(buf, width, isFloat, out);
 }
 
+// addr にあるポインタを読む。まだ0(未初期化)ならfalse。
+bool ReadPointer(uintptr_t addr, uintptr_t* out) {
+    uintptr_t ptr = 0;
+    if (!SafeReadRaw(addr, &ptr, sizeof(ptr)) || !ptr) return false;
+    *out = ptr;
+    return true;
+}
+
 // baseIsPointer に従って状態構造体の基点アドレスを解決する。
 // ポインタがまだ0(未初期化)の場合はfalseを返す(異常ではなく、
 // リプレイ開始前の一時的な状態として扱う)。
@@ -49,11 +57,7 @@ bool ResolveBase(uintptr_t moduleBase, uintptr_t* out) {
         *out = addr;
         return true;
     }
-    uintptr_t ptr = 0;
-    if (!SafeReadRaw(addr, &ptr, sizeof(ptr))) return false;
-    if (!ptr) return false;
-    *out = ptr;
-    return true;
+    return ReadPointer(addr, out);
 }
 
 DWORD WINAPI ScoreMonitorThread(LPVOID) {
@@ -82,7 +86,7 @@ DWORD WINAPI ScoreMonitorThread(LPVOID) {
         uintptr_t base = 0;
         if (ResolveBase(moduleBase, &base)) {
             uint64_t score = 0;
-            // scoreWidth==0はスコアRVA未特定のタイトル向け(th09)。スコアを
+            // scoreWidth==0はスコアRVA未特定のタイトル向け。スコアを
             // 読まずbaseResolvedのみをゲートにしてstage/lives/grazeだけ監視する。
             bool scoreReadOk = (g_config.scoreWidth == 0)
                 ? true
@@ -99,7 +103,11 @@ DWORD WINAPI ScoreMonitorThread(LPVOID) {
             if (scoreReadOk) {
                 int32_t stage = 0, lives = 0, graze = 0;
                 ReadSigned(base + g_config.stageOffset, g_config.stageWidth, false, &stage);
-                ReadSigned(base + g_config.livesOffset, g_config.livesWidth, g_config.livesIsFloat, &lives);
+                uintptr_t livesBase = base;
+                if (g_config.livesBaseRva && !ReadPointer(moduleBase + g_config.livesBaseRva, &livesBase)) {
+                    livesBase = 0;  // 未初期化。残機は0のまま
+                }
+                if (livesBase) ReadSigned(livesBase + g_config.livesOffset, g_config.livesWidth, g_config.livesIsFloat, &lives);
                 ReadSigned(base + g_config.grazeOffset, g_config.grazeWidth, false, &graze);
 
                 if (first || score != lastScore || stage != lastStage

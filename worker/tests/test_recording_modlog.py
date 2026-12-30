@@ -106,9 +106,9 @@ def test_check_replay_desync_skips_when_log_unreadable(tmp_path):
 
 
 def test_check_replay_desync_is_unverifiable_for_title_without_score_monitor(tmp_path):
-    # th09はスコアRVA未特定でMODが`score=0`固定のログを出す。照合すると常に不一致(true)に
+    # スコア監視の無いタイトルはMODが`score=0`固定のログを出す。照合すると常に不一致(true)に
     # なる不具合の回帰テスト。検証不能(None)でなければならない。
-    config = make_config(game_id="th09", instance_dir=str(tmp_path))
+    config = make_config(game_id="th095", instance_dir=str(tmp_path))
     with open(config.log_path, "w") as f:
         f.write("ScoreMonitor: score=0 stage=0 lives=4 graze=0 epoch_ms=1\n")
 
@@ -250,12 +250,23 @@ def test_is_score_zero_returns_false_when_expected_score_is_none(tmp_path):
 
 
 def test_is_score_zero_returns_false_when_game_has_no_score_monitor(tmp_path):
-    # th09はスコア監視が無いためリトライ対象としない(Issue #324)。
-    config = make_config(instance_dir=str(tmp_path), game_id="th09")
+    # スコア監視の無いタイトルは破棄の対象としない(Issue #324)。
+    config = make_config(instance_dir=str(tmp_path), game_id="th095")
     with open(config.log_path, "w") as f:
         f.write("ScoreMonitor: score=0 stage=0 lives=0 graze=0 epoch_ms=1\n")
 
     assert modlog.is_score_zero(config, 481237400) is False
+
+
+def test_th09_scores_are_scaled_but_unverifiable_without_expected_score(tmp_path):
+    # th09のスコアは表示値の1/10。リプレイに最終スコアが無いので、照合は検証不能(None)のまま。
+    config = make_config(instance_dir=str(tmp_path), game_id="th09")
+    with open(config.log_path, "w") as f:
+        f.write("ScoreMonitor: score=264658 stage=0 lives=1 graze=0 epoch_ms=1\n")
+
+    assert modlog.read_verified_scores(config.log_path, "th09") == [2646580]
+    assert modlog.check_replay_desync(config, None, log=lambda msg: None) is None
+    assert modlog.is_score_zero(config, None) is False
 
 
 def test_is_score_zero_returns_false_when_no_scores_recorded(tmp_path):
