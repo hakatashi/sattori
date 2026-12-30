@@ -45,6 +45,7 @@ GAME_SCORE_MULTIPLIERS = {
     "th15": 10,
     "th16": 10,
     "th17": 10,
+    "th18": 10,
     "th20": 10,
     "th128": 10,
 }
@@ -74,8 +75,8 @@ FINAL_STAGE_SCORE_AT_STAGE_END_GAMES = frozenset({"th06", "th06c", "th06nc", "th
 
 # スコアの上限を解除した実行ファイルで録画するタイトルの、無印の実行ファイルでの記録スコアの上限(表示値)。
 # 無印で上限に達したリプレイは、ヘッダには上限の値が残るが、解除版で再生するとそれを超えて伸びる
-# (docs/decisions/0101)。
-UNCAPPED_GAME_SCORE_CAPS = {"th17": 9_999_999_990}
+# (docs/decisions/0101・0103)。
+UNCAPPED_GAME_SCORE_CAPS = {"th17": 9_999_999_990, "th18": 9_999_999_990}
 
 
 def wait_for_log_marker(log_path, marker, timeout, poll_interval=0.1, log_all=False, seen_lines=None, log=print):
