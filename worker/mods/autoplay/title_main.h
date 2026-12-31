@@ -27,7 +27,7 @@ namespace autoplay {
 enum class InputPath {
     // IDirectInputDevice8::GetDeviceState の注入(PressKey、DIKスキャンコード)。th06〜th10・th12〜th15・th128
     kDInput,
-    // GetKeyboardState の IAT フックの注入(PressVKey、仮想キー)。th11・th20
+    // GetKeyboardState の IAT フックの注入(PressVKey、仮想キー)。th11・th18・th20
     kKeyboardState,
 };
 

@@ -27,6 +27,7 @@ After its initial release on 2026-08-22, we have been steadily adding features a
 * Legacy of Lunatic Kingdom (th15)
 * Hidden Star in Four Seasons (th16)
 * Wily Beast and Weakest Creature (th17)
+* Unconnected Marketeers (th18)
 * Fossilized Wonders (th20)
 
 ## License / Disclaimer

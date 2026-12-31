@@ -82,6 +82,8 @@ const TITLE_ESTIMATES: Readonly<Partial<Record<GameId, TitleEstimate>>> = {
   th15: title(3.2, 2.7, 4.6, 2.49, 2.83),
   th16: title(3.5, 2.7, 4.9, 2.17, 2.47),
   th17: title(3, 2.7, 5, 2.26, 2.39),
+  // docs/reports/2026-12-30-th18-ec2-verification.md・2026-12-30-th18-local-verification.md
+  th18: title(4.1, 2.9, 5.2, 1.73, 2.05),
   th20: title(3.5, 2.7, 4.9, 2.02, 2.24),
 };
 

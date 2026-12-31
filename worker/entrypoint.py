@@ -163,6 +163,7 @@ RECORDING_SCRIPTS = {
     "th15": "record_th15.py",
     "th16": "record_th16.py",
     "th17": "record_th17.py",
+    "th18": "record_th18.py",
     "th20": "record_th20.py",
     "th128": "record_th128.py",
 }

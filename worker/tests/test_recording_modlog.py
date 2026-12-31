@@ -297,6 +297,12 @@ def test_game_score_multipliers_includes_th17():
     assert modlog.GAME_SCORE_MULTIPLIERS["th17"] == 10
 
 
+def test_game_score_multipliers_includes_th18():
+    # th18はthprac_th18.cppのSCORE(内部値)が画面表示値の1/10。
+    assert modlog.GAME_SCORE_MULTIPLIERS["th18"] == 10
+
+
+@pytest.mark.parametrize("game_id", ["th17", "th18"])
 @pytest.mark.parametrize(("expected", "scores", "desync"), [
     # 無印の実行ファイルでカンストしたリプレイは、解除版で再生すると記録スコアを超える(docs/decisions/0101)。
     (9_999_999_990, [9_900_000_000, 10_406_267_290], False),
@@ -304,8 +310,8 @@ def test_game_score_multipliers_includes_th17():
     # 上限ちょうどでない記録スコアを超えたら、従来どおりずれとみなす。
     (9_000_000_000, [8_000_000_000, 10_406_267_290], True),
 ])
-def test_check_replay_desync_th17_recorded_at_the_vanilla_score_cap(expected, scores, desync):
-    config = make_config(game_id="th17")
+def test_check_replay_desync_recorded_at_the_vanilla_score_cap(game_id, expected, scores, desync):
+    config = make_config(game_id=game_id)
     assert modlog.check_replay_desync(config, expected, log=lambda _: None, scores=scores) is desync
 
 
