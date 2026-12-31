@@ -46,7 +46,8 @@
 // バージョンが変われば無意味な値になりうる点には注意すること。
 //
 // th09はthpracにスコアの項目が無く、opentouhou(東方の移植版)の調査結果とth09.exe
-// ver1.50aの逆アセンブルから特定した(worker/docs/titles/th09.md)。
+// ver1.50aの逆アセンブルから特定した(worker/docs/titles/th09.md)。最終スコアがリプレイに無いので、
+// ずれの判定はこの行ではなく th09_replay_autoplay/stage_start_score の行で行う。
 
 namespace autoplay {
 

@@ -71,7 +71,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 | ソース | 役割 |
 | --- | --- |
 | `core/log.*` | MODログ(`thNN_autoplay.log`)。契約行は `LogStep()`・`LogSequenceComplete()` で出す |
-| `core/log_contract.h` | **ワーカーが正規表現・部分一致で読む行の書式**(`Step N:`・`sequence complete`・`WaitForStableWindow: stable`・`ScoreMonitor: ...`・`FrameSync: capture start / unthrottled / capture stopped`・行頭の時刻)。変えるときは読む側(`recording/modlog.py`・`framesync.py`)も直す。両側のテストが同じゴールデンを読む(§9) |
+| `core/log_contract.h` | **ワーカーが正規表現・部分一致で読む行の書式**(`Step N:`・`sequence complete`・`WaitForStableWindow: stable`・`ScoreMonitor: ...`・`StageStartScore: ...`・`FrameSync: capture start / unthrottled / capture stopped`・行頭の時刻)。変えるときは読む側(`recording/modlog.py`・`framesync.py`)も直す。両側のテストが同じゴールデンを読む(§9) |
 | `core/runtime_config.*` | **MODが読む環境変数はここでだけ読む**(DllMainで1回)。描画の補正用(`D3D11_DECODE_BC7`・`D3DX_AREA_FILTER`)を `RuntimeConfig:` へ出し、`FRAME_SYNC_PIPE` 設定時は追加で 9 種のフレーム同期変数(`FRAME_SYNC_PIPE`・`FRAME_SYNC_STOP`・`FRAME_SYNC_AUDIO`・`FRAME_SYNC_STEP_DIV`・`FRAME_SYNC_SKIP_PRESENT`・`FRAME_SYNC_PIPELINE`・`FRAME_SYNC_THROTTLE_WHILE_THREADS`・`FRAME_SYNC_THREAD_MAX_MS`・`FRAME_SYNC_AUDIO_REFILL_WAIT_MS`)を `RuntimeConfig(FrameSync):` で出す |
 | `core/time_scale.*` | メニュー操作の待ち(`MenuSleep`)。フレーム同期時は `SetMenuSleepHandler` で Present の回数を数える待ちへ切り替わり、無効なら `Sleep` になる。起動待ちのタイムアウト(実時間)には使わない |
 | `core/pe_iat.*` | IATの書き換え(名前・序数・DLL名の前方一致、複数DLLへの冪等な適用)と、`GetProcAddress` の横取りの登録表(`procaddr::Override`) |
@@ -126,6 +126,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 | ソース | 役割 |
 | --- | --- |
 | `monitor/score_monitor.*` | ゲーム内スコア・ステージ番号・残機・グレイズの定期サンプリング(reports/50、Issue #103)。フレーム同期時は高倍速での終端取りこぼし防止のため上限 `20ms` へ詰めて動作する。RVAはタイトル毎に`dllmain.cpp`で指定(`th09` はスコアと残機の基点が別の構造体なので `livesBaseRva` を使う、[titles/th09.md](titles/th09.md)参照) |
+| `th09_replay_autoplay/stage_start_score.*` | th09だけ。面の読み込みでスコアが記録値に上書きされる直前の値を`StageStartScore:`行に出す([`decisions/0104`](../../docs/decisions/0104-th09-desync-check-by-stage-start-scores.md)) |
 | `research/archive/mod-probes/` | RVA特定用の診断専用コード(ビルド対象外) |
 
 ## 9. テストと検査
@@ -135,7 +136,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 | `make -C worker/mods test` | `tests/test_*.cpp`(ホストの g++): BC7展開・文字縮小・環境変数(フレーム同期含む)・仮想時計・音声ミキシング・ピクセル形式変換・スコア読み取り・ログ契約(FrameSync 3行含む) |
 | `make -C worker/mods check-imports` | 全DLL・EXE(19ファイル)のインポートに MinGW ランタイム(`libgcc_s`・`libstdc++`・`libwinpthread`)が出ていないか確認(`KERNEL32.dll`・`msvcrt.dll`・`USER32.dll` 等のみ) |
 | `make -C worker/mods check-compile` | `CHECK_ONLY_SRCS_64` のコンパイル確認(`present/dxgi.cpp` は `th06c`/`th06nc` に組み込み済みのため現在空) |
-| `worker/tests/test_mod_log_contract.py` | `tests/log_contract_golden.txt`(FrameSync 3行を含む7行)をワーカー側の正規表現と突き合わせる |
+| `worker/tests/test_mod_log_contract.py` | `tests/log_contract_golden.txt`(FrameSync 3行を含む8行)をワーカー側の正規表現と突き合わせる |
 
 CI(`.github/workflows/test.yml` の `mods-build-smoketest`)は `make all check` を実行する。
 **実機注入の代わりにはならない**ので、MODを変えたら MOD 統合テスト

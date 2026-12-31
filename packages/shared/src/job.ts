@@ -420,7 +420,8 @@ export interface JobRecord {
    * 録画終了時のゲーム内スコアが `replayInfo.score`（リプレイファイルの記録スコア）と
    * 一致しなかった疑い（リプレイずれ／デシンク、Issue #103）。ワーカーが録画成功を
    * 確定させた直後に一度だけ判定し、`status` が converting 以降になった時点で値を持つ
-   * （`worker/recording/modlog.py` の `check_replay_desync()`）。
+   * （`worker/recording/modlog.py` の `check_replay_desync()`）。最終スコアの記録が無い th09 は
+   * 面の切り替わりのスコアで判定し、最後の面は検証できない（`docs/decisions/0104`）。
    *
    * MOD が RVA 直指定で読んでいるゲーム内部の生値に基づく判定であり、信頼性は高くない
    * （ゲームデータのバージョン差で無意味な値になりうる、touhou-recorder

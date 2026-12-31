@@ -102,11 +102,10 @@ ver1.00aに公開のカンスト解除パッチを自前で当てた実行ファ
 [`decisions/0103`](decisions/0103-th18-self-built-score-uncap-exe.md)、[`worker/docs/titles/th18.md`](../worker/docs/titles/th18.md)）。
 MOD統合テストにはまだ登録していない（検証用の固定リプレイが無い）。
 
-### th09はリプレイずれの事後検知が機能しない
+### th09は最後の面のリプレイずれを検知できない
 
-th09（東方花映塚）はゲーム内のスコアは読めるが、リプレイに最終スコアが記録されていないため、
-他タイトルが使うスコア突き合わせによるデシンク事後検知（`JobRecord.desyncDetected`、§3参照）が
-動作しない（[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
+th09（東方花映塚）のリプレイには最終スコアが無く、面の切り替わりのスコアで照合する。最後の面の中で起きたずれと、
+1面だけのリプレイ（Matchモードなど）は検知できない（§3、[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
 
 ## 2. th20 固有の制約
 
@@ -184,11 +183,10 @@ touhou-recorder reports/57・62）。
 **th20で記録者がthpracの「PIVオーバーフロー抑制」を使っていたリプレイは、まだ偽陽性になる**
 （[報告書](reports/2026-11-24-desync-false-positive-investigation.md) §4.2・§5 P4）。
 
-**th09だけはこの事後検知が機能しない**。スコアのRVAは特定済みでMODも監視しているが
-（[検証記録](reports/2026-12-30-th09-score-rva.md)）、リプレイに最終スコアが無く照合先が無い。
-途中の面は次の面の開始時のスコアと比べられるが、再生時にその値で上書きされるので、上書き前の値を
-取り出す処理が要る（未実装、Issue #524。[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
-th09のジョブは`JobRecord.desyncDetected`が常にnull（検証不能）になる。
+**th09だけは判定の方法が違う**。リプレイに最終スコアが無いため、面の切り替わりごとに、終わった面の
+ゲーム内スコアを次の面の開始時の記録スコアと比べる（[`decisions/0104`](decisions/0104-th09-desync-check-by-stage-start-scores.md)）。
+最後の面は終了時のスコアが記録に無く検証できないが、それより前がすべて一致すれば`desyncDetected`は`false`になる。
+1面だけのリプレイ（Matchモードなど）は`null`（検証不能）になる。
 
 ### タイムアウト打ち切りは警告付き配信に留まる(Issue #161)
 

@@ -115,6 +115,7 @@
 | [0101](0101-th17-score-uncap-exe-and-frame-sync-plan.md) | 2026-12-29 | worker / packages/shared | th17はスコアのカンスト解除版(`th17_score_uncap.exe`)で録画し、記録が無印の上限ちょうどのリプレイは再生がそれを超えてもずれとみなさない。段はth14〜th16と同じ(Issue #85) | 有効 |
 | [0102](0102-phase-estimate-from-measured-medians.md) | 2026-12-29 | packages/shared / apps/api / apps/web / docs | ジョブの残り時間はフェーズごとの実測の中央値で見積もり、進行中の速度で補正する。バーの重みは固定して後退させない。自宅の速度は単独実行の実測とする(Issue #519) | 有効 |
 | [0103](0103-th18-self-built-score-uncap-exe.md) | 2026-12-30 | worker / packages/shared / docs | th18は公開のカンスト解除パッチを`scripts/build-th18-score-uncap.py`で無印の実行ファイルへ静的に当て、thpracを併用して録画する。クリアボーナスはMODが足す。判定・段・終了検知はth17と同じ(Issue #86) | 有効 |
+| [0104](0104-th09-desync-check-by-stage-start-scores.md) | 2027-01-01 | worker | th09のリプレイずれは、面の読み込みで上書きされる直前のスコアをMODが記録値と並べてログに出し、面の切り替わりごとに比べて判定する。最後の面は検証できないが、ほかが一致すればずれ無しとする(Issue #524) | 有効 |
 
 ## 書き方
 
