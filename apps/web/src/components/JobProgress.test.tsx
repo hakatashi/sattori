@@ -83,20 +83,6 @@ describe("JobProgressView のダウンロード", () => {
     const link = screen.getByText("動画をダウンロード") as HTMLAnchorElement;
     expect(link.href).toBe(buildDoneJob().downloadUrl);
     expect(screen.queryByText("変換前の動画をダウンロード")).toBeNull();
-    expect(screen.queryByText(/録画したままのデータです/)).toBeNull();
-  });
-
-  it("変換前の動画には前後に余分な場面が入ることを説明する(Issue #494)", () => {
-    render(<JobProgressView job={buildDoneJob()} loadError={null} />);
-
-    expect(screen.getByText(/録画したままのデータです/)).toBeTruthy();
-    expect(screen.queryByText(/倍速の早送りになっています/)).toBeNull();
-  });
-
-  it("倍速で録画した過去のジョブでは、変換前の動画が早送りであることも説明する(Issue #494)", () => {
-    render(<JobProgressView job={buildDoneJob({ recordingSpeed: 3 })} loadError={null} />);
-
-    expect(screen.getByText(/3倍速の早送りになっています/)).toBeTruthy();
   });
 
   it("downloadExpiresAtがあればダウンロード期限が表示される", () => {

@@ -15,16 +15,17 @@ interface TitleInfo {
   th10BugfixOption?: boolean;
   /** スコア21億到達時のオーバーフローバグ修正がvpatchで適用済みか（th12）。 */
   th12ScoreOverflowFix?: boolean;
-  /** スコアの上限(99億9999万9990点)を解除するパッチが適用済みか（th17、worker/docs/titles/th17.md）。 */
-  th17ScoreUncap?: boolean;
+  /** スコアの上限(99億9999万9990点)を解除するパッチ（適用しているパッチの名称。th17・th18、
+      worker/docs/titles/th17.md・th18.md）。 */
+  scoreUncapPatch?: string;
   /** 録画時にアタッチしているthpracのバージョン（Issue #105）。`worker/games/{id}/`に
       同梱する実行ファイル名（`thprac.v{version}.exe`）と一致させること。 */
   thpracVersion?: string;
   /** thpracを適用している理由。タイトルによって異なるため、`thpracVersion`とセットで
-      必ず指定すること（Issue #78のレビュー指摘。th20はデシンク軽減が主目的だが、
+      必ず指定すること（Issue #78のレビュー指摘。th18・th20はデシンク軽減が主目的だが、
       th128はリプレイ選択直後のフリーズ回避が主目的で、デシンク軽減の効能ではない
       —— worker/docs/titles/th128.md参照）。
-      "desync": リプレイずれの軽減が目的（th20、worker/docs/titles/th20.md）。
+      "desync": リプレイずれの軽減が目的（th18・th20、worker/docs/titles/th18.md・th20.md）。
       "freezeFix": リプレイ選択直後のフリーズ回避が目的（th128、worker/docs/titles/th128.md）。 */
   thpracPurpose?: "desync" | "freezeFix";
 }
@@ -44,7 +45,14 @@ const TITLE_INFO: TitleInfo[] = [
   { id: "th14", version: "ver 1.00b" },
   { id: "th15", version: "ver 1.00b" },
   { id: "th16", version: "ver 1.00a" },
-  { id: "th17", version: "ver 1.00b", th17ScoreUncap: true },
+  { id: "th17", version: "ver 1.00b", scoreUncapPatch: "WBaWC score cap mod by 32th System" },
+  {
+    id: "th18",
+    version: "ver 1.00a",
+    scoreUncapPatch: "Unconnected Marketeers - Counterstop Removal Patch by 32th System",
+    thpracVersion: "2.3.1.1",
+    thpracPurpose: "desync",
+  },
   { id: "th20", version: "ver 1.00c", thpracVersion: "2.3.1.1", thpracPurpose: "desync" },
   { id: "th128", version: "ver 1.00a", thpracVersion: "2.3.1.1", thpracPurpose: "freezeFix" },
 ];
@@ -65,7 +73,7 @@ export function GameInfoPage() {
           cherryBugFix,
           th10BugfixOption,
           th12ScoreOverflowFix,
-          th17ScoreUncap,
+          scoreUncapPatch,
           thpracVersion,
           thpracPurpose,
         }) => (
@@ -84,8 +92,10 @@ export function GameInfoPage() {
               {th12ScoreOverflowFix && (
                 <li className={styles.nestedItem}>{t("gameInfo.th12ScoreOverflowFix")}</li>
               )}
-              {th17ScoreUncap && (
-                <li className={styles.nestedItem}>{t("gameInfo.th17ScoreUncap")}</li>
+              {scoreUncapPatch !== undefined && (
+                <li className={styles.nestedItem}>
+                  {t("gameInfo.scoreUncap", { patch: scoreUncapPatch })}
+                </li>
               )}
               {thpracVersion !== undefined && (
                 <>

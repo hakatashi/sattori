@@ -151,8 +151,8 @@ export interface GetJobResponse {
   replayInfo: ReplayInfo | null;
   /**
    * 倍速録画（Issue #288）で録ったジョブの録画速度（`recordingSpeedOf()`で正規化した値）。倍速録画は
-   * 廃止した（`docs/decisions/0099`）ので、新しいジョブは常に1。完了済みの過去のジョブで、変換前の動画が
-   * 早送りであることを断るためにだけ使う。
+   * 廃止した（`docs/decisions/0099`）ので、新しいジョブは常に1。現在のフロントは表示に使わず、
+   * 開いたままの古いフロントのために残している。
    */
   recordingSpeed: RecordingSpeed;
   /** このジョブの録画方式（Epic #399、Issue #387）。新しいジョブは常に`frameSync`。 */

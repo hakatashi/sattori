@@ -100,7 +100,7 @@
     "cherryBugFix": "桜点表示バグ修正適用済み (BugFixCherry = 1)",
     "th10BugfixOption": "魔理沙Bのショット威力バグ修正オプションが利用可能 (BugFixTh10Power3)",
     "th12ScoreOverflowFix": "スコア21億でのオーバーフローバグ修正適用済み",
-    "th17ScoreUncap": "スコアのカンスト（99億9999万9990点）解除パッチ適用済み (WBaWC score cap mod by 32th System)",
+    "scoreUncap": "スコアのカンスト（99億9999万9990点）解除パッチ適用済み ({{patch}})",
     "thpracApplied": "thprac v{{version}} 適用済み",
     "thpracPurposeDesync": "リプレイずれの軽減のため、録画時に適用しています",
     "thpracPurposeFreezeFix": "リプレイ選択直後にゲーム本体が停止する不具合を回避するため、録画時に適用しています"
@@ -224,8 +224,6 @@
     "previewVideoLabel": "録画した動画のプレビュー",
     "download": "動画をダウンロード",
     "downloadOriginal": "変換前の動画をダウンロード",
-    "originalNote": "変換前の動画は録画したままのデータです。前後にメニュー画面などが入ることがあります。",
-    "originalNoteSpeedup": "また、{{speed}}倍速の早送りになっています。",
     "downloadExpiresAt": "{{date}} までダウンロードできます",
     "hint": "このページを閉じても録画・変換処理は中断されません。いつでもこのページに戻って状況を確認できます。",
     "pollError": "状態の取得に失敗しました。再試行します…"

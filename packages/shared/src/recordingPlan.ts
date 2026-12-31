@@ -154,9 +154,10 @@ interface FrameSyncFactors {
 // docs/reports/2026-11-23-th20-th06nc-frame-sync-ec2-verification.md、th14は
 // docs/reports/2026-11-23-th14-frame-sync-ec2-verification.md、th16は
 // docs/reports/2026-11-30-th16-ec2-verification.md、th17は
-// docs/reports/2026-12-29-th17-ec2-verification.md）、自宅は自宅ワーカー機の単独実行での
-// 実測（docs/reports/2026-12-29-home-worker-single-job-speed.md。th14・th16は本番の自宅ジョブと
-// 合わせた中央値。自宅ワーカーの並列度を上げるなら測り直すこと）。
+// docs/reports/2026-12-29-th17-ec2-verification.md、th18は
+// docs/reports/2026-12-30-th18-ec2-verification.md）、自宅は自宅ワーカー機の単独実行での
+// 実測（docs/reports/2026-12-29-home-worker-single-job-speed.md、th18は
+// 2026-12-30-th18-local-verification.md。th14・th16は本番の自宅ジョブと合わせた中央値。自宅ワーカーの並列度を上げるなら測り直すこと）。
 const TH12_FACTORS: FrameSyncFactors = { home: 3.6, twoXl: 2.2, fourXl: 3.1 };
 const TH06_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.9, fourXl: 5.2 };
 const TH06C_FACTORS: FrameSyncFactors = { home: 5.0, twoXl: 3.5, fourXl: 4.5 };
@@ -171,6 +172,7 @@ const TH06NC_FACTORS: FrameSyncFactors = { home: 1.35, twoXl: 1.2, fourXl: 1.7 }
 const TH14_FACTORS: FrameSyncFactors = { home: 1.2, twoXl: 0.75, fourXl: 1.1 };
 const TH16_FACTORS: FrameSyncFactors = { home: 1.2, twoXl: 0.8, fourXl: 1.3 };
 const TH17_FACTORS: FrameSyncFactors = { home: 1.0, twoXl: 0.7, fourXl: 1.1 };
+const TH18_FACTORS: FrameSyncFactors = { home: 1.1, twoXl: 0.8, fourXl: 1.3 };
 const TH15_FACTORS: FrameSyncFactors = { home: 1.1, twoXl: 0.95, fourXl: 1.7 };
 const TH20_FACTORS: FrameSyncFactors = { home: 1.1, twoXl: 0.95, fourXl: 1.5 };
 
@@ -187,7 +189,7 @@ function frameSyncLowResPlan(factors: FrameSyncFactors): RecordingStep[] {
 }
 
 /**
- * 1280x960のタイトル（th14〜th17・th20）の計画: 自宅 → `c7i.4xlarge` → `.2xlarge`帯（推定尺が長いと飛ばす。すべて
+ * 1280x960のタイトル（th14〜th18・th20）の計画: 自宅 → `c7i.4xlarge` → `.2xlarge`帯（推定尺が長いと飛ばす。すべて
  * フレーム同期）。CPU負荷が高く、`.4xlarge`のほうが速度が単価の比より速いので`.4xlarge`が先。
  */
 function frameSync1280Plan(factors: FrameSyncFactors): RecordingStep[] {
@@ -206,7 +208,7 @@ function frameSync1280Plan(factors: FrameSyncFactors): RecordingStep[] {
  *
  * - 640x480のタイトルと th06nc（720p、MODがBC7テクスチャを展開するCPU描画）: 自宅→`.2xlarge`帯→`c7i.4xlarge`
  *   （`docs/decisions/0078`・`0080`・`0081`）。
- * - th14〜th17・th20（1280x960）: CPU負荷が高いので`.4xlarge`帯が先（`docs/decisions/0078`・`0081`・`0085`・`0091`・`0101`）。
+ * - th14〜th18・th20（1280x960）: CPU負荷が高いので`.4xlarge`帯が先（`docs/decisions/0078`・`0081`・`0085`・`0091`・`0101`・`0103`）。
  *
  * すべてフレーム同期で、段によって変わるのは速度だけ（品質は同じ）。
  */
@@ -225,6 +227,7 @@ export const RECORDING_PLANS: Readonly<Partial<Record<GameId, readonly Recording
   th15: frameSync1280Plan(TH15_FACTORS),
   th16: frameSync1280Plan(TH16_FACTORS),
   th17: frameSync1280Plan(TH17_FACTORS),
+  th18: frameSync1280Plan(TH18_FACTORS),
   th20: frameSync1280Plan(TH20_FACTORS),
   th06nc: frameSyncLowResPlan(TH06NC_FACTORS),
 };

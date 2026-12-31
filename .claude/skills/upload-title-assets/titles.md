@@ -29,6 +29,7 @@ WINEPREFIX の作成は同 §3 にある。
 - [14. th14（東方輝針城）](#14-th14東方輝針城)
 - [15. th16（東方天空璋）](#15-th16東方天空璋)
 - [16. th17（東方鬼形獣）](#16-th17東方鬼形獣)
+- [17. th18（東方虹龍洞）](#17-th18東方虹龍洞)
 
 ## 1. th06（東方紅魔郷）
 
@@ -276,7 +277,7 @@ aws s3 cp /tmp/th20-assets.tar.gz \
 > （`recording.instance.resolve_appdata_dir()`）ので、コンテナの実行ユーザー（root）と
 > 一致させる必要はない。
 
-**thprac を更新するとき（th20・th128 共通）**: exe のファイル名にバージョンが入っているので、資産と
+**thprac を更新するとき（th18・th20・th128 共通）**: exe のファイル名にバージョンが入っているので、資産と
 ワーカーイメージの片方だけを入れ替えると thprac が見つからなくなる。次の順で行う。
 
 1. [公式リリース](https://github.com/touhouworldcup/thprac/releases)から exe を取得し、sha256 をリリースの表示と照合する。
@@ -401,4 +402,30 @@ tar -czf /tmp/th17-assets.tar.gz \
   mods/th17_replay_autoplay/build/th17_hook.dll
 aws s3 cp /tmp/th17-assets.tar.gz \
   "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/th17/assets.tar.gz"
+```
+
+## 17. th18（東方虹龍洞）
+
+`worker/games/th18`・`worker/prefixes/th18-wined3d-gl` が原本（**ver1.00a**）。
+
+1. **録画に使うのは`th18_score_uncap.exe`**（スコアのカンストを解除するパッチを当てた実行ファイル）。配布物は無いので、
+   下のスクリプトで無印の`th18.exe`から作り、`games/th18/`直下に必ず同梱する（`worker/docs/titles/th18.md`）。
+2. **thprac 本体（`thprac.v2.3.1.1.exe`）を`games/th18/`直下に同梱する**。無くても録画は成功するが、カードの効果が巻き戻る
+   不具合でリプレイがずれる（th20と同じく気づきにくい）。更新の順序は§11。
+3. **cfg（`th18.cfg`）はウィンドウモードのものを `games/th18/` 直下に必ず同梱する**。`%APPDATA%`へは`prepare_instance()`が毎回配置する。
+4. **プレフィックスの`%APPDATA%/ShanghaiAlice/th18/`にスコアファイル（`scoreth18.dat`・`scoreth18bak.dat`）と`replay/`を残さない**
+   （下のtarで除外する）。MODはExtra未解放の前提でDown x3を押すので、Extraを解放したスコアファイルが入るとReplayに着地しない。
+5. WINEPREFIXは`setup_wineprefix.sh`で新規に作る（SKILL.md §3、`prefixes/th18-wined3d-gl`）。
+
+```bash
+python3 ../scripts/build-th18-score-uncap.py games/th18/th18.exe games/th18/th18_score_uncap.exe
+tar -czf /tmp/th18-assets.tar.gz \
+  "${TAR_EXCLUDES[@]}" --exclude='scoreth18.dat' --exclude='scoreth18bak.dat' \
+  --exclude='prefixes/th18-wined3d-gl/drive_c/users/*/AppData/Roaming/ShanghaiAlice/th18/replay' \
+  games/th18 \
+  prefixes/th18-wined3d-gl \
+  mods/common/build/injector.exe \
+  mods/th18_replay_autoplay/build/th18_hook.dll
+aws s3 cp /tmp/th18-assets.tar.gz \
+  "s3://${SATTORI_TITLE_ASSETS_BUCKET}/titles/th18/assets.tar.gz"
 ```

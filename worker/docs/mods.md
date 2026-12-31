@@ -37,7 +37,7 @@
 
 ### 1.1 タイトル定義(`autoplay/title_main.*`・`menu_script.*`、Issue #394)
 
-th06〜th20・th128(32bit、12本)の `dllmain.cpp` は、`TitleSpec`(`autoplay/title_main.h`)という**宣言**を
+th06〜th20・th128(32bit、15本)の `dllmain.cpp` は、`TitleSpec`(`autoplay/title_main.h`)という**宣言**を
 書いて `DEFINE_TITLE(kSpec)` するだけで、`DllMain` と `AutoPlayThread` の流れは `autoplay::TitleDllMain` が持つ
 (`LogInit` → `InitRuntimeConfig` → 入力フック → 文字フィルタ → フレーム同期 →
 DirectSoundフック → ScoreMonitor → AutoPlayThread)。**この流れ・フレーム同期の分岐をタイトル側に
@@ -46,7 +46,7 @@ DirectSoundフック → ScoreMonitor → AutoPlayThread)。**この流れ・フ
 | `TitleSpec` の項目 | 内容 |
 | --- | --- |
 | `name` | タイトルID。ログ名(`<name>_autoplay.log`)と `sequence complete` 行に使う |
-| `input` | キーの注入経路。`kDInput`(`GetDeviceState`、`PressKey`)か `kKeyboardState`(`GetKeyboardState`、`PressVKey`。th11・th20) |
+| `input` | キーの注入経路。`kDInput`(`GetDeviceState`、`PressKey`)か `kKeyboardState`(`GetKeyboardState`、`PressVKey`。th11・th18・th20) |
 | `titleWaitMs` | タイトル画面の待ち |
 | `firstStep`・`menu` | メニュー操作。`menu` は `MenuStep`(キー・回数・待ち・`Step N:` の文言)の並びで、実行は `RunMenuScript`(`autoplay/menu_script.*`)が行う。th10 だけ Step 0 始まり |
 | `textFilter` | 文字の縮小フィルタ(th10・th11・th12・th128・th13) |
@@ -91,7 +91,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 
 | ソース | 役割 |
 | --- | --- |
-| `input/dinput.*` | `DirectInput8Create` → `CreateDevice` → `GetDeviceState` の連鎖でキーを注入する(`PressKey`、DIKコード)。TH10以降の一部(th11・th20)は `GetKeyboardState` のIATフック(`PressVKey`)。どちらの経路を使うかはタイトルごとに実機で確かめてある([titles/](titles/README.md)) |
+| `input/dinput.*` | `DirectInput8Create` → `CreateDevice` → `GetDeviceState` の連鎖でキーを注入する(`PressKey`、DIKコード)。TH10以降の一部(th11・th18・th20)は `GetKeyboardState` のIATフック(`PressVKey`)。どちらの経路を使うかはタイトルごとに実機で確かめてある([titles/](titles/README.md)) |
 | `input/dxlib_input.*` | th06c/th06nc(DXライブラリ)向け。`GetKeyboardState`(th06ncは`GetAsyncKeyState`も)を`GetProcAddress`経由で差し替える |
 | `input/key_inject.h` | 押し離しの共通部。単位はミリ秒ではなく**ポーリングの回数**(タイトルでfpsが10倍以上違うため)。`FRAME_SYNC_PIPE` 有効時、D3D11/DXライブラリタイトルでは `PressVKey` 待ちをフレーム待機へ委譲する |
 
@@ -105,7 +105,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 | `present/limiter.*` | Present の60fpsの上限。フレーム同期が上限を解除していない区間(起動〜メニュー操作の完了、録画の停止後)で働く。**実時間の録画の名残ではないので消さないこと**([`decisions/0100`](../../docs/decisions/0100-remove-realtime-code-from-mods.md)) |
 | `present/capture/frame_sync.*` | フレーム同期コーディネータ。最初の Present で仮想時計を開始し、`MENU_WAIT`/シーケンス完了時に上限を解除(`SetUnthrottled(true)`)、Present ごとに仮想時計の進行・バックバッファ読み出し・仮想音声ミキシングを駆動する |
 | `present/capture/pipe_writer.*`・`pixel_format.h`・`readback.h`・`d3d_surface_capture.h` | FIFOパイプ書き込み(任意ストライド行書き・ピクセル形式変換)と D3D8/D3D9 共有のPOD読み出し基盤(パイプライン読み出しと `GetRasterStatus` フック) |
-| `present/capture/d3d8_readback.*`・`d3d9_readback.*`・`d3d11_readback.*` | バックエンド別エントリ。`InstallFrameSyncD3D8`(th06 は `stepDiv=1024`、th07/th08/th09 は `32`)、`InstallFrameSyncD3D9`(th10/th11/th12/th128/th13/th14/th15/th16/th17/th20 は `1024`)、`InstallFrameSyncD3D11`(th06c/th06nc は `64`)。すべて `FRAME_SYNC_PIPE` 未設定時は `false` を返して何もしない |
+| `present/capture/d3d8_readback.*`・`d3d9_readback.*`・`d3d11_readback.*` | バックエンド別エントリ。`InstallFrameSyncD3D8`(th06 は `stepDiv=1024`、th07/th08/th09 は `32`)、`InstallFrameSyncD3D9`(th10/th11/th12/th128/th13/th14/th15/th16/th17/th18/th20 は `1024`)、`InstallFrameSyncD3D11`(th06c/th06nc は `64`)。すべて `FRAME_SYNC_PIPE` 未設定時は `false` を返して何もしない |
 
 ## 6. 音声(`audio/`)・仮想ミキサ(`audio/virtual/`)
 

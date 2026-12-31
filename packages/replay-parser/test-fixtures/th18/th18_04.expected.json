@@ -1,0 +1,54 @@
+{
+  "game": "th18",
+  "gameTitle": "東方虹龍洞 ～ Unconnected Marketeers.",
+  "formatVersion": null,
+  "player": "koyi",
+  "date": "26/12/30 16:38",
+  "parsedDate": {
+    "fullYear": null,
+    "shortYear": 26,
+    "month": 12,
+    "date": 30,
+    "hours": 16,
+    "minutes": 38,
+    "seconds": null
+  },
+  "recordedAt": 1798616292,
+  "character": "Reimu",
+  "characterNameJa": "霊夢",
+  "characterNameEn": "Reimu",
+  "difficulty": "Lunatic",
+  "stage": "Stage 1",
+  "score": 0,
+  "cleared": false,
+  "loadout": null,
+  "splits": [
+    {
+      "stage": 1,
+      "score": 0,
+      "power": "4.00",
+      "piv": 0,
+      "lives": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "bombs": {
+        "count": 0,
+        "pieces": 0,
+        "maxPieces": 3
+      },
+      "graze": 0,
+      "additional": {
+        "cards": [
+          0
+        ],
+        "active": 0
+      },
+      "frameCount": 2387
+    }
+  ],
+  "frameCount": 2387,
+  "saveCount": null,
+  "thprac": null
+}

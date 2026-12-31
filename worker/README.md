@@ -44,6 +44,7 @@
 | th15 東方紺珠伝 | `record_th15.py` | [docs/titles/th15.md](docs/titles/th15.md) | 画面静止のみ | 1280x960 |
 | th16 東方天空璋 | `record_th16.py` | [docs/titles/th16.md](docs/titles/th16.md) | 画面静止＋一覧画面の照合 | 1280x960 |
 | th17 東方鬼形獣 | `record_th17.py` | [docs/titles/th17.md](docs/titles/th17.md) | 画面静止＋一覧画面の照合 | 1280x960 |
+| th18 東方虹龍洞 | `record_th18.py` | [docs/titles/th18.md](docs/titles/th18.md) | 画面静止＋一覧画面の照合 | 1280x960 |
 | th20 東方錦上京 | `record_th20.py` | [docs/titles/th20.md](docs/titles/th20.md) | 画面静止のみ | 1280x960 |
 | th128 妖精大戦争 | `record_th128.py` | [docs/titles/th128.md](docs/titles/th128.md) | 画面静止のみ | 640x480 |
 
@@ -86,7 +87,7 @@
 | 変数 | 説明 |
 | --- | --- |
 | `JOB_ID` | ジョブ ID(DynamoDB キー・出力キーに使用) |
-| `GAME` | タイトル(`th06` / `th06c` / `th06nc` / `th07` / `th08` / `th09` / `th10` / `th11` / `th12` / `th13` / `th14` / `th15` / `th16` / `th17` / `th20` / `th128`) |
+| `GAME` | タイトル(`th06` / `th06c` / `th06nc` / `th07` / `th08` / `th09` / `th10` / `th11` / `th12` / `th13` / `th14` / `th15` / `th16` / `th17` / `th18` / `th20` / `th128`) |
 | `REPLAY_BUCKET` / `REPLAY_KEY` | アップロード済みリプレイの S3 位置 |
 | `OUTPUT_BUCKET` / `OUTPUT_BUCKET_REGION` | 録画動画・プレビュー画像の出力先バケット(CloudFront オリジン)とそのリージョン。パスを書くときに`outputRegion`としてDynamoDBへ記録する(`status.py`)。リージョン省略時は`AWS_REGION` |
 | `CHECKPOINT_BUCKET` / `CHECKPOINT_BUCKET_REGION` | 変換から再開するときに読む生データのチェックポイントの置き場。起動側は常に`OUTPUT_BUCKET`と同じ値を渡す(出力バケットが複数リージョンにあった頃の名残、[`0093`](../docs/decisions/0093-remove-gpu-fallback-region.md))。省略時も`OUTPUT_BUCKET` |
@@ -99,7 +100,7 @@
   [`docs/mods.md`](docs/mods.md)の`score_monitor`)に使う。`replayInfo.score`が取得できていなければ省略される |
 | `EXPECTED_FINAL_STAGE_SCORE` | リプレイの最終ステージのステージ記録のスコア(画面表示値)。ヘッダのスコアと食い違うリプレイ(th06系)で、どちらに一致してもずれ無しとみなす([`decisions/0086`](../docs/decisions/0086-desync-check-tolerates-known-false-positives.md))。値が面の開始時のスコアであるth10以降でも渡されるが、照合には使わない([`0094`](../docs/decisions/0094-desync-final-stage-score-only-for-stage-end-titles.md))。`replayInfo.finalStageScore`が無ければ省略される |
 | `CAPTURE_MODE` | **今のワーカーは読まない**(録画方式はフレーム同期だけ、§5)。#501より前のイメージは`frame_sync`を渡さないと実時間で録画するため、起動側(`apps/api/src/workerEnv.ts`)は常に`frame_sync`を渡し続けている([`decisions/0099`](../docs/decisions/0099-remove-realtime-recording-path.md)) |
-| `THPRAC_ATTACH_TIMEOUT_SEC` / `_CONFIRM_SEC` / `_ATTEMPTS` | th20 の thprac アタッチの予算([`titles/th20.md`](docs/titles/th20.md)) |
+| `THPRAC_ATTACH_TIMEOUT_SEC` / `_CONFIRM_SEC` / `_ATTEMPTS` | th18・th20・th128 の thprac アタッチの予算([`titles/th20.md`](docs/titles/th20.md)) |
 | `TH10_BUGFIX_MARISA_B` | `1` で th10 の VsyncPatch(`vpatch.ini`の`BugFixTh10Power3`)を有効にして録画する
   (魔理沙Bの「バグマリ」修正、Issue #75)。**リプレイ記録時と同じ設定で録画しないとリプレイずれが
   起きる**([`titles/th10.md`](docs/titles/th10.md))ため、`RecordingOptions.th10BugfixMarisaB`
@@ -187,7 +188,7 @@ S3オブジェクトメタデータ`sattori-cut-start`・`sattori-cut-end`(録�
 - **イメージに焼き込むもの**(`docker build` の前に `worker/` 配下へ配置する): ウォーター
   マーク素材 `assets/watermark/watermark-60fps.webm`(VP9アルファ)と、リプレイ終了検知用の
   テンプレート `assets/replay_end_templates/{th06,th06c,th06nc,th07,th08,th09,th10}.png`
-  と、フレーム同期の2本目の終了条件に使う `{th13,th14,th20}_replay_list.png`
+  と、フレーム同期の2本目の終了条件に使う `{th13,th14,th16,th17,th18,th20}_replay_list.png`
   ([`decisions/0087`](../docs/decisions/0087-spell-practice-timeout-replay-list-detection.md))
   ([`decisions/0011`](../docs/decisions/0011-replay-end-template-matching.md))。いずれも
   タイトル固有アセットではなく録画パイプライン自体が使う共通素材のため。
@@ -245,8 +246,8 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
 一覧と詳細は [`docs/known-limitations.md`](../docs/known-limitations.md)。録画パイプラインに
 関わるのは次の5点で、**なぜその割り切りなのか・何が未解決かはリンク先にある**。
 
-- **デシンク(リプレイずれ)を録画時に予防する手段は無い**。th20 は thprac の導入で大半が
-  解消したが([`titles/th20.md`](docs/titles/th20.md))、他タイトルには対処法がない。録画後の
+- **デシンク(リプレイずれ)を録画時に予防する手段は無い**。th20 と th18 は thprac の導入で
+  大半を解消したが([`titles/th20.md`](docs/titles/th20.md)・[`th18.md`](docs/titles/th18.md))、他タイトルには対処法がない。録画後の
   スコア突き合わせによる事後検知(`JobRecord.desyncDetected`、Issue #103、[`docs/mods.md`](docs/mods.md)
   の`score_monitor`)はth09を除く8タイトルで実装済みだが、自動リトライはしない(警告表示のみ)。
   th09はリプレイに最終スコアが記録されないため、この検知がまだ使えない
@@ -266,7 +267,7 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
   できない**。利用者の自己申告(`th10BugfixMarisaB`、既定false)に頼っており、誤った申告の
   リプレイはデシンクする([known-limitations §1](../docs/known-limitations.md#1-対応タイトルの拡大)、
   [`titles/th10.md`](docs/titles/th10.md))。
-- **対応タイトルは §1 の16本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
+- **対応タイトルは §1 の17本のみ**(リプレイパーサー側は多タイトル対応済みで、残作業は録画
   対応 —— MOD 移植・実機検証。Issue #13 配下。同 §1)。
 
 **想定尺より大幅に早く終了した/タイムアウトへ近づいたジョブでは、検知ロジック側を疑う前に

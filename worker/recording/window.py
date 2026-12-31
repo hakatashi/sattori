@@ -1,6 +1,6 @@
 """ゲームウィンドウの検出。
 
-録画そのものはウィンドウの位置に依存しない。thprac(th20・th128)をアタッチする前に、ウィンドウの
+録画そのものはウィンドウの位置に依存しない。thprac(th18・th20・th128)をアタッチする前に、ウィンドウの
 出現を待つためだけに使う(`framesync._attach_thprac_after_window()`)。
 """
 import subprocess

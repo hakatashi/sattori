@@ -28,6 +28,7 @@
 | th15 東方紺珠伝 | [th15.md](th15.md) | フレーム同期・入力はth10方式（GetDeviceState） |
 | th16 東方天空璋 | [th16.md](th16.md) | ver1.00a・メニューはDown x3・入力はDIK(th14・th15と同じ)・フレーム同期・スペプラ耐久の時間切れは一覧画面の照合で検知 |
 | th17 東方鬼形獣 | [th17.md](th17.md) | ver1.00b・**カンスト解除版の`th17_score_uncap.exe`で録る**・プロセス名は15バイトに切る・メニューはDown x3・スペプラ耐久の時間切れは一覧画面の照合で検知 |
+| th18 東方虹龍洞 | [th18.md](th18.md) | ver1.00a・**カンスト解除版の`th18_score_uncap.exe`をスクリプトで作って録る**・**thpracが無いとExtraがずれる**・入力はGetKeyboardState経由(th11・th20と同じ)・メニューはDown x3・スペプラ耐久の時間切れは一覧画面の照合でしか終わらない |
 | th20 東方錦上京 | [th20.md](th20.md) | cfg は `%APPDATA%`・Present フック必須・thprac 必須 |
 | th128 妖精大戦争 | [th128.md](th128.md) | thprac 必須(無いとリプレイ選択直後にフリーズ)・終了検知は画面静止のみ |
 

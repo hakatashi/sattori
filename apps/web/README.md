@@ -132,8 +132,8 @@
 fetch+Blob化やCORS許可は不要（`apps/api/README.md`参照）。
 
 主要ボタンは配信版（`downloadUrl720p`）、副次リンク（「変換前の動画をダウンロード」）は録画の
-生データ（`downloadUrl`）を指す。生データはカット前で、過去の倍速録画のジョブなら早送りのままなので、その旨を
-ボタンの下に短く添える（Issue #494、[`docs/decisions/0097`](../../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)）。
+生データ（`downloadUrl`）を指す（Issue #494、[`docs/decisions/0097`](../../docs/decisions/0097-raw-recording-served-as-is-and-uploaded-in-parallel.md)）。
+生データはカット前で、過去の倍速録画のジョブなら早送りのままだが、画面上では断らない。
 
 **Issue #494より前に完了したジョブには、`downloadUrl720p`が null のものがある**（th06nc・倍速録画など
 出力が配信版1本だったもの）。主要ボタンは`downloadUrl720p ?? downloadUrl`のフォールバックで
