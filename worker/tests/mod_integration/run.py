@@ -66,8 +66,7 @@ class TestResult:
 
 # 各タイトルの検証リプレイと期待値。expected_score はリプレイファイルに記録された
 # 最終スコア(画面表示値、threp -j で確認できる)。リプレイを差し替えたら要更新。
-# th09は最終スコアがリプレイに記録されない(score_monitorもscoreWidth=0でスコア
-# 未監視、docs/mods.md §3)ため expected_score=None とし、--expected-score 自体を
+# th09は最終スコアがリプレイに記録されないため expected_score=None とし、--expected-score 自体を
 # 渡さない(entrypoint.pyがEXPECTED_SCORE未設定時に同じ挙動をするのに合わせてある)。
 # display は record_th{game}.py の GameConfig.for_game(display=...) と同じ値を書く
 # (残留プロセスの掃除に使う。2箇所の値がずれると掃除対象を取り違えるので、
@@ -79,7 +78,7 @@ class TestResult:
 # expected_play_seconds: 再生区間(リプレイ再生開始〜終了検知)。リプレイのframeCountの理論尺とは
 #   タイトルごとに系統的にずれる(framesync.pyのDURATION_TOLERANCE_*の注)ので、理論尺ではなく実測。
 # expected_final_state: 記録スコアに到達した時点の(ステージ,残機,グレイズ)。決定的なので完全一致を要求する。
-#   th09はスコア未監視、th06c/th06ncは残機・グレイズ未特定、th128は残機がゴミ値になるので省いてある。
+#   th09は照合する最終スコアが無く、th06c/th06ncは残機・グレイズ未特定、th128は残機がゴミ値になるので省いてある。
 # expected_hit_game_seconds: 被弾した時点の、リプレイ再生開始からのゲーム内の秒(実時間ではない)。
 #   th06c/th06ncは残機未特定で無い。
 # max_refill_timeouts: 仮想ミキサの補充待ちタイムアウトの許容回数(既定0)。th20はBGMの周回境界で

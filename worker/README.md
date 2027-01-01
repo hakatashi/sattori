@@ -250,7 +250,7 @@ AWS リソースには接続しない)。ルートの `pnpm test` (Turborepo) �
   大半を解消したが([`titles/th20.md`](docs/titles/th20.md)・[`th18.md`](docs/titles/th18.md))、他タイトルには対処法がない。録画後の
   スコア突き合わせによる事後検知(`JobRecord.desyncDetected`、Issue #103、[`docs/mods.md`](docs/mods.md)
   の`score_monitor`)はth09を除く8タイトルで実装済みだが、自動リトライはしない(警告表示のみ)。
-  th09はスコアのRVAが未特定でこの検知自体が機能しない
+  th09はリプレイに最終スコアが記録されないため、この検知がまだ使えない
   ([known-limitations §3](../docs/known-limitations.md#3-録画品質の検証にまつわる制約)、
   [`titles/th09.md`](docs/titles/th09.md))。
 - **タイムアウト打ち切り(検知方式がリプレイ終了検知ではなく録画時間の上限)も検知・警告のみで、

@@ -37,6 +37,7 @@ GAME_SCORE_MULTIPLIERS = {
     "th06nc": 1,
     "th07": 10,
     "th08": 10,
+    "th09": 10,
     "th10": 10,
     "th11": 10,
     "th12": 10,
@@ -223,7 +224,7 @@ def is_score_zero(config, expected_score, scores=None):
     録画は破棄する。
 
     ゲームデータのバージョン差によるスコア読み取り失敗と区別するため、MODのスコア監視ログが1件も
-    得られなかった場合(`not scores`)や、ゲーム自体にスコア監視が無いタイトル(`th09`)、期待スコアが
+    得られなかった場合(`not scores`)や、倍率表に無い(スコア監視の無い)タイトル、期待スコアが
     0以下の場合は破棄の対象としない。また、正常なプレイであればリプレイ記録スコアが正である限り
     再生中に必ずスコアは正になるため、正常な録画を誤って破棄することはない。
     """
@@ -275,7 +276,7 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
     """
     if expected_score is None:
         return None
-    # スコア監視の無いタイトル(th09)はMODが`score=0`固定のログを出すため、照合すると
+    # スコア監視の無いタイトルはMODが`score=0`固定のログを出すため、照合すると
     # 常に不一致(true)になってしまう。検証不能(None)として扱う。
     if config.game_id not in GAME_SCORE_MULTIPLIERS:
         return None

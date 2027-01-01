@@ -247,7 +247,7 @@ export const GAME_TITLES: Record<GameId, GameTitleInfo> = {
  * th12（DIK経由の入力注入とth11型メニュー構造のハイブリッド仕様・ウィンドウ最小化
  * バグ対策・VsyncPatch常時有効化、touhou-recorder reports/61〜67、Issue #76）、
  * th09（対戦形式(1P/2P split-screen)・DIK経由の入力注入・ud0000タブ方式・
- * スコアRVA未特定のためlifeのみ監視、touhou-recorder reports/68〜69、Issue #73）、
+ * リプレイに最終スコアが無くスコア照合は未実装、touhou-recorder reports/68〜69、Issue #73）、
  * th128（TH10エンジンベースの外伝作品・DIK経由の入力注入・thprac必須（無いと
  * リプレイ選択直後にゲーム本体がフリーズする既知バグがある）、touhou-recorder
  * reports/70〜73、Issue #78）に続き、

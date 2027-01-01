@@ -104,10 +104,9 @@ MOD統合テストにはまだ登録していない（検証用の固定リプ�
 
 ### th09はリプレイずれの事後検知が機能しない
 
-th09（東方花映塚）はスコアのRVAが未特定のため、他タイトルが使うスコア突き合わせによる
-デシンク事後検知（`JobRecord.desyncDetected`、§3参照）が動作しない。残機（life）の監視は
-機能しているが、デシンクの検知手段としては弱い
-（[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)、touhou-recorder reports/68）。
+th09（東方花映塚）はゲーム内のスコアは読めるが、リプレイに最終スコアが記録されていないため、
+他タイトルが使うスコア突き合わせによるデシンク事後検知（`JobRecord.desyncDetected`、§3参照）が
+動作しない（[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
 
 ## 2. th20 固有の制約
 
@@ -185,10 +184,10 @@ touhou-recorder reports/57・62）。
 **th20で記録者がthpracの「PIVオーバーフロー抑制」を使っていたリプレイは、まだ偽陽性になる**
 （[報告書](reports/2026-11-24-desync-false-positive-investigation.md) §4.2・§5 P4）。
 
-**th09だけはこの事後検知が機能しない**。thprac(`thprac_th09.cpp`)にスコア表示/編集UIが
-無く、実機でのメモリ全域スキャンを尽くしてもスコアのRVAを特定できなかったため
-（touhou-recorder reports/68）、`ScoreMonitorConfig.scoreWidth=0`でスコア読み取り自体を
-無効化し、P1残機（life）のみを監視している（[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
+**th09だけはこの事後検知が機能しない**。スコアのRVAは特定済みでMODも監視しているが
+（[検証記録](reports/2026-12-30-th09-score-rva.md)）、リプレイに最終スコアが無く照合先が無い。
+途中の面は次の面の開始時のスコアと比べられるが、再生時にその値で上書きされるので、上書き前の値を
+取り出す処理が要る（未実装、Issue #524。[`worker/docs/titles/th09.md`](../worker/docs/titles/th09.md)）。
 th09のジョブは`JobRecord.desyncDetected`が常にnull（検証不能）になる。
 
 ### タイムアウト打ち切りは警告付き配信に留まる(Issue #161)

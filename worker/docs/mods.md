@@ -125,7 +125,7 @@ th06c・th06nc(DXライブラリ、64bit)は起動の流れ(起動ダイアロ�
 
 | ソース | 役割 |
 | --- | --- |
-| `monitor/score_monitor.*` | ゲーム内スコア・ステージ番号・残機・グレイズの定期サンプリング(reports/50、Issue #103)。フレーム同期時は高倍速での終端取りこぼし防止のため上限 `20ms` へ詰めて動作する。RVAはタイトル毎に`dllmain.cpp`で指定(`th09` は `scoreWidth=0` で life のみ監視、[titles/th09.md](titles/th09.md)参照) |
+| `monitor/score_monitor.*` | ゲーム内スコア・ステージ番号・残機・グレイズの定期サンプリング(reports/50、Issue #103)。フレーム同期時は高倍速での終端取りこぼし防止のため上限 `20ms` へ詰めて動作する。RVAはタイトル毎に`dllmain.cpp`で指定(`th09` はスコアと残機の基点が別の構造体なので `livesBaseRva` を使う、[titles/th09.md](titles/th09.md)参照) |
 | `research/archive/mod-probes/` | RVA特定用の診断専用コード(ビルド対象外) |
 
 ## 9. テストと検査
