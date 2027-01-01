@@ -67,7 +67,8 @@ class TestResult:
 # 各タイトルの検証リプレイと期待値。expected_score はリプレイファイルに記録された
 # 最終スコア(画面表示値、threp -j で確認できる)。リプレイを差し替えたら要更新。
 # th09は最終スコアがリプレイに記録されないため expected_score=None とし、--expected-score 自体を
-# 渡さない(entrypoint.pyがEXPECTED_SCORE未設定時に同じ挙動をするのに合わせてある)。
+# 渡さない(entrypoint.pyがEXPECTED_SCORE未設定時に同じ挙動をするのに合わせてある)。デシンク検知は
+# 面の切り替わりのスコアで働く(docs/decisions/0104)。
 # display は record_th{game}.py の GameConfig.for_game(display=...) と同じ値を書く
 # (残留プロセスの掃除に使う。2箇所の値がずれると掃除対象を取り違えるので、
 # record_thNN.py側のdisplayを変更したらここも合わせること)。th08とth10は

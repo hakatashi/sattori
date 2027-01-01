@@ -21,6 +21,7 @@
 
 #include "autoplay/title_main.h"
 #include "present/capture/d3d8_readback.h"
+#include "th09_replay_autoplay/stage_start_score.h"
 
 using namespace autoplay;
 
@@ -34,11 +35,16 @@ const MenuStep kMenu[] = {
     {.key = Key::kReturn, .waitMs = 700, .label = "Enter (confirm playback, start replay)"},
 };
 
+bool InstallHooks(int stepDiv) {
+    th09::InstallStageStartScoreLog();
+    return InstallFrameSyncD3D8(stepDiv);
+}
+
 const TitleSpec kSpec = {
     .name = "th09",
     .titleWaitMs = 1500,
     .menu = kMenu,
-    .installFrameSync = InstallFrameSyncD3D8,
+    .installFrameSync = InstallHooks,
     .frameSyncStepDiv = 32,
     // P1のスコアと残機の監視(絶対VAはver1.50a、image base 0x400000。根拠はdocs/titles/th09.md)。
     // スコアと残機は別の構造体にある。

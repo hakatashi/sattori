@@ -51,6 +51,15 @@ GAME_SCORE_MULTIPLIERS = {
     "th128": 10,
 }
 
+# 面の読み込みで、ゲーム内スコアが記録の開始時スコアに上書きされる直前の値
+# (`mods/th09_replay_autoplay/stage_start_score.cpp`、Issue #524)。
+STAGE_START_SCORE_RE = re.compile(
+    r"StageStartScore: index=(\d+) last=(-?\d+) played=(\d+) recorded=(\d+)"
+)
+
+# リプレイに最終スコアが無く、面の切り替わりのスコアで照合するタイトル(docs/decisions/0104)。
+STAGE_START_SCORE_GAMES = frozenset({"th09"})
+
 # th07/th08(ポインタ間接参照方式)は、状態構造体が未初期化/解放済みの一瞬だけ
 # 別用途のメモリを読んでしまい、グレイズが現実離れした値(例: -1878654718)になる
 # 「ゴミ値」サンプルが1回だけ記録されることがある(reports/53参照)。グレイズは
@@ -216,6 +225,49 @@ def read_verified_scores(log_path, game_id):
     return scores
 
 
+def read_stage_start_scores(log_path, game_id):
+    """面の読み込みのログを(面の番号, 記録の最後の面の番号, 直前のゲーム内スコア, 記録の開始時スコア)の
+    リストで返す。番号は0始まり、スコアは画面表示相当。"""
+    multiplier = GAME_SCORE_MULTIPLIERS.get(game_id, 1)
+    return [
+        (int(m.group(1)), int(m.group(2)), int(m.group(3)) * multiplier, int(m.group(4)) * multiplier)
+        for m in STAGE_START_SCORE_RE.finditer(read_log_text(log_path))
+    ]
+
+
+def check_stage_start_scores(config, log=print):
+    """面の切り替わりのスコアでリプレイずれを判定する(Issue #524、docs/decisions/0104)。
+
+    面を再生し終えたときのゲーム内スコアを、次の面の開始時の記録スコアと比べる。最初の面の読み込みは
+    直前のスコアに意味が無いので比べない。記録の最後の面まで進まなかった場合も、途中で再生が終わった
+    ずれとみなす。**最後の面の中のずれは、終了時のスコアが記録に無いので検知できない**。
+
+    戻り値は`check_replay_desync()`と同じ。比べられる面の切り替わりが記録に無い(1面だけの)
+    リプレイと、ログが無い場合はNone。
+    """
+    loads = read_stage_start_scores(config.log_path, config.game_id)
+    if not loads:
+        log("リプレイずれ検証: MODの面の読み込みのログが取得できなかったため検証をスキップしました")
+        return None
+    first_index, last_index = loads[0][0], loads[0][1]
+    if first_index >= last_index:
+        log("リプレイずれ検証: 1面だけのリプレイで、照合できるスコアが記録に無いため検証をスキップしました")
+        return None
+    for index, _last, played, recorded in loads[1:]:
+        if played != recorded:
+            log(f"WARNING: リプレイずれの可能性があります。{index}面目の終了時のスコア({played})が"
+                f"記録({recorded})と一致しませんでした")
+            return True
+    reached = loads[-1][0]
+    if reached < last_index:
+        log(f"WARNING: リプレイずれの可能性があります。記録は{last_index + 1}面目までありますが、"
+            f"{reached + 1}面目までしか再生されませんでした")
+        return True
+    log(f"リプレイずれ検証: {len(loads) - 1}回の面の切り替わりのスコアがすべて記録と一致しました"
+        "(最後の面は記録に終了時のスコアが無く、検証できません)")
+    return False
+
+
 def is_score_zero(config, expected_score, scores=None):
     """スコア監視のあるタイトルで、期待スコアが0より大きいのに最後まで0だったか(Issue #324)。
 
@@ -271,9 +323,14 @@ def check_replay_desync(config, expected_score, log=print, scores=None, final_st
     - 上限を解除して録画するタイトル(`UNCAPPED_GAME_SCORE_CAPS`)で、記録スコアが無印の上限ちょうどで、
       最大値がその上限に届いている(上限より上の本来のスコアは記録に無いので、照合できるのはここまで)。
 
+    リプレイに最終スコアが無いタイトル(`STAGE_START_SCORE_GAMES`)は`expected_score`を使わず、
+    面の切り替わりのスコアで判定する(`check_stage_start_scores()`)。
+
     戻り値: True=不一致(リプレイずれの疑い)、False=一致、None=検証できなかった
     (期待スコア未取得、またはMODのログから有効なスコアが読み取れなかった)。
     """
+    if config.game_id in STAGE_START_SCORE_GAMES:
+        return check_stage_start_scores(config, log=log)
     if expected_score is None:
         return None
     # スコア監視の無いタイトルはMODが`score=0`固定のログを出すため、照合すると

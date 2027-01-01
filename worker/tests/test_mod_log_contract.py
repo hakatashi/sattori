@@ -27,7 +27,7 @@ def _write_log(tmp_path, lines):
 
 
 def test_every_golden_line_has_log_line_prefix():
-    assert len(GOLDEN_LINES) == 7
+    assert len(GOLDEN_LINES) == 8
     for line in GOLDEN_LINES:
         assert modlog._LOG_LINE_TIME_RE.match(line), line
 
@@ -47,6 +47,11 @@ def test_score_monitor_line():
 def test_read_verified_scores_reads_golden_line(tmp_path):
     log = _write_log(tmp_path, GOLDEN_LINES)
     assert modlog.read_verified_scores(str(log), "th12") == [31221250]
+
+
+def test_read_stage_start_scores_reads_golden_line(tmp_path):
+    log = _write_log(tmp_path, GOLDEN_LINES)
+    assert modlog.read_stage_start_scores(str(log), "th09") == [(1, 8, 2646580, 2646580)]
 
 
 def test_frame_sync_contract_lines():

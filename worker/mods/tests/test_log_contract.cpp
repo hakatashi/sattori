@@ -32,6 +32,7 @@ TEST(LogContractMatchesGolden) {
         Prefixed(23, 59, 58, 7, Format(kWindowStableFmt, 1234UL)),
         Prefixed(12, 0, 0, 0,
                  Format(kScoreMonitorFmt, 3122125ULL, 7, 2, 345, 1763700000123ULL)),
+        Prefixed(12, 0, 1, 0, Format(kStageStartScoreFmt, 1, 8, 264658U, 264658U)),
         Prefixed(12, 0, 2, 0,
                  Format(kFrameSyncCaptureStartFmt, 640U, 480U, 21UL, "bgr0", 0UL)),
         Prefixed(12, 0, 2, 500, Format(kFrameSyncUnthrottledFmt, 1, 420LL)),

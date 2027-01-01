@@ -44,6 +44,7 @@ MOD_dsound      := audio/dsound.cpp
 MOD_score       := monitor/score_monitor.cpp
 MOD_d3dx_filter := texture/d3dx_filter.cpp
 MOD_bc7         := texture/d3d11_bc7.cpp
+MOD_th09_stage_score := th09_replay_autoplay/stage_start_score.cpp
 MOD_th18_clear_bonus := th18_replay_autoplay/replay_clear_bonus.cpp
 # th06c/th06nc(DXライブラリ)の共通部
 MOD_dxlib       := autoplay/dxlib_common.cpp input/dxlib_input.cpp $(MOD_window_wait)
@@ -78,8 +79,9 @@ th07_ARCH := 32
 th07_MODS := $(BASE32) frame_sync_d3d8
 th08_ARCH := 32
 th08_MODS := $(BASE32) frame_sync_d3d8
+# th09: 面の切り替わり直前のスコアのログ(リプレイずれの事後検知用)を足す
 th09_ARCH := 32
-th09_MODS := $(BASE32) frame_sync_d3d8
+th09_MODS := $(BASE32) frame_sync_d3d8 th09_stage_score
 # th10・th11・th12・th13・th128: 文字の縮小フィルタ補完(touhou-recorder reports/101・102)
 th10_ARCH := 32
 th10_MODS := $(BASE32) d3dx_filter frame_sync_d3d9

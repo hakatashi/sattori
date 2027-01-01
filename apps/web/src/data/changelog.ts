@@ -16,6 +16,12 @@ export interface ChangelogEntry {
 
 export const changelogEntries: ChangelogEntry[] = [
   {
+    date: "2027-01-02",
+    ja: "東方花映塚 (th09) の録画で、リプレイずれの可能性を検知して注意書きを表示するように変更 (最後のステージとMatchモードを除く)",
+    en: "Recordings of Phantasmagoria of Flower View (th09) now show a notice when a possible replay desync is detected (except in the final stage and Match mode)",
+    issueUrl: "https://github.com/hakatashi/sattori-dev/issues/524",
+  },
+  {
     date: "2026-12-31",
     ja: "東方虹龍洞 (th18) の録画に対応",
     en: "Added support for recording Unconnected Marketeers (th18)",

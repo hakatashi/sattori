@@ -170,7 +170,8 @@ def test_check_replay_desync_uses_final_stage_score_when_recorded_at_stage_end(g
 
 
 @pytest.mark.parametrize(
-    "game_id", sorted(set(modlog.GAME_SCORE_MULTIPLIERS) - {"th06", "th06c", "th06nc", "th07", "th08"}))
+    "game_id", sorted(set(modlog.GAME_SCORE_MULTIPLIERS)
+                      - {"th06", "th06c", "th06nc", "th07", "th08"} - modlog.STAGE_START_SCORE_GAMES))
 def test_check_replay_desync_ignores_final_stage_score_recorded_at_stage_start(game_id):
     # Issue #485: th10以降の最終ステージの記録は開始時のスコアで、最終面に入るだけで一致する。
     # 値はth14 e33810b3(6面ボス戦の約3.83億点で終わったのに「ずれ無し」と判定された)。
@@ -330,3 +331,49 @@ def test_check_replay_desync_score_cap_applies_only_to_uncapped_titles():
     config = make_config(game_id="th16")
     assert modlog.check_replay_desync(
         config, 9_999_999_990, log=lambda _: None, scores=[10_406_267_290]) is True
+
+
+def _stage_start_config(tmp_path, *loads):
+    config = make_config(game_id="th09", instance_dir=str(tmp_path))
+    with open(config.log_path, "w") as f:
+        for index, last, played, recorded in loads:
+            f.write(f"[12:00:00.000] StageStartScore: index={index} last={last} played={played} recorded={recorded}\n")
+    return config
+
+
+def _check_stage_start(config):
+    # th09のリプレイには最終スコアが無いので、expected_scoreは常にNone。
+    return modlog.check_replay_desync(config, None, log=lambda msg: None)
+
+
+def test_stage_start_scores_match_is_no_desync(tmp_path):
+    # 最初の面の読み込みは直前の値に意味が無いので、食い違っていても比べない。
+    config = _stage_start_config(tmp_path, (0, 2, 12345, 0), (1, 2, 264658, 264658), (2, 2, 456497, 456497))
+    assert _check_stage_start(config) is False
+
+
+def test_stage_start_scores_mismatch_is_desync(tmp_path):
+    config = _stage_start_config(tmp_path, (0, 2, 0, 0), (1, 2, 264658, 264658), (2, 2, 456496, 456497))
+    assert _check_stage_start(config) is True
+
+
+def test_stage_start_scores_not_reaching_last_stage_is_desync(tmp_path):
+    config = _stage_start_config(tmp_path, (0, 2, 0, 0), (1, 2, 264658, 264658))
+    assert _check_stage_start(config) is True
+
+
+def test_stage_start_scores_stopping_in_first_of_many_stages_is_desync(tmp_path):
+    assert _check_stage_start(_stage_start_config(tmp_path, (0, 2, 0, 0))) is True
+
+
+def test_stage_start_scores_match_mode_is_unverifiable(tmp_path):
+    # Matchモードは面の番号が9の1件だけ。
+    assert _check_stage_start(_stage_start_config(tmp_path, (9, 9, 0, 0))) is None
+
+
+def test_stage_start_scores_without_log_is_unverifiable(tmp_path):
+    # このログを出さない古いMODでは、ScoreMonitorの行があっても検証不能のまま。
+    config = make_config(game_id="th09", instance_dir=str(tmp_path))
+    with open(config.log_path, "w") as f:
+        f.write("ScoreMonitor: score=100 stage=0 lives=4 graze=0 epoch_ms=1\n")
+    assert _check_stage_start(config) is None
